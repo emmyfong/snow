@@ -365,12 +365,13 @@ type SessionList struct {
 // that wait for the user (AgentNeedsYou), for a running session; it is
 // left out when none does.
 type SessionInfo struct {
-	Name     string    `json:"name"`
-	Windows  int       `json:"windows"`
-	Attached int       `json:"attached"`
-	State    string    `json:"state"`
-	LastUsed time.Time `json:"lastUsed"`
-	NeedsYou int       `json:"needsYou,omitempty"`
+	Name               string    `json:"name"`
+	Windows            int       `json:"windows"`
+	Attached           int       `json:"attached"`
+	State              string    `json:"state"`
+	LastUsed           time.Time `json:"lastUsed"`
+	NeedsYou           int       `json:"needsYou,omitempty"`
+	RunningClaudeChats int       `json:"runningClaudeChats,omitempty"`
 }
 
 // Bell reports that a pane rang the terminal bell.

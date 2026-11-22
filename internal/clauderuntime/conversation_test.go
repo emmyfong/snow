@@ -136,6 +136,14 @@ func TestConversationQuestionsApprovalsAndQueuedTurns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	task := loaded.LastTaskState()
+	if task == nil || task.Intent != "original" || task.Turns != 2 || task.Outcome != string(api.ChatEndDone) || len(task.Pending) != 0 {
+		t.Fatalf("task state was not saved after the final turn: %+v", task)
+	}
+	runtimeSession := loaded.LastRuntimeSession()
+	if runtimeSession == nil || runtimeSession.Session != "backend-session" {
+		t.Fatalf("opaque runtime session was not saved: %+v", runtimeSession)
+	}
 	snapshot := api.ChatSnapshot{Pane: 1}
 	for _, record := range loaded.Records {
 		if record, ok := record.(*convstore.RuntimeEvent); ok {

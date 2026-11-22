@@ -118,6 +118,27 @@ func Conversation(mode string) {
 			}
 			p.Write(map[string]string{"type": "system", "subtype": "init", "session_id": "backend-session", "model": "test-model"})
 			p.Write(map[string]string{"type": "system", "subtype": "session_state_changed", "state": "running"})
+			if mode == "conversation-gated" && turn == 1 {
+				gate := os.Getenv("SNOW_TEST_RUN_GATE")
+				if err := os.WriteFile(gate+".entered", nil, 0o600); err != nil {
+					os.Exit(6)
+				}
+				for {
+					if _, err := os.Stat(gate); err == nil {
+						break
+					}
+					time.Sleep(time.Millisecond)
+				}
+			}
+			if mode == "conversation-connection-loss" {
+				marker := os.Getenv("SNOW_TEST_CONNECTION_LOSS")
+				if _, err := os.Stat(marker); err != nil {
+					if err := os.WriteFile(marker, nil, 0o600); err != nil {
+						os.Exit(6)
+					}
+					os.Exit(6)
+				}
+			}
 			if mode == "conversation-stop" {
 				p.Permission("approval", "Bash", map[string]string{"command": "echo test"})
 				continue
@@ -133,7 +154,7 @@ func Conversation(mode string) {
 				}
 				continue
 			}
-			if turn == 1 && mode != "conversation-fast" {
+			if turn == 1 && mode != "conversation-fast" && mode != "conversation-connection-loss" && mode != "conversation-gated" {
 				conversationQuestions(p)
 			}
 			text, chunks := "hello world", 1

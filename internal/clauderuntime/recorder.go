@@ -13,11 +13,12 @@ import (
 // recorder keeps disk writes off the conversation controller. Its bounded queue
 // and error channel let the controller stop a run if progress cannot be saved.
 type recorder struct {
-	w      *convstore.Writer
-	queue  chan convstore.RuntimeEvent
-	failed chan error
-	done   chan struct{}
-	err    error // read after done closes
+	w       *convstore.Writer
+	queue   chan convstore.RuntimeEvent
+	records chan convstore.Record
+	failed  chan error
+	done    chan struct{}
+	err     error // read after done closes
 	// text holds streamed text or thinking not yet queued. Both arrive in
 	// hundreds of small pieces a second, more than the queue holds; merged,
 	// they rebuild the same entry. Only the controller goroutine touches it.
@@ -30,7 +31,8 @@ type recorder struct {
 const maxMergedText = 16 << 10
 
 func newRecorder(w *convstore.Writer) *recorder {
-	r := &recorder{w: w, queue: make(chan convstore.RuntimeEvent, 256), failed: make(chan error, 1), done: make(chan struct{})}
+	r := &recorder{w: w, queue: make(chan convstore.RuntimeEvent, 256), records: make(chan convstore.Record, 256),
+		failed: make(chan error, 1), done: make(chan struct{})}
 	go r.run()
 	return r
 }
@@ -51,6 +53,18 @@ func (r *recorder) append(event api.ChatEvent, session string) error {
 		return err
 	}
 	return r.queueEvent(event, session)
+}
+
+// saveRecord queues a durable state record for the writer goroutine.
+func (r *recorder) saveRecord(record convstore.Record) error {
+	select {
+	case <-r.done:
+		return errors.Join(ErrClosed, r.err)
+	case r.records <- record:
+		return nil
+	default:
+		return ErrBackpressure
+	}
 }
 
 // flushText queues the merged streamed text, if any.
@@ -99,21 +113,38 @@ func (r *recorder) record(event api.ChatEvent, session string) (convstore.Runtim
 
 func (r *recorder) run() {
 	defer close(r.done)
-	for event := range r.queue {
-		batch := []convstore.RuntimeEvent{event}
-	drain:
-		for len(batch) < 32 {
-			select {
-			case event, ok := <-r.queue:
-				if !ok {
-					break drain
-				}
-				batch = append(batch, event)
-			default:
-				break drain
+	events, records := r.queue, r.records
+	for events != nil || records != nil {
+		var err error
+		select {
+		case event, ok := <-events:
+			if !ok {
+				events = nil
+				continue
 			}
+			batch := []convstore.RuntimeEvent{event}
+		drainEvents:
+			for len(batch) < 32 {
+				select {
+				case next, ok := <-events:
+					if !ok {
+						events = nil
+						break drainEvents
+					}
+					batch = append(batch, next)
+				default:
+					break drainEvents
+				}
+			}
+			err = r.w.AppendRuntime(batch)
+		case record, ok := <-records:
+			if !ok {
+				records = nil
+				continue
+			}
+			err = r.w.Append(record)
 		}
-		if err := r.w.AppendRuntime(batch); err != nil {
+		if err != nil {
 			r.err = err
 			r.failed <- err
 			return
@@ -137,6 +168,7 @@ func (r *recorder) close() error {
 		r.text = nil
 	}
 	close(r.queue)
+	close(r.records)
 	<-r.done
 	return errors.Join(flushErr, r.err, r.w.Close())
 }

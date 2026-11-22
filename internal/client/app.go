@@ -535,6 +535,9 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case home.QuitMsg:
 		a.result.Running = a.countRunning()
+		if a.countRunningClaudeChats() > 0 {
+			a.send(&api.Shutdown{})
+		}
 		return a, tea.Quit
 	case session.DetachMsg:
 		a.result.Detached = true
@@ -558,6 +561,19 @@ func (a *app) countRunning() int {
 	for _, s := range a.sessions.Sessions {
 		if s.State == api.StateRunning {
 			count++
+		}
+	}
+	return count
+}
+
+func (a *app) countRunningClaudeChats() int {
+	if a.sessions == nil {
+		return 0
+	}
+	count := 0
+	for _, session := range a.sessions.Sessions {
+		if session.State == api.StateRunning {
+			count += session.RunningClaudeChats
 		}
 	}
 	return count

@@ -10,10 +10,21 @@ import (
 
 func (m *Model) askLeave() tea.Cmd {
 	count := 0
+	claudeChats := 0
 	for _, session := range m.sessions {
 		if session.State == api.StateRunning {
 			count++
+			claudeChats += session.RunningClaudeChats
 		}
+	}
+	if claudeChats > 0 {
+		question := "Claude is still running in 1 chat. Quit stops the run and keeps its chat saved."
+		if claudeChats > 1 {
+			question = fmt.Sprintf("Claude is still running in %d chats. Quit stops each run and keeps its chats saved.", claudeChats)
+		}
+		m.confirm = confirm.New("Quit Snow", question, "Quit")
+		m.leaving = true
+		return nil
 	}
 	question := "Leave Snow?"
 	switch {

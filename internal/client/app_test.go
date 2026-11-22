@@ -307,6 +307,19 @@ func TestHomeQuitEndsWithoutASession(t *testing.T) {
 	}
 }
 
+func TestHomeQuitStopsServerWhenClaudeIsRunning(t *testing.T) {
+	var sent []api.Message
+	a := newHomeApp(func(m api.Message) { sent = append(sent, m) }, "v0.1.0", "", theme.Default())
+	a.sessions = &api.SessionList{Sessions: []api.SessionInfo{{Name: "runtime", State: api.StateRunning, RunningClaudeChats: 1}}}
+	_, cmd := a.Update(home.QuitMsg{})
+	if cmd == nil || len(sent) != 1 {
+		t.Fatalf("quit command %v sent %#v", cmd, sent)
+	}
+	if _, ok := sent[0].(*api.Shutdown); !ok {
+		t.Fatalf("sent %T, want Shutdown", sent[0])
+	}
+}
+
 func TestOldRuntimeListRefusalIsNotTreatedAsAttachFailure(t *testing.T) {
 	a := &app{opening: true}
 	refusal := &api.Error{Code: api.CodeBadCommand, Message: api.ErrInvalidRuntime.Error()}

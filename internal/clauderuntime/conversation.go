@@ -5,6 +5,9 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
+	"time"
+	"unicode/utf8"
 
 	"github.com/emmyfong/snow/internal/convstore"
 	"github.com/emmyfong/snow/pkg/api"
@@ -66,7 +69,8 @@ func NewConversation(options ConversationOptions) (*Conversation, error) {
 		snapshot.State = api.ChatStateIdle
 	}
 	state := &conversationState{conversation: c, options: options, snapshot: snapshot,
-		recorder: newRecorder(options.Writer), taskRuns: map[string]api.RuntimeTask{}, mayHaveRun: snapshot.Turn > 0}
+		recorder: newRecorder(options.Writer), taskRuns: map[string]api.RuntimeTask{}, mayHaveRun: snapshot.Turn > 0,
+		pendingQuestions: map[string]string{}}
 	go state.loop()
 	return c, nil
 }
@@ -140,8 +144,10 @@ type conversationState struct {
 	skillNames, skillCommands []string
 	// restart makes the next message start a new Claude on the same session,
 	// so it takes the model or effort chosen while one was live.
-	restart         bool
-	stopUnconfirmed bool
+	restart          bool
+	stopUnconfirmed  bool
+	taskState        convstore.TaskState
+	pendingQuestions map[string]string
 }
 
 func (s *conversationState) loop() {
@@ -272,8 +278,59 @@ func (s *conversationState) emit(event api.ChatEvent) {
 		if err := s.recorder.append(event, s.snapshot.Runtime.Session); err != nil {
 			s.saveFailed, s.failure = true, err
 		}
+		if s.updateTaskState(event) {
+			s.taskState.At = time.Now()
+			savedState := s.taskState
+			savedState.Pending = slices.Clone(s.taskState.Pending)
+			if err := s.recorder.saveRecord(&savedState); err != nil {
+				s.saveFailed, s.failure = true, err
+			}
+		}
 	}
 	if s.options.Events != nil {
 		s.options.Events(event)
 	}
+}
+
+func (s *conversationState) updateTaskState(event api.ChatEvent) bool {
+	switch event.Kind {
+	case api.ChatEventTurnStarted:
+		if s.taskState.Turns == 0 && event.Text != "" {
+			intent := event.Text
+			if len(intent) > convstore.MaxTaskIntent {
+				intent = intent[:convstore.MaxTaskIntent]
+				for !utf8.ValidString(intent) {
+					intent = intent[:len(intent)-1]
+				}
+			}
+			s.taskState.Intent = intent
+		}
+		s.taskState.Turns, s.taskState.Outcome = event.Turn, ""
+		return true
+	case api.ChatEventQuestion:
+		if event.Question == nil {
+			return false
+		}
+		s.pendingQuestions[event.Question.ID] = event.Question.Text
+		return s.snapshotPendingQuestions()
+	case api.ChatEventAnswered:
+		if event.Question == nil {
+			return false
+		}
+		delete(s.pendingQuestions, event.Question.ID)
+		return s.snapshotPendingQuestions()
+	case api.ChatEventTurnEnded:
+		s.taskState.Outcome = string(event.Reason)
+		return true
+	}
+	return false
+}
+
+func (s *conversationState) snapshotPendingQuestions() bool {
+	s.taskState.Pending = s.taskState.Pending[:0]
+	for _, text := range s.pendingQuestions {
+		s.taskState.Pending = append(s.taskState.Pending, text)
+	}
+	slices.Sort(s.taskState.Pending)
+	return true
 }

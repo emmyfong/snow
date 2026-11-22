@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/emmyfong/snow/internal/convstore"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -24,6 +26,7 @@ type runtimeMessage struct {
 	Type            string   `json:"type"`
 	Subtype         string   `json:"subtype"`
 	SessionID       string   `json:"session_id"`
+	Version         string   `json:"version"`
 	ParentToolUseID *string  `json:"parent_tool_use_id"`
 	Model           string   `json:"model"`
 	Skills          []string `json:"skills"`
@@ -79,12 +82,21 @@ func (s *conversationState) frame(frame Frame) error {
 	}
 	root := message.ParentToolUseID == nil
 	if root && (message.Type == "result" || message.Type == "system" && message.Subtype == "init") && message.SessionID != "" {
-		if s.snapshot.Runtime.Session != "" && s.snapshot.Runtime.Session != message.SessionID {
+		changed := s.snapshot.Runtime.Session != message.SessionID
+		if s.snapshot.Runtime.Session != "" && changed {
+			if err := s.recorder.saveRecord(&convstore.RuntimeSession{At: time.Now(), Version: message.Version, Session: message.SessionID}); err != nil {
+				s.saveFailed, s.failure = true, err
+			}
 			return fmt.Errorf("%w: runtime changed session identity", ErrProtocol)
 		}
 		info := *s.snapshot.Runtime
 		info.Session = message.SessionID
 		s.emit(api.ChatEvent{Kind: api.ChatEventRuntime, Runtime: &info})
+		if changed {
+			if err := s.recorder.saveRecord(&convstore.RuntimeSession{At: time.Now(), Version: message.Version, Session: message.SessionID}); err != nil {
+				s.saveFailed, s.failure = true, err
+			}
+		}
 	}
 	switch message.Type {
 	case "system":
