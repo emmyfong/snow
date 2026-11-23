@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -13,6 +14,10 @@ import (
 // ErrInvalidAgentTask means an agents pane task stop is incomplete or stale.
 var ErrInvalidAgentTask = errors.New("server: invalid agent task")
 
+// agentsStateBudget leaves room for the side-pane envelope's base64 encoding
+// and other frame fields.
+const agentsStateBudget = api.MaxFrameSize / 2
+
 // agentsKind is the session's live list of agents.
 func agentsKind() sideKind {
 	return sideKind{Name: api.PaneAgents, Title: "Agents", Open: func(sideContext) (sidePane, error) {
@@ -21,7 +26,8 @@ func agentsKind() sideKind {
 }
 
 type agentsPane struct {
-	tasks []api.AgentTasks
+	tasks        []api.AgentTasks
+	omittedTasks int
 }
 
 func (p *agentsPane) State() api.SideState {
@@ -29,7 +35,7 @@ func (p *agentsPane) State() api.SideState {
 	for i, group := range p.tasks {
 		tasks[i] = api.AgentTasks{Pane: group.Pane, Tasks: slices.Clone(group.Tasks)}
 	}
-	return api.AgentsState{Tasks: tasks}
+	return api.AgentsState{Tasks: tasks, OmittedTasks: p.omittedTasks}
 }
 
 func (*agentsPane) Act(action string, _ map[string]string) error {
@@ -114,7 +120,26 @@ func (*agentsPane) Close() error { return nil }
 
 // syncAgentsPane publishes the runtime tasks in sess to its agents panes.
 func (st *state) syncAgentsPane(sess *session) {
-	tasks := runtimeTasks(sess)
+	hasAgentsPane := false
+	for _, w := range sess.windows {
+		for _, p := range w.panes {
+			if p.sideKind == api.PaneAgents {
+				hasAgentsPane = true
+				break
+			}
+		}
+		if hasAgentsPane {
+			break
+		}
+	}
+	if !hasAgentsPane {
+		return
+	}
+	tasks, omitted, err := boundedAgentTasks(runtimeTasks(sess))
+	if err != nil {
+		st.srv.log.Warn("agents pane task state", "err", err)
+		return
+	}
 	for _, w := range sess.windows {
 		for _, id := range slices.Sorted(maps.Keys(w.panes)) {
 			p := w.panes[id]
@@ -122,13 +147,65 @@ func (st *state) syncAgentsPane(sess *session) {
 				continue
 			}
 			agents, ok := p.side.(*agentsPane)
-			if !ok || sameAgentTasks(agents.tasks, tasks) {
+			if !ok || agents.omittedTasks == omitted && sameAgentTasks(agents.tasks, tasks) {
 				continue
 			}
 			agents.tasks = cloneAgentTasks(tasks)
+			agents.omittedTasks = omitted
 			p.sideRev++
 		}
 	}
+}
+
+// boundedAgentTasks keeps the encoded AgentsState below half a protocol
+// frame, leaving ample room for its side-pane envelope and base64 encoding.
+// It preserves task order and reports every task it cannot include.
+func boundedAgentTasks(groups []api.AgentTasks) ([]api.AgentTasks, int, error) {
+	empty, err := json.Marshal(api.AgentsState{Tasks: []api.AgentTasks{}})
+	if err != nil {
+		return nil, 0, fmt.Errorf("marshal empty agents state: %w", err)
+	}
+	stateSize := len(empty)
+	const reserve = 64 // omittedTasks and small future envelope changes
+	var out []api.AgentTasks
+	omitted := 0
+	for _, group := range groups {
+		if len(group.Tasks) == 0 {
+			continue
+		}
+		base, err := json.Marshal(api.AgentTasks{Pane: group.Pane, Tasks: []api.RuntimeTask{}})
+		if err != nil {
+			return nil, 0, fmt.Errorf("marshal agent task group %d: %w", group.Pane, err)
+		}
+		groupSize := len(base) - 2 // replace the empty task array with its items
+		if len(out) > 0 {
+			groupSize++ // separator in the top-level tasks array
+		}
+		candidateSize := stateSize + groupSize
+		included := make([]api.RuntimeTask, 0, len(group.Tasks))
+		for _, task := range group.Tasks {
+			encoded, err := json.Marshal(task)
+			if err != nil {
+				return nil, 0, fmt.Errorf("marshal runtime task %q: %w", task.ID, err)
+			}
+			delta := len(encoded) - 2 // replace the empty task array
+			if len(included) > 0 {
+				delta = len(encoded) + 1 // task separator and task data
+			}
+			if candidateSize+delta+reserve > agentsStateBudget {
+				omitted++
+				continue
+			}
+			included = append(included, task)
+			candidateSize += delta
+		}
+		if len(included) == 0 {
+			continue
+		}
+		stateSize = candidateSize
+		out = append(out, api.AgentTasks{Pane: group.Pane, Tasks: included})
+	}
+	return out, omitted, nil
 }
 
 func runtimeTasks(sess *session) []api.AgentTasks {

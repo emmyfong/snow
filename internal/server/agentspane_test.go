@@ -2,7 +2,10 @@ package server
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/emmyfong/snow/internal/apitest"
@@ -79,4 +82,68 @@ func TestSubtaskStopsOne(t *testing.T) {
 	if _, err := p.stopInput(action); !errors.Is(err, ErrInvalidAgentTask) {
 		t.Fatalf("empty run error %v, want ErrInvalidAgentTask", err)
 	}
+}
+
+func TestAgentsPaneTaskStateFitsFrame(t *testing.T) {
+	groups := make([]api.AgentTasks, 8)
+	for pane := range groups {
+		groups[pane].Pane = pane + 1
+		for task := range 256 {
+			groups[pane].Tasks = append(groups[pane].Tasks, api.RuntimeTask{
+				ID: fmt.Sprintf("task-%03d-%03d", pane, task), Run: "run-1",
+				Description: strings.Repeat("x", 512), State: "completed",
+			})
+		}
+		msg, err := api.NewSidePaneState(pane+1, 1, api.AgentsState{Tasks: []api.AgentTasks{groups[pane]}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := api.WriteFrame(io.Discard, msg); err != nil {
+			t.Fatalf("one chat's tasks do not fit: %v", err)
+		}
+	}
+
+	tasks, omitted, err := boundedAgentTasks(groups)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if omitted == 0 {
+		t.Fatal("expected aggregate state to report omitted tasks")
+	}
+	msg, err := api.NewSidePaneState(99, 1, api.AgentsState{Tasks: tasks, OmittedTasks: omitted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := api.WriteFrame(io.Discard, msg); err != nil {
+		t.Fatalf("bounded task state does not fit one frame: %v", err)
+	}
+	if included := countAgentTasks(tasks); included+omitted != 8*256 {
+		t.Fatalf("included %d plus omitted %d task count is not 2048", included, omitted)
+	}
+}
+
+func TestAgentsPaneClearsTasksWhenChatIsReplaced(t *testing.T) {
+	st := &state{}
+	chat := &pane{id: 4, chat: &chatPane{profile: "claude", snap: api.ChatSnapshot{Runtime: &api.RuntimeInfo{
+		Kind: "claude-code", Tasks: []api.RuntimeTask{{ID: "old", Run: "old-run", State: "running"}},
+	}}}}
+	agents := &pane{id: 5, side: &agentsPane{}, sideKind: api.PaneAgents, sideRev: 1}
+	sess := &session{windows: []*window{{panes: map[int]*pane{4: chat, 5: agents}}}}
+	st.syncAgentsPane(sess)
+	if got := agents.side.State().(api.AgentsState).Tasks; len(got) != 1 || got[0].Tasks[0].ID != "old" {
+		t.Fatalf("initial task state = %+v, want old task", got)
+	}
+
+	st.replaceChatSnapshot(sess, chat, nil, api.ChatSnapshot{Runtime: &api.RuntimeInfo{Kind: "claude-code"}}, "/work")
+	if got := agents.side.State().(api.AgentsState).Tasks; len(got) != 0 {
+		t.Fatalf("replacement retained old task state: %+v", got)
+	}
+}
+
+func countAgentTasks(groups []api.AgentTasks) int {
+	count := 0
+	for _, group := range groups {
+		count += len(group.Tasks)
+	}
+	return count
 }

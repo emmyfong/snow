@@ -21,7 +21,7 @@ func subtasksBoard() *Board {
 		{ID: "1-root", Run: "run-1", Description: "Run the tests", State: "running"},
 		{ID: "2-child", Run: "run-1", Parent: "1-root", Depth: 1, Description: "Read the specification", State: "completed"},
 		{ID: "3-independent", Run: "run-1", Description: "Check the diff", State: "running"},
-	}}})
+	}}}, 0)
 	return b
 }
 
@@ -43,10 +43,91 @@ func TestSubtaskRows(t *testing.T) {
 	if !strings.Contains(childLine, "completed") || !strings.Contains(rootLine, "running") {
 		t.Fatalf("task state is missing:\n%s", view)
 	}
-	b.SetTasks([]api.AgentTasks{{Pane: 4, Tasks: []api.RuntimeTask{{ID: "unknown-run", Description: "Unstoppable task", State: "running"}}}})
+	b.SetTasks([]api.AgentTasks{{Pane: 4, Tasks: []api.RuntimeTask{{ID: "unknown-run", Description: "Unstoppable task", State: "running"}}}}, 0)
 	view = ansi.Strip(strings.Join(b.Lines(theme.Default(), 120, 12), "\n"))
 	if !strings.Contains(view, "stop unavailable: no run identity") {
 		t.Fatalf("task without a run does not say why stop is unavailable:\n%s", view)
+	}
+}
+
+func TestSubtaskLongDescriptionsPreserveStates(t *testing.T) {
+	for _, width := range []int{36, 80, 120} {
+		t.Run(fmt.Sprintf("width-%d", width), func(t *testing.T) {
+			b := subtasksBoard()
+			b.SetTasks([]api.AgentTasks{{Pane: 4, Tasks: []api.RuntimeTask{
+				{ID: "long", Run: "run-1", Description: strings.Repeat("Read source and verify ", 5), State: "running"},
+				{ID: "done", Run: "run-1", Description: "Finish the verification", State: "completed"},
+			}}}, 0)
+			view := ansi.Strip(strings.Join(b.Lines(theme.Default(), width, 24), "\n"))
+			for _, want := range []string{"running", "completed", "$0.42 est."} {
+				if !strings.Contains(view, want) {
+					t.Fatalf("width %d hides %q:\n%s", width, want, view)
+				}
+			}
+			for i, line := range b.Lines(theme.Default(), width, 24) {
+				if got := ansi.StringWidth(line); got > width {
+					t.Fatalf("row %d is %d cells wide, want at most %d: %q", i, got, width, line)
+				}
+			}
+		})
+	}
+}
+
+func TestSubtaskLongDescriptionGolden(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {120, 40}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			b := subtasksBoard()
+			b.SetTasks([]api.AgentTasks{{Pane: 4, Tasks: []api.RuntimeTask{
+				{ID: "long", Run: "run-1", Description: strings.Repeat("Read source and verify ", 5), State: "running"},
+				{ID: "done", Run: "run-1", Description: "Finish the verification", State: "completed"},
+			}}}, 0)
+			lines := b.Lines(theme.Default(), size[0], size[1])
+			golden.RequireEqual(t, strings.Join(lines, "\n"))
+		})
+	}
+}
+
+func TestSubtaskOmittedGolden(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {120, 40}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			b := subtasksBoard()
+			b.SetTasks([]api.AgentTasks{{Pane: 4, Tasks: []api.RuntimeTask{{
+				ID: "root", Run: "run-1", Description: "Run the tests", State: "running",
+			}}}}, 14)
+			lines := b.Lines(theme.Default(), size[0], size[1])
+			golden.RequireEqual(t, strings.Join(lines, "\n"))
+		})
+	}
+}
+
+func TestSubtaskNarrowStopGolden(t *testing.T) {
+	b := subtasksBoard()
+	b.Key(key(tea.KeyDown)) // select a stoppable task
+	lines := b.Lines(theme.Default(), 12, 20)
+	golden.RequireEqual(t, strings.Join(lines, "\n"))
+}
+
+func TestSubtaskStopButtonFitsNarrowPane(t *testing.T) {
+	for width := 1; width <= 13; width++ {
+		b := subtasksBoard()
+		b.Key(key(tea.KeyDown))
+		lines := b.Lines(theme.Default(), width, 20)
+		for i, line := range lines {
+			if got := ansi.StringWidth(line); got > width {
+				t.Fatalf("width %d row %d is %d cells wide: %q", width, i, got, line)
+			}
+		}
+		view := ansi.Strip(strings.Join(lines, "\n"))
+		if width < 13 && strings.Contains(view, "Stop task") {
+			t.Fatalf("width %d shows a clipped stop button:\n%s", width, view)
+		}
+		if width == 12 && !strings.Contains(view, "running") {
+			t.Fatalf("width 12 hides the selected task state:\n%s", view)
+		}
+		_, stop := b.ClickPane(1, 18, width, 20, theme.Default())
+		if stop != (width == 13) {
+			t.Fatalf("width %d stop-button click = %v", width, stop)
+		}
 	}
 }
 

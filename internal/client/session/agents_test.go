@@ -133,6 +133,31 @@ func TestAgentsPaneStopTaskMouse(t *testing.T) {
 	}
 }
 
+func TestAgentsPaneAgentMouseFocus(t *testing.T) {
+	m, _ := newAgentsTaskScreen(t, "run-1")
+	p := m.own[3].(*agentsPane)
+	msg, note := p.Click(1, 1)
+	command, ok := msg.(*api.Command)
+	if !ok || note != "" || command.Op != api.OpFocus || command.Target != 4 {
+		t.Fatalf("agent click returned %#v, %q; want focus of pane 4", msg, note)
+	}
+}
+
+func TestAgentsPaneReportsOmittedTasks(t *testing.T) {
+	m, _ := newAgentsTaskScreen(t, "run-1")
+	p := m.own[3].(*agentsPane)
+	state := api.AgentsState{OmittedTasks: 14}
+	msg, err := api.NewSidePaneState(3, p.rev+1, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Feed(msg)
+	view := strings.Join(p.View(), "\n")
+	if !strings.Contains(view, "14 tasks omitted") {
+		t.Fatalf("agents pane does not report omitted tasks:\n%s", view)
+	}
+}
+
 func newAgentsTaskScreen(t *testing.T, run string) (*Model, *recorder) {
 	t.Helper()
 	r := &recorder{}

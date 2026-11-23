@@ -13,12 +13,13 @@ import (
 
 // agentsPane adapts the agents board to an own pane.
 type agentsPane struct {
-	board *agents.Board
-	th    theme.Theme
-	id    int
-	rev   uint64
-	w, h  int
-	tasks []api.AgentTasks
+	board   *agents.Board
+	th      theme.Theme
+	id      int
+	rev     uint64
+	w, h    int
+	tasks   []api.AgentTasks
+	omitted int
 }
 
 func newAgentsPane(id int, session string, th theme.Theme, usage bool, now func() time.Time) *agentsPane {
@@ -42,7 +43,8 @@ func (p *agentsPane) Feed(msg api.Message) {
 		return
 	}
 	p.tasks = state.Tasks
-	p.board.SetTasks(p.tasks)
+	p.omitted = state.OmittedTasks
+	p.board.SetTasks(p.tasks, p.omitted)
 }
 
 func (p *agentsPane) Key(k tea.Key) (api.Message, string) {
@@ -58,10 +60,14 @@ func (p *agentsPane) Key(k tea.Key) (api.Message, string) {
 }
 
 func (p *agentsPane) Click(x, y int) (api.Message, string) {
-	if p.board.ClickPane(x, y, p.w, p.h, p.th) {
+	focus, stop := p.board.ClickPane(x, y, p.w, p.h, p.th)
+	if stop {
 		if chat, task, ok := p.board.TaskChoice(); ok {
 			return p.stopTask(chat, task)
 		}
+	}
+	if focus > 0 {
+		return &api.Command{Op: api.OpFocus, Target: focus}, ""
 	}
 	return nil, ""
 }
@@ -72,11 +78,12 @@ func (*agentsPane) Tick()           {}
 
 func (p *agentsPane) SetAgents(list []api.AgentInfo) {
 	p.board.SetAgents(list)
-	p.board.SetTasks(p.tasks)
+	p.board.SetTasks(p.tasks, p.omitted)
 }
-func (p *agentsPane) SetTasks(list []api.AgentTasks) {
+func (p *agentsPane) SetTasks(list []api.AgentTasks, omitted int) {
 	p.tasks = list
-	p.board.SetTasks(list)
+	p.omitted = omitted
+	p.board.SetTasks(list, omitted)
 }
 
 func (p *agentsPane) stopTask(chat int, task api.RuntimeTask) (api.Message, string) {

@@ -20,13 +20,21 @@ type AgentTasks struct {
 }
 
 // AgentsState is the state of the agents pane. The live rows come from
-// AgentList, so this state is empty.
+// AgentList; this state carries runtime tasks and any tasks omitted to fit a
+// protocol frame.
 type AgentsState struct {
 	Tasks []AgentTasks `json:"tasks,omitempty"`
+	// OmittedTasks counts tasks left out to keep this state within its frame budget.
+	OmittedTasks int `json:"omittedTasks,omitempty"`
 }
 
 // Kind implements SideState.
 func (AgentsState) Kind() string { return PaneAgents }
 
-// Validate implements SideState. AgentsState has no fields to validate.
-func (AgentsState) Validate() error { return nil }
+// Validate implements SideState.
+func (s AgentsState) Validate() error {
+	if s.OmittedTasks < 0 {
+		return ErrInvalidSidePane
+	}
+	return nil
+}

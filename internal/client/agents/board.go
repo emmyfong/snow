@@ -40,6 +40,7 @@ type Board struct {
 	taskPane int
 	taskID   string
 	usage    bool // show the est. cost of chat agents
+	omitted  int  // runtime tasks omitted from the pane state frame
 	now      func() time.Time
 }
 
@@ -72,8 +73,9 @@ func (b *Board) SetAgents(all []api.AgentInfo) {
 
 // SetTasks shows runtime tasks grouped by their chat pane. Selection stays
 // on the same task when it remains in the new list.
-func (b *Board) SetTasks(all []api.AgentTasks) {
+func (b *Board) SetTasks(all []api.AgentTasks, omitted int) {
 	b.tasks = b.tasks[:0]
+	b.omitted = omitted
 	for _, group := range all {
 		if b.chat(group.Pane) {
 			b.tasks = append(b.tasks, api.AgentTasks{Pane: group.Pane, Tasks: append([]api.RuntimeTask(nil), group.Tasks...)})
@@ -207,6 +209,9 @@ func (b *Board) summary() string {
 	}
 	if b.usage && priced {
 		out += ", " + ui.Dollars(cost) + " est."
+	}
+	if b.omitted > 0 {
+		out += ", " + count(b.omitted, "task omitted", "tasks omitted")
 	}
 	return out
 }
