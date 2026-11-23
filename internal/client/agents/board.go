@@ -33,11 +33,14 @@ const minBoardWidth, minBoardHeight = 30, boardChrome + 1
 // over the whole window area. It is a popup: the session screen gives it
 // keys and clicks until it closes.
 type Board struct {
-	session string
-	agents  []api.AgentInfo // the session's, by window and pane
-	pane    int             // the selected agent's pane, or 0
-	usage   bool            // show the est. cost of chat agents
-	now     func() time.Time
+	session  string
+	agents   []api.AgentInfo  // the session's, by window and pane
+	tasks    []api.AgentTasks // runtime tasks grouped by chat pane
+	pane     int              // the selected agent's pane, or 0
+	taskPane int
+	taskID   string
+	usage    bool // show the est. cost of chat agents
+	now      func() time.Time
 }
 
 // NewBoard returns the board of session with no agents yet. Usage shows
@@ -67,6 +70,42 @@ func (b *Board) SetAgents(all []api.AgentInfo) {
 	}
 }
 
+// SetTasks shows runtime tasks grouped by their chat pane. Selection stays
+// on the same task when it remains in the new list.
+func (b *Board) SetTasks(all []api.AgentTasks) {
+	b.tasks = b.tasks[:0]
+	for _, group := range all {
+		if b.chat(group.Pane) {
+			b.tasks = append(b.tasks, api.AgentTasks{Pane: group.Pane, Tasks: append([]api.RuntimeTask(nil), group.Tasks...)})
+		}
+	}
+	if _, _, ok := b.TaskChoice(); !ok {
+		b.taskPane, b.taskID = 0, ""
+	}
+}
+
+func (b *Board) chat(pane int) bool {
+	return slices.ContainsFunc(b.agents, func(a api.AgentInfo) bool { return a.Pane == pane && a.Kind == api.AgentKindChat })
+}
+
+// TaskChoice returns the selected runtime task and its chat pane.
+func (b *Board) TaskChoice() (int, api.RuntimeTask, bool) {
+	if b.taskID == "" {
+		return 0, api.RuntimeTask{}, false
+	}
+	for _, group := range b.tasks {
+		if group.Pane != b.taskPane {
+			continue
+		}
+		for _, task := range group.Tasks {
+			if task.ID == b.taskID {
+				return group.Pane, task, true
+			}
+		}
+	}
+	return 0, api.RuntimeTask{}, false
+}
+
 // index is the selected agent's row, or -1.
 func (b *Board) index() int {
 	return slices.IndexFunc(b.agents, func(a api.AgentInfo) bool { return a.Pane == b.pane })
@@ -79,6 +118,13 @@ func (b *Board) Choice() (int, bool) { return b.pane, b.index() >= 0 }
 // Key handles one key press: arrows, j and k, PgUp, PgDn, Home, and End
 // move; Enter accepts the selected agent; Esc and q close.
 func (b *Board) Key(k tea.Key) picker.Result {
+	if len(b.tasks) > 0 {
+		return b.taskKey(k)
+	}
+	return b.keyAgent(k)
+}
+
+func (b *Board) keyAgent(k tea.Key) picker.Result {
 	n := len(b.agents)
 	i := max(b.index(), 0)
 	switch {

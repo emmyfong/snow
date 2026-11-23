@@ -4,16 +4,22 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/internal/client/ui"
+	"github.com/emmyfong/snow/pkg/api"
 )
 
 func agentsPaneBoard() *Board {
 	b := NewBoard("work", true, clock())
-	b.SetAgents(three())
+	b.SetAgents([]api.AgentInfo{
+		{Session: "work", Window: 1, WindowName: "planner", Pane: 2, Kind: api.AgentKindClaudeCode, Folder: "/home/em/snow", State: api.AgentIdle, Doing: "Bash", Since: base.Add(-3 * time.Minute)},
+		{Session: "work", Window: 2, WindowName: "chat", Pane: 4, Kind: api.AgentKindChat, Folder: "/home/em/snow/.worktrees/fix-12", State: api.AgentWorking, Since: base.Add(-40 * time.Second), Model: "anthropic/claude-sonnet-5-5", Cost: 0.88},
+		{Session: "work", Window: 3, WindowName: "reviewer", Pane: 6, Kind: api.AgentKindClaudeCode, Folder: "/home/em/snow", Branch: "agent/1", Role: "reviewer", PermissionMode: "plan", ReadOnly: true, State: api.AgentNeedsYou, Since: base.Add(-2 * time.Hour)},
+	})
 	return b
 }
 

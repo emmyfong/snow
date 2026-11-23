@@ -1,6 +1,7 @@
 package session
 
 import (
+	"strconv"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -17,6 +18,7 @@ type agentsPane struct {
 	id    int
 	rev   uint64
 	w, h  int
+	tasks []api.AgentTasks
 }
 
 func newAgentsPane(id int, session string, th theme.Theme, usage bool, now func() time.Time) *agentsPane {
@@ -39,10 +41,15 @@ func (p *agentsPane) Feed(msg api.Message) {
 	if err := api.DecodeSideState(s, &state); err != nil {
 		return
 	}
+	p.tasks = state.Tasks
+	p.board.SetTasks(p.tasks)
 }
 
 func (p *agentsPane) Key(k tea.Key) (api.Message, string) {
 	if p.board.Key(k) == picker.Accepted {
+		if chat, task, ok := p.board.TaskChoice(); ok {
+			return p.stopTask(chat, task)
+		}
 		if pane, ok := p.board.Choice(); ok {
 			return &api.Command{Op: api.OpFocus, Target: pane}, ""
 		}
@@ -50,10 +57,36 @@ func (p *agentsPane) Key(k tea.Key) (api.Message, string) {
 	return nil, ""
 }
 
-func (*agentsPane) Click(int, int) (api.Message, string) { return nil, "" }
-func (*agentsPane) Paste(string)                         {}
-func (*agentsPane) Scroll(int)                           {}
-func (*agentsPane) Animating() bool                      { return false }
-func (*agentsPane) Tick()                                {}
+func (p *agentsPane) Click(x, y int) (api.Message, string) {
+	if p.board.ClickPane(x, y, p.w, p.h, p.th) {
+		if chat, task, ok := p.board.TaskChoice(); ok {
+			return p.stopTask(chat, task)
+		}
+	}
+	return nil, ""
+}
+func (*agentsPane) Paste(string)    {}
+func (*agentsPane) Scroll(int)      {}
+func (*agentsPane) Animating() bool { return false }
+func (*agentsPane) Tick()           {}
 
-func (p *agentsPane) SetAgents(list []api.AgentInfo) { p.board.SetAgents(list) }
+func (p *agentsPane) SetAgents(list []api.AgentInfo) {
+	p.board.SetAgents(list)
+	p.board.SetTasks(p.tasks)
+}
+func (p *agentsPane) SetTasks(list []api.AgentTasks) {
+	p.tasks = list
+	p.board.SetTasks(list)
+}
+
+func (p *agentsPane) stopTask(chat int, task api.RuntimeTask) (api.Message, string) {
+	switch {
+	case task.Run == "":
+		return nil, "Claude did not identify this task run. Stop is unavailable."
+	case task.State == "completed" || task.State == "failed" || task.State == "killed" || task.State == "stopped" || task.State == "stopping":
+		return nil, "This task cannot be stopped."
+	}
+	return &api.SidePaneAction{Pane: p.id, Action: api.AgentsActStopTask, Args: map[string]string{
+		api.AgentsArgChatPane: strconv.Itoa(chat), api.AgentsArgTask: task.ID, api.AgentsArgRun: task.Run,
+	}}, ""
+}

@@ -66,6 +66,7 @@ func (st *state) attach(c *client, m *api.Attach, snap *store.Snapshot, chats ma
 		}
 	}
 	st.focusOnAttach(sess, m.Pane)
+	st.syncAgentsPane(sess)
 	prev := c.session
 	c.session = sess.name
 	c.focused = false // until this client says where its terminal stands

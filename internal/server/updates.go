@@ -33,6 +33,7 @@ func (st *state) fitSession(sess *session) {
 // changed lays out the panes of sess again and sends the layout to every
 // client attached to it. Call it after any change to windows or panes.
 func (st *state) changed(sess *session) {
+	st.syncAgentsPane(sess)
 	st.relayout(sess)
 	st.save(sess)
 	st.sendLayout(sess)

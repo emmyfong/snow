@@ -257,6 +257,10 @@ func (st *state) sideAction(c *client, a *api.SidePaneAction) {
 		st.enqueue(c, &api.Error{Code: api.CodeBadCommand, Message: fmt.Sprintf("no side pane %d", a.Pane)})
 		return
 	}
+	if p.sideKind == api.PaneAgents && a.Action == api.AgentsActStopTask {
+		st.stopTask(c, p, a)
+		return
+	}
 	if err := p.side.Act(a.Action, a.Args); err != nil {
 		st.enqueue(c, &api.Error{Code: api.CodeCommandFailed, Message: err.Error()})
 		return
