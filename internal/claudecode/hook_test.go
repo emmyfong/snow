@@ -99,6 +99,38 @@ func TestHookSends(t *testing.T) {
 	}
 }
 
+func TestHookReportsToolNameOnly(t *testing.T) {
+	tests := []struct {
+		name, payload, want string
+	}{
+		{"pre tool", `{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"secret command"}}`, "Bash"},
+		{"post tool", `{"hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"secret path"}}`, "Read"},
+		{"other event", `{"hook_event_name":"UserPromptSubmit","tool_name":"Bash"}`, ""},
+		{"missing tool", `{"hook_event_name":"PreToolUse"}`, ""},
+		{"rune boundary", `{"hook_event_name":"PreToolUse","tool_name":"😀😀😀😀😀😀😀😀😀"}`, "😀😀😀😀😀😀😀😀"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path, got := fakeSnow(t, api.ProtocolVersion)
+			h := Hook{Pane: "7", Socket: path, Version: "test"}
+			if err := h.Run(strings.NewReader(tt.payload)); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case m := <-got:
+				if m.Doing != tt.want {
+					t.Fatalf("Doing = %q, want %q", m.Doing, tt.want)
+				}
+				if strings.Contains(m.Doing, "secret") {
+					t.Fatalf("sent tool input in Doing: %q", m.Doing)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("nothing sent")
+			}
+		})
+	}
+}
+
 // TestHookOutsideSnow: with no SNOW_PANE, snow hook sends nothing.
 func TestHookOutsideSnow(t *testing.T) {
 	path, got := fakeSnow(t, api.ProtocolVersion)

@@ -64,6 +64,7 @@ type AgentInfo struct {
 	PermissionMode string    `json:"permissionMode,omitempty"`
 	ReadOnly       bool      `json:"readOnly,omitempty"`
 	State          string    `json:"state,omitempty"`
+	Doing          string    `json:"doing,omitempty"`
 	Since          time.Time `json:"since"`
 	Waits          string    `json:"waits,omitempty"`
 	Model          string    `json:"model,omitempty"`

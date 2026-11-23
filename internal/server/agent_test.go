@@ -57,6 +57,49 @@ func TestAgentStateInLayout(t *testing.T) {
 	}
 }
 
+func TestAgentDoingUpdatesAndClears(t *testing.T) {
+	s := newTestServer(t)
+	c, first := attachNoPrompt(t, s)
+	at := time.Now()
+	s.call(func(st *state) {
+		st.agentState(&api.AgentState{Pane: first, State: api.AgentWorking, Doing: "Bash", At: at})
+	})
+	m := nextAgentList(t, c, func(list *api.AgentList) bool { return len(list.Agents) > 0 && list.Agents[0].Doing == "Bash" })
+	if m.Agents[0].Doing != "Bash" {
+		t.Fatalf("Doing = %q, want Bash", m.Agents[0].Doing)
+	}
+	// A hook can report a new tool without changing the agent state.
+	s.call(func(st *state) {
+		st.agentState(&api.AgentState{Pane: first, State: api.AgentWorking, Doing: "Read", At: at.Add(time.Second)})
+	})
+	nextAgentList(t, c, func(list *api.AgentList) bool { return len(list.Agents) > 0 && list.Agents[0].Doing == "Read" })
+	s.call(func(st *state) { st.userTyped(st.sessions["work"], st.sessions["work"].windows[0].panes[first]) })
+	// User input only clears stale activity when answering a waiting state.
+	s.call(func(st *state) {
+		p := st.sessions["work"].windows[0].panes[first]
+		p.agent = api.AgentNeedsYou
+		p.doing = "Bash"
+		st.userTyped(st.sessions["work"], p)
+	})
+	nextAgentList(t, c, func(list *api.AgentList) bool { return len(list.Agents) > 0 && list.Agents[0].Doing == "" })
+}
+
+func nextAgentList(t *testing.T, c *apitest.Client, match func(*api.AgentList) bool) *api.AgentList {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		m, err := c.Next(time.Until(deadline))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if list, ok := m.(*api.AgentList); ok && match(list) {
+			return list
+		}
+	}
+	t.Fatal("timed out waiting for agent list")
+	return nil
+}
+
 // TestHookIgnoresOtherPanes: a state for a pane that is gone or never was
 // changes nothing, and one for another session's pane leaves this session
 // alone.
@@ -199,19 +242,21 @@ func TestEndedPaneLosesState(t *testing.T) {
 		sess := st.sessions["work"]
 		_, p := sess.findPane(first)
 		p.hookless = true
+		p.doing = "Bash"
 		st.endPane(sess, p)
 	})
 	nextLayout(t, c, func(l *api.Layout) bool { return l.Windows[0].AgentState == "" })
 	var (
 		got      string
+		doing    string
 		hookless bool
 	)
 	s.call(func(st *state) {
 		st.agentState(&api.AgentState{Pane: first, State: api.AgentWorking, At: time.Now().Add(time.Second)})
 		_, p := st.sessions["work"].findPane(first)
-		got, hookless = p.agent, p.hookless
+		got, doing, hookless = p.agent, p.doing, p.hookless
 	})
-	if got != "" || hookless {
-		t.Fatalf("ended pane: state %q, hookless %v; want none", got, hookless)
+	if got != "" || doing != "" || hookless {
+		t.Fatalf("ended pane: state %q, doing %q, hookless %v; want none", got, doing, hookless)
 	}
 }

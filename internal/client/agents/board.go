@@ -175,7 +175,11 @@ func (b *Board) items(g theme.Glyphs) []ui.ListItem {
 	now := b.now()
 	items := make([]ui.ListItem, len(b.agents))
 	for i, a := range b.agents {
-		cols := []string{place(a), kindName(a.Kind), stateText(a.State, g), span(now.Sub(a.Since)), ui.FolderName(projectFolder(a))}
+		state := stateText(a.State, g)
+		if a.Doing != "" {
+			state += ": " + a.Doing
+		}
+		cols := []string{place(a), kindName(a.Kind), state, span(now.Sub(a.Since)), ui.FolderName(projectFolder(a))}
 		// The role and the branch share a cell: columns line up across
 		// rows, and a chat's model would set a separate cell's width. The
 		// role's limits come first, so a cut row still shows them.

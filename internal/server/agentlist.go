@@ -66,6 +66,8 @@ func agentInfo(sess *session, w *window, p *pane, kind string) api.AgentInfo {
 				a.Waits = api.AgentWaitsQuestion
 			}
 		}
+	} else {
+		a.Doing = p.doing
 	}
 	return a
 }
