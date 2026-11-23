@@ -13,6 +13,16 @@ var ownKinds = map[string]func(m *Model, id int) ownPane{
 	api.PaneUsage:   func(m *Model, id int) ownPane { return newUsagePane(id, m.theme) },
 	api.PaneSkills:  func(m *Model, id int) ownPane { return newSkillsPane(id, m.theme) },
 	api.PaneContext: func(m *Model, id int) ownPane { return newContextPane(id, m.theme) },
+	api.PaneAgents: func(m *Model, id int) ownPane {
+		return newAgentsPane(id, m.agentsSession(), m.theme, !m.hideUsage, m.now)
+	},
+}
+
+func (m *Model) agentsSession() string {
+	if m.layout == nil {
+		return ""
+	}
+	return m.layout.Session
 }
 
 // newOwnPane returns the pane for kind, or nil for a terminal pane.

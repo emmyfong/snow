@@ -1,6 +1,7 @@
 package session
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,6 +12,7 @@ var testKinds = &api.PaneKinds{Kinds: []api.PaneKindInfo{
 	{Name: api.PaneTerminal, Title: "Terminal"},
 	{Name: api.PaneChat, Title: "Chat"},
 	{Name: "files", Title: "Files"},
+	{Name: api.PaneAgents, Title: "Agents"},
 }}
 
 func wantOpen(t *testing.T, r *recorder, target int, kind string) {
@@ -19,6 +21,27 @@ func wantOpen(t *testing.T, r *recorder, target int, kind string) {
 	if c.Op != api.OpOpen || c.Target != target || c.Args[api.ArgKind] != kind {
 		t.Fatalf("sent %+v, want open %s on pane %d", c, kind, target)
 	}
+}
+
+func TestAgentsPaneOpens(t *testing.T) {
+	t.Run("picker", func(t *testing.T) {
+		m, r := pickerScreen(t, 80, 24)
+		m.Update(testKinds)
+		m.openKindPicker(2)
+		if !strings.Contains(plain(m), "Agents") {
+			t.Fatalf("open-pane picker does not show Agents:\n%s", plain(m))
+		}
+		m.Update(press(tea.KeyEnd, 0, ""))
+		m.Update(enter)
+		wantOpen(t, r, 2, api.PaneAgents)
+	})
+	t.Run("slash command", func(t *testing.T) {
+		m, r := chatScreen(t, 100, 30)
+		m.Update(testKinds)
+		typeIn(m, "/open agents")
+		m.Update(enter)
+		wantOpen(t, r, 2, api.PaneAgents)
+	})
 }
 
 // TestChatOpenSendsCommand: /open with a kind in a chat opens it beside

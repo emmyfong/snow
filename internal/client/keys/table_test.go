@@ -51,6 +51,14 @@ func TestDefaultBindings(t *testing.T) {
 	}
 }
 
+func TestAgentsPaneHasNoKey(t *testing.T) {
+	for _, binding := range Default().Bindings() {
+		if binding.Action.Name == "agents-pane" || binding.Action.Name == "open-agents-pane" {
+			t.Fatalf("key %q opens the agents pane", binding.Key)
+		}
+	}
+}
+
 // TestRebind: split-right moves from % to | through config.
 func TestRebind(t *testing.T) {
 	cfg := config.Defaults().Keys

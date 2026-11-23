@@ -92,7 +92,7 @@ func TestAgentsBoardRows(t *testing.T) {
 	for _, want := range []string{
 		"Agents in work", "3 agents, 1 needs you, $0.88 est.",
 		"1 planner", "Claude Code", "○ idle: Bash", "3m", "snow",
-		"2 chat", "◐ working", "40s", "fix-12", "anthropic/claude-sonnet-5-5  $0.88",
+		"2 chat", "◐ working", "40s", "fix-12", "anthropic/claude-sonnet-5-5  $0.88 est.",
 		"3 reviewer", "● needs you", "2h", "waiting", // Claude Code does not say what it waits for
 	} {
 		if !strings.Contains(s, want) {
@@ -107,6 +107,14 @@ func TestAgentsBoardRows(t *testing.T) {
 	}
 	if hidden, _, _ := board(false).View(theme.Default(), 120, 40); strings.Contains(ansi.Strip(hidden), "$") {
 		t.Fatalf("board shows a cost with usage off:\n%s", ansi.Strip(hidden))
+	}
+}
+
+func TestRowCostIsEstimate(t *testing.T) {
+	items := board(true).items(theme.Default().Glyphs)
+	chat := items[1].Cols[len(items[1].Cols)-1]
+	if !strings.Contains(chat, "$0.88 est.") {
+		t.Fatalf("chat cost cell %q, want an estimated cost", chat)
 	}
 }
 

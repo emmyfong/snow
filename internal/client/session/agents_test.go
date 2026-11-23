@@ -77,3 +77,23 @@ func TestAgentsBoardFollowsTheServer(t *testing.T) {
 		t.Fatalf("board after the change:\n%s", plain(m))
 	}
 }
+
+func TestAgentsPaneEnter(t *testing.T) {
+	r := &recorder{}
+	m := New(r.send)
+	m.now = fixedClock
+	m.SetSize(100, 30)
+	m.Update(&api.Layout{Session: "api", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{
+		{ID: 3, Kind: api.PaneAgents, Rect: api.Rect{W: 50, H: 27}, Focused: true},
+	}}}})
+	m.Update(boardAgents(api.AgentNeedsYou))
+	p, ok := m.own[3].(*agentsPane)
+	if !ok {
+		t.Fatalf("pane %T, want *agentsPane", m.own[3])
+	}
+	msg, _ := p.Key(enter.Key())
+	cmd, ok := msg.(*api.Command)
+	if !ok || cmd.Op != api.OpFocus || cmd.Target != 7 {
+		t.Fatalf("Enter returned %#v, want focus of pane 7", msg)
+	}
+}

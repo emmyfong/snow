@@ -196,7 +196,7 @@ func (b *Board) items(g theme.Glyphs) []ui.ListItem {
 		if a.Kind == api.AgentKindChat {
 			model := a.Model
 			if b.usage && a.Cost > 0 {
-				model += "  " + ui.Dollars(a.Cost)
+				model += "  " + ui.Dollars(a.Cost) + " est."
 			}
 			cols = append(cols, model)
 		}
