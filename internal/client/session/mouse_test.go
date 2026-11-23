@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/emmyfong/snow/internal/client/mouse"
 	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -82,11 +83,23 @@ func TestWindowBarClickSelectsWindow(t *testing.T) {
 
 func testClickTabSelectsWindow(t *testing.T) {
 	m, r := threePaneScreen(t)
-	// The window bar starts with the session menu, then tabs 1 and 2.
-	for _, tt := range []struct{ x, want int }{{17, 2}, {14, 1}, {15, 2}} {
-		m.Update(click(tt.x, 0))
-		if c := lastCommand(t, r); c.Op != api.OpSelectWindow || c.Target != tt.want {
-			t.Fatalf("click at column %d sent %+v, want select-window %d", tt.x, c, tt.want)
+	_, spans := ui.WindowBarRow(m.theme, m.windowBarOptions())
+	for _, want := range []int{2, 1, 2} {
+		found := false
+		for _, span := range spans {
+			if span.Kind != ui.TopBarTab || span.Index != want {
+				continue
+			}
+			x := span.X + span.W/2
+			m.Update(click(x, 0))
+			if c := lastCommand(t, r); c.Op != api.OpSelectWindow || c.Target != want {
+				t.Fatalf("click at column %d sent %+v, want select-window %d", x, c, want)
+			}
+			found = true
+			break
+		}
+		if !found {
+			t.Fatalf("window bar has no tab span for window %d", want)
 		}
 	}
 	r.sent = nil
@@ -95,6 +108,71 @@ func testClickTabSelectsWindow(t *testing.T) {
 	if len(r.sent) != 0 {
 		t.Fatalf("sent %v for clicks outside the tabs", r.sent)
 	}
+}
+
+func TestHitTabCloseGlyph(t *testing.T) {
+	m, _ := threePaneScreen(t)
+	_, spans := ui.WindowBarRow(m.theme, m.windowBarOptions())
+	var tab, closeSpan *ui.TopBarSpan
+	for i := range spans {
+		span := &spans[i]
+		if span.Index != 1 {
+			continue
+		}
+		switch span.Kind {
+		case ui.TopBarTab:
+			tab = span
+		case ui.TopBarTabClose:
+			closeSpan = span
+		}
+	}
+	if tab == nil || closeSpan == nil {
+		t.Fatalf("shown tab spans: tab=%+v close=%+v", tab, closeSpan)
+	}
+	if got := m.hit(closeSpan.X+1, 0); got.Kind != mouse.TabClose || got.Window != 1 {
+		t.Fatalf("close glyph hit %+v, want tab close for window 1", got)
+	}
+	if got := m.hit(tab.X+1, 0); got.Kind != mouse.Tab || got.Window != 1 {
+		t.Fatalf("tab name hit %+v, want tab for window 1", got)
+	}
+}
+
+func TestClickTabCloseAsksToClose(t *testing.T) {
+	m, r := threePaneScreen(t)
+	_, spans := ui.WindowBarRow(m.theme, m.windowBarOptions())
+	for _, span := range spans {
+		if span.Kind != ui.TopBarTabClose || span.Index != 1 {
+			continue
+		}
+		m.Update(click(span.X+1, 0))
+		if m.confirm == nil || len(r.sent) != 0 {
+			t.Fatalf("confirm open=%v sent=%v; want question before close", m.confirm != nil, r.sent)
+		}
+		m.Update(press('y', 0, "y"))
+		if c := lastCommand(t, r); c.Op != api.OpCloseWindow || c.Target != 1 {
+			t.Fatalf("confirmed click sent %+v, want close-window 1", c)
+		}
+		return
+	}
+	t.Fatal("shown tab has no close span")
+}
+
+// TestMiddleClickTabCloseAsksToClose: a middle click on the shown tab's close mark
+// opens the same question as a middle click on the rest of the tab.
+func TestMiddleClickTabCloseAsksToClose(t *testing.T) {
+	m, r := threePaneScreen(t)
+	_, spans := ui.WindowBarRow(m.theme, m.windowBarOptions())
+	for _, span := range spans {
+		if span.Kind != ui.TopBarTabClose || span.Index != 1 {
+			continue
+		}
+		m.Update(tea.MouseClickMsg{X: span.X + 1, Y: 0, Button: tea.MouseMiddle})
+		if m.confirm == nil || len(r.sent) != 0 {
+			t.Fatalf("confirm open=%v sent=%v; want question before close", m.confirm != nil, r.sent)
+		}
+		return
+	}
+	t.Fatal("shown tab has no close span")
 }
 
 // TestClickSessionNameOpensTheList: a left click on the session menu opens the same
@@ -179,6 +257,9 @@ func TestOnlyTheLeftButtonSelectsAndFocuses(t *testing.T) {
 func clickGlyph(t *testing.T, m *Model, glyph string) {
 	t.Helper()
 	for y, row := range strings.Split(ansi.Strip(content(m)), "\n") {
+		if y == 0 {
+			continue
+		}
 		if x := strings.Index(row, glyph); x >= 0 {
 			m.Update(click(ansi.StringWidth(row[:x]), y))
 			return

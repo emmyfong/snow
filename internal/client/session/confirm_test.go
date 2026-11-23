@@ -137,6 +137,17 @@ func TestMiddleClickOutsideTabsDoesNothing(t *testing.T) {
 	}
 }
 
+func TestTabCloseLastWindowSaysSessionEnds(t *testing.T) {
+	m, _ := threePaneScreen(t)
+	m.layout.Windows = m.layout.Windows[:1]
+	m.confirmCloseWindowAt(m.layout.Windows[0].Index)
+	got := strings.Join(strings.Fields(strings.ReplaceAll(ansi.Strip(content(m)), "│", "")), " ")
+	want := "This is the last window. Closing it ends the session and removes its saved layout."
+	if !strings.Contains(got, want) {
+		t.Fatalf("last-window question does not explain the result; got %q", got)
+	}
+}
+
 func TestPopupHoldsKeysAndPaste(t *testing.T) {
 	m, r := pickerScreen(t, 80, 24)
 	m.Update(ctrlB)

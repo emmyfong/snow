@@ -99,6 +99,8 @@ func (m *Model) hit(x, y int) mouse.Hit {
 				return mouse.Hit{Kind: mouse.Session}
 			case ui.TopBarTab:
 				return mouse.Hit{Kind: mouse.Tab, Window: span.Index}
+			case ui.TopBarTabClose:
+				return mouse.Hit{Kind: mouse.TabClose, Window: span.Index}
 			case ui.TopBarNewWindow:
 				return mouse.Hit{Kind: mouse.NewWindowButton}
 			case ui.TopBarNeedsYou:
@@ -146,6 +148,11 @@ func (m *Model) mousePress(ev tea.Mouse) tea.Cmd {
 		case tea.MouseLeft:
 			m.send(&api.Command{Op: api.OpSelectWindow, Target: h.Window})
 		case tea.MouseMiddle:
+			m.confirmCloseWindowAt(h.Window)
+		}
+	case mouse.TabClose:
+		switch ev.Button {
+		case tea.MouseLeft, tea.MouseMiddle:
 			m.confirmCloseWindowAt(h.Window)
 		}
 	case mouse.Border:

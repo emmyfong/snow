@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/emmyfong/snow/internal/client/theme"
 )
@@ -28,6 +29,113 @@ func TestWindowBarParts(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestWindowBarTabClose(t *testing.T) {
+	row, spans := WindowBarRow(theme.Default(), WindowBarOptions{
+		Width: 80, Session: "work", Tabs: []Tab{{Index: 1, Name: "dev"}, {Index: 2, Name: "api", Active: true}},
+	})
+	plain := ansi.Strip(row)
+	if !strings.Contains(plain, "2 api* ✕") {
+		t.Fatalf("shown tab has no close mark: %q", plain)
+	}
+	var tab, closeSpan *TopBarSpan
+	for i := range spans {
+		span := &spans[i]
+		switch span.Kind {
+		case TopBarTab:
+			if span.Index == 2 {
+				tab = span
+			}
+		case "tab-close":
+			if span.Index == 2 {
+				closeSpan = span
+			}
+		}
+	}
+	if tab == nil || closeSpan == nil || closeSpan.W != 3 {
+		t.Fatalf("shown tab spans: tab=%+v close=%+v", tab, closeSpan)
+	}
+	if tab.X+tab.W > closeSpan.X {
+		t.Fatalf("tab span overlaps close span: tab=%+v close=%+v", tab, closeSpan)
+	}
+	if strings.Contains(plain, "1 dev ✕") {
+		t.Fatalf("inactive tab has a close mark: %q", plain)
+	}
+}
+
+func TestWindowBarTabCloseNeedsRoom(t *testing.T) {
+	row, spans := WindowBarRow(theme.Default(), WindowBarOptions{
+		Width: 20, Session: "work", Tabs: []Tab{{Index: 1, Name: "development", Active: true}},
+	})
+	if got := ansi.StringWidth(row); got != 20 {
+		t.Fatalf("row width %d, want 20", got)
+	}
+	if strings.Contains(ansi.Strip(row), "✕") {
+		t.Fatalf("cut tab still has close mark: %q", ansi.Strip(row))
+	}
+	for _, span := range spans {
+		if span.Kind == "tab-close" {
+			t.Fatalf("cut tab has close span: %+v", span)
+		}
+	}
+}
+
+func TestWindowBarTabCloseNoColor(t *testing.T) {
+	th := theme.Default().For(colorprofile.ASCII)
+	row, spans := WindowBarRow(th, WindowBarOptions{
+		Width: 40, Session: "work", Tabs: []Tab{{Index: 1, Name: "dev", Active: true}},
+	})
+	if !strings.Contains(ansi.Strip(row), "1 dev* x") {
+		t.Fatalf("no-color shown tab has no close mark: %q", ansi.Strip(row))
+	}
+	found := false
+	for _, span := range spans {
+		if span.Kind == "tab-close" && span.W != 3 {
+			t.Fatalf("no-color close span %+v, want three cells", span)
+		}
+		if span.Kind == "tab-close" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no-color shown tab has no close span")
+	}
+}
+
+func TestWindowBarSeparators(t *testing.T) {
+	for _, width := range []int{27, 40, 60, 80} {
+		row, spans := WindowBarRow(theme.Default(), WindowBarOptions{
+			Width: width, Session: "work", Tabs: []Tab{{Index: 1, Name: "dev"}, {Index: 2, Name: "api", Active: true}},
+		})
+		plain := ansi.Strip(row)
+		if got := ansi.StringWidth(row); got != width {
+			t.Errorf("width %d: row width %d", width, got)
+		}
+		want := "1 dev │ 2 api*"
+		if width > 27 {
+			want += " ✕"
+		}
+		if !strings.Contains(plain, want) {
+			t.Errorf("width %d: full tabs lack separator: %q", width, plain)
+		}
+		if width == 27 && strings.Contains(plain, "✕") {
+			t.Errorf("width %d: tab close mark drew without enough room: %q", width, plain)
+		}
+		separator := strings.Index(plain, "│")
+		separatorX := ansi.StringWidth(plain[:separator])
+		for _, span := range spans {
+			if separatorX >= span.X && separatorX < span.X+span.W {
+				t.Errorf("width %d: separator has click span %+v", width, span)
+			}
+		}
+	}
+	row, _ := WindowBarRow(theme.Default(), WindowBarOptions{
+		Width: 20, Session: "work", Tabs: []Tab{{Index: 1, Name: "development"}, {Index: 2, Name: "api", Active: true}},
+	})
+	if strings.Contains(ansi.Strip(row), "│") {
+		t.Fatalf("cut tab has a separator after it: %q", ansi.Strip(row))
 	}
 }
 
