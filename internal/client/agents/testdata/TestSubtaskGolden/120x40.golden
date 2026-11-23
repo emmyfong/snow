@@ -1,8 +1,8 @@
 1 agent, $0.42 est.
-  1 chat                       chat        ◐ working   2m   snow   claude-code/default  $0.42 est.                      
-[1;38;2;255;255;255;48;2;45;74;102m> ├ Run the tests              running                                                                                  [m
+  1 chat   chat   ◐ working   2m   snow   claude-code/default  $0.42 est.                                               
+[1;38;2;255;255;255;48;2;45;74;102m> ├ Run the tests   running                                                                                             [m
     └ Read the specification   completed                                                                                
-  └ Check the diff             running                                                                                  
+  └ Check the diff   running                                                                                            
 
 
 

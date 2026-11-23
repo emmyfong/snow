@@ -143,6 +143,16 @@ func TestAgentsPaneAgentMouseFocus(t *testing.T) {
 	}
 }
 
+func TestAgentsPaneShortPaneDoesNotFocusInvisibleRows(t *testing.T) {
+	m, _ := newAgentsTaskScreen(t, "run-1")
+	p := m.own[3].(*agentsPane)
+	p.SetSize(80, 2)
+	msg, note := p.Click(20, 1)
+	if msg != nil || note != "" {
+		t.Fatalf("short-pane click returned %#v, %q; want no action", msg, note)
+	}
+}
+
 func TestAgentsPaneReportsOmittedTasks(t *testing.T) {
 	m, _ := newAgentsTaskScreen(t, "run-1")
 	p := m.own[3].(*agentsPane)

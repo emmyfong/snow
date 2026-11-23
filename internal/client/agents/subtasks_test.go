@@ -54,15 +54,23 @@ func TestSubtaskLongDescriptionsPreserveStates(t *testing.T) {
 	for _, width := range []int{36, 80, 120} {
 		t.Run(fmt.Sprintf("width-%d", width), func(t *testing.T) {
 			b := subtasksBoard()
+			b.SetAgents(append(b.agents, api.AgentInfo{
+				Session: "work", Window: 2, WindowName: "review", Pane: 8, Kind: api.AgentKindClaudeCode,
+				Doing: strings.Repeat("x", api.MaxDoing), Role: "reviewer", PermissionMode: "plan",
+				ReadOnly: true, Branch: "feat/490-agents-pane-runtime-tasks", State: api.AgentWorking, Since: base,
+			}))
 			b.SetTasks([]api.AgentTasks{{Pane: 4, Tasks: []api.RuntimeTask{
 				{ID: "long", Run: "run-1", Description: strings.Repeat("Read source and verify ", 5), State: "running"},
 				{ID: "done", Run: "run-1", Description: "Finish the verification", State: "completed"},
 			}}}, 0)
 			view := ansi.Strip(strings.Join(b.Lines(theme.Default(), width, 24), "\n"))
-			for _, want := range []string{"running", "completed", "$0.42 est."} {
+			for _, want := range []string{"Read source", "running", "completed", "$0.42 est."} {
 				if !strings.Contains(view, want) {
 					t.Fatalf("width %d hides %q:\n%s", width, want, view)
 				}
+			}
+			if strings.Count(view, "$0.42 est.") < 2 {
+				t.Fatalf("width %d hides the chat row's estimated cost:\n%s", width, view)
 			}
 			for i, line := range b.Lines(theme.Default(), width, 24) {
 				if got := ansi.StringWidth(line); got > width {
@@ -73,10 +81,52 @@ func TestSubtaskLongDescriptionsPreserveStates(t *testing.T) {
 	}
 }
 
+func TestAgentsPaneTinyHeights(t *testing.T) {
+	for height := 1; height <= 4; height++ {
+		b := subtasksBoard()
+		b.Key(key(tea.KeyDown)) // selected task
+		lines := b.Lines(theme.Default(), 80, height)
+		if len(lines) != height {
+			t.Fatalf("height %d rendered %d lines", height, len(lines))
+		}
+		for i, line := range lines {
+			if got := ansi.StringWidth(line); got > 80 {
+				t.Fatalf("height %d row %d is %d cells wide", height, i, got)
+			}
+		}
+		view := ansi.Strip(strings.Join(lines, "\n"))
+		if height < 4 && strings.Contains(view, "Stop task") {
+			t.Fatalf("height %d shows a button without room for its list row:\n%s", height, strings.Join(lines, "\n"))
+		}
+		if height == 3 && !strings.Contains(view, "Run the tests") {
+			t.Fatalf("height %d hides the task row instead of the button:\n%s", height, view)
+		}
+		if height == 2 {
+			focus, stop := b.ClickPane(20, 1, 80, height, theme.Default())
+			if focus != 0 || stop {
+				t.Fatalf("height %d clicked an invisible row: focus %d, stop %v", height, focus, stop)
+			}
+		}
+	}
+	b := subtasksBoard()
+	if view := ansi.Strip(strings.Join(b.Lines(theme.Default(), 80, 3), "\n")); !strings.Contains(view, "1 chat") {
+		t.Fatalf("height 3 hides its one visible agent row:\n%s", view)
+	}
+	focus, stop := b.ClickPane(20, 1, 80, 3, theme.Default())
+	if focus != 4 || stop {
+		t.Fatalf("height 3 click returned focus %d, stop %v; want visible agent pane 4", focus, stop)
+	}
+}
+
 func TestSubtaskLongDescriptionGolden(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {120, 40}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			b := subtasksBoard()
+			b.SetAgents(append(b.agents, api.AgentInfo{
+				Session: "work", Window: 2, WindowName: "review", Pane: 8, Kind: api.AgentKindClaudeCode,
+				Doing: strings.Repeat("x", api.MaxDoing), Role: "reviewer", PermissionMode: "plan",
+				ReadOnly: true, Branch: "feat/490-agents-pane-runtime-tasks", State: api.AgentWorking, Since: base,
+			}))
 			b.SetTasks([]api.AgentTasks{{Pane: 4, Tasks: []api.RuntimeTask{
 				{ID: "long", Run: "run-1", Description: strings.Repeat("Read source and verify ", 5), State: "running"},
 				{ID: "done", Run: "run-1", Description: "Finish the verification", State: "completed"},
@@ -104,6 +154,13 @@ func TestSubtaskNarrowStopGolden(t *testing.T) {
 	b := subtasksBoard()
 	b.Key(key(tea.KeyDown)) // select a stoppable task
 	lines := b.Lines(theme.Default(), 12, 20)
+	golden.RequireEqual(t, strings.Join(lines, "\n"))
+}
+
+func TestSubtaskShortHeightGolden(t *testing.T) {
+	b := subtasksBoard()
+	b.Key(key(tea.KeyDown)) // select a stoppable task
+	lines := b.Lines(theme.Default(), 80, 3)
 	golden.RequireEqual(t, strings.Join(lines, "\n"))
 }
 

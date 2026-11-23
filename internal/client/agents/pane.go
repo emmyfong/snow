@@ -28,7 +28,7 @@ func (b *Board) Lines(th theme.Theme, width, height int) []string {
 	items, choices := b.paneRows(th.Glyphs)
 	selected := b.selectedRow(choices)
 	_, selectedTask, hasTask := b.TaskChoice()
-	showStop := hasTask && taskCanStop(selectedTask) && width >= ansi.StringWidth(stopTaskLabel)
+	showStop := hasTask && taskCanStop(selectedTask) && width >= ansi.StringWidth(stopTaskLabel) && height >= 4
 	footer := 1
 	if showStop {
 		footer++
@@ -44,8 +44,14 @@ func (b *Board) Lines(th theme.Theme, width, height int) []string {
 			} else if len(b.tasks) > 0 && width < 100 {
 				items = b.compactItems(items, choices)
 			}
-			items = fitTaskDescriptions(th, items, choices, width)
-			list, _ := ui.ListRows(th, ui.ListOptions{Items: items, Selected: selected, Width: width, Height: max(height-1-footer, 0)})
+			if len(b.tasks) > 0 && width >= 20 && width < 100 {
+				stateCol := 2
+				if width < 40 {
+					stateCol = 1
+				}
+				items = fitAgentStates(th, items, choices, width, stateCol)
+			}
+			list, _ := paneListRows(th, items, choices, selected, width, max(height-1-footer, 0))
 			if list != "" {
 				lines = append(lines, strings.Split(list, "\n")...)
 			}
@@ -71,18 +77,18 @@ func (b *Board) Lines(th theme.Theme, width, height int) []string {
 // ClickPane focuses an agent row, selects a task row, or activates Stop task.
 func (b *Board) ClickPane(x, y, width, height int, th theme.Theme) (focusPane int, stopTask bool) {
 	_, task, hasTask := b.TaskChoice()
-	buttonVisible := hasTask && taskCanStop(task) && width >= ansi.StringWidth(stopTaskLabel)
+	buttonVisible := hasTask && taskCanStop(task) && width >= ansi.StringWidth(stopTaskLabel) && height >= 4
 	if buttonVisible && y == height-2 && x >= 0 && x < ansi.StringWidth(stopTaskLabel) {
 		return 0, true
 	}
-	if y < 1 || width <= 0 || height <= 1 {
+	if y < 1 || width <= 0 || height < 3 {
 		return 0, false
 	}
 	items, rows := b.paneRows(th.Resolve().Glyphs)
 	var selected api.RuntimeTask
 	_, selected, hasTask = b.TaskChoice()
 	footer := 1
-	if hasTask && taskCanStop(selected) && width >= ansi.StringWidth(stopTaskLabel) {
+	if hasTask && taskCanStop(selected) && width >= ansi.StringWidth(stopTaskLabel) && height >= 4 {
 		footer++
 	}
 	if width < 20 {
@@ -92,8 +98,18 @@ func (b *Board) ClickPane(x, y, width, height int, th theme.Theme) (focusPane in
 	} else if len(b.tasks) > 0 && width < 100 {
 		items = b.compactItems(items, rows)
 	}
-	items = fitTaskDescriptions(th.Resolve(), items, rows, width)
-	_, visible := ui.ListRows(th.Resolve(), ui.ListOptions{Items: items, Selected: b.selectedRow(rows), Width: width, Height: max(height-1-footer, 0)})
+	if len(b.tasks) > 0 && width >= 20 && width < 100 {
+		stateCol := 2
+		if width < 40 {
+			stateCol = 1
+		}
+		items = fitAgentStates(th.Resolve(), items, rows, width, stateCol)
+	}
+	listHeight := max(height-1-footer, 0)
+	if listHeight == 0 {
+		return 0, false
+	}
+	_, visible := paneListRows(th.Resolve(), items, rows, b.selectedRow(rows), width, listHeight)
 	index := y - 1
 	if index < 0 || index >= len(visible) {
 		return 0, false
@@ -124,20 +140,22 @@ func (b *Board) tinyItems(items []ui.ListItem, choices []paneRow, g theme.Glyphs
 	return out
 }
 
-// fitTaskDescriptions reserves the other aligned columns before truncating
-// task descriptions, so a long one cannot push agent and task states away.
-func fitTaskDescriptions(th theme.Theme, items []ui.ListItem, choices []paneRow, width int) []ui.ListItem {
+// fitAgentStates reserves the other aligned agent columns so long tool names
+// cannot push chat models and costs beyond narrow or medium panes.
+func fitAgentStates(th theme.Theme, items []ui.ListItem, choices []paneRow, width, stateCol int) []ui.ListItem {
 	widths := make([]int, 0)
 	extra := 0
-	for _, item := range items {
-		if item.Heading != "" {
+	for i, item := range items {
+		if i >= len(choices) || choices[i].task != nil || item.Heading != "" {
 			continue
 		}
-		for i, col := range item.Cols {
-			if i >= len(widths) {
+		for col, value := range item.Cols {
+			if col >= len(widths) {
 				widths = append(widths, 0)
 			}
-			widths[i] = max(widths[i], ansi.StringWidth(col))
+			if col != stateCol {
+				widths[col] = max(widths[col], ansi.StringWidth(value))
+			}
 		}
 		if item.Alert != "" {
 			alert := " " + item.Alert + " "
@@ -146,21 +164,73 @@ func fitTaskDescriptions(th theme.Theme, items []ui.ListItem, choices []paneRow,
 			}
 		}
 	}
-	if len(widths) == 0 {
+	if len(widths) <= stateCol {
 		return items
 	}
 	otherColumns := 0
-	for _, width := range widths[1:] {
-		otherColumns += width
+	for i, width := range widths {
+		if i != stateCol {
+			otherColumns += width
+		}
 	}
 	available := width - ansi.StringWidth(th.Glyphs.Pointer) - otherColumns - max(len(widths)-1, 0)*ansi.StringWidth("   ") - extra
 	for i, choice := range choices {
-		if choice.task == nil || i >= len(items) || len(items[i].Cols) == 0 {
-			continue
+		if choice.task == nil && i < len(items) && len(items[i].Cols) > stateCol {
+			items[i].Cols[stateCol] = ansi.Truncate(items[i].Cols[stateCol], max(available, 0), "…")
 		}
-		items[i].Cols[0] = ansi.Truncate(items[i].Cols[0], max(available, 0), "…")
 	}
 	return items
+}
+
+// paneListRows keeps agent columns aligned with other agents while task rows
+// get their own bounded description and state columns.
+func paneListRows(th theme.Theme, items []ui.ListItem, choices []paneRow, selected, width, height int) (string, []int) {
+	if height <= 0 || len(items) == 0 {
+		return "", nil
+	}
+	first, last := ui.ListWindow(len(items), selected, height)
+	agentItems := make([]ui.ListItem, 0, len(items))
+	agentIndex := make([]int, len(items))
+	for i := range agentIndex {
+		agentIndex[i] = -1
+	}
+	selectedAgent := -1
+	for i, item := range items {
+		if i < len(choices) && choices[i].task != nil {
+			continue
+		}
+		agentIndex[i] = len(agentItems)
+		if i == selected {
+			selectedAgent = len(agentItems)
+		}
+		agentItems = append(agentItems, item)
+	}
+	agentLines := []string(nil)
+	if len(agentItems) > 0 {
+		list, _ := ui.ListRows(th, ui.ListOptions{Items: agentItems, Selected: selectedAgent, Width: width})
+		agentLines = strings.Split(list, "\n")
+	}
+	lines := make([]string, 0, last-first)
+	visible := make([]int, 0, last-first)
+	for i := first; i < last; i++ {
+		if i >= len(choices) || choices[i].task == nil {
+			lines = append(lines, agentLines[agentIndex[i]])
+		} else {
+			item := ui.ListItem{Cols: append([]string(nil), items[i].Cols...)}
+			if len(item.Cols) > 1 {
+				available := width - ansi.StringWidth(th.Glyphs.Pointer) - ansi.StringWidth("   ") - ansi.StringWidth(item.Cols[1])
+				item.Cols[0] = ansi.Truncate(item.Cols[0], max(available, 0), "…")
+			}
+			selectedTask := -1
+			if i == selected {
+				selectedTask = 0
+			}
+			line, _ := ui.ListRows(th, ui.ListOptions{Items: []ui.ListItem{item}, Selected: selectedTask, Width: width, Height: 1})
+			lines = append(lines, line)
+		}
+		visible = append(visible, i)
+	}
+	return strings.Join(lines, "\n"), visible
 }
 
 // narrowItems keeps state and cost visible in a narrow pane.
