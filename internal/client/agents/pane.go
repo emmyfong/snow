@@ -44,7 +44,7 @@ func (b *Board) Lines(th theme.Theme, width, height int) []string {
 			} else if len(b.tasks) > 0 && width < 100 {
 				items = b.compactItems(items, choices)
 			}
-			if len(b.tasks) > 0 && width >= 20 && width < 100 {
+			if width >= 20 && width < 100 && (width < 40 || len(b.tasks) > 0) {
 				stateCol := 2
 				if width < 40 {
 					stateCol = 1
@@ -98,7 +98,7 @@ func (b *Board) ClickPane(x, y, width, height int, th theme.Theme) (focusPane in
 	} else if len(b.tasks) > 0 && width < 100 {
 		items = b.compactItems(items, rows)
 	}
-	if len(b.tasks) > 0 && width >= 20 && width < 100 {
+	if width >= 20 && width < 100 && (width < 40 || len(b.tasks) > 0) {
 		stateCol := 2
 		if width < 40 {
 			stateCol = 1
@@ -145,6 +145,7 @@ func (b *Board) tinyItems(items []ui.ListItem, choices []paneRow, g theme.Glyphs
 func fitAgentStates(th theme.Theme, items []ui.ListItem, choices []paneRow, width, stateCol int) []ui.ListItem {
 	widths := make([]int, 0)
 	extra := 0
+	minStateWidth := 0
 	for i, item := range items {
 		if i >= len(choices) || choices[i].task != nil || item.Heading != "" {
 			continue
@@ -155,6 +156,11 @@ func fitAgentStates(th theme.Theme, items []ui.ListItem, choices []paneRow, widt
 			}
 			if col != stateCol {
 				widths[col] = max(widths[col], ansi.StringWidth(value))
+			} else {
+				if doing := strings.Index(value, ": "); doing >= 0 {
+					value = value[:doing]
+				}
+				minStateWidth = max(minStateWidth, ansi.StringWidth(value))
 			}
 		}
 		if item.Alert != "" {
@@ -173,10 +179,44 @@ func fitAgentStates(th theme.Theme, items []ui.ListItem, choices []paneRow, widt
 			otherColumns += width
 		}
 	}
-	available := width - ansi.StringWidth(th.Glyphs.Pointer) - otherColumns - max(len(widths)-1, 0)*ansi.StringWidth("   ") - extra
+	gapWidth := max(len(widths)-1, 0) * ansi.StringWidth("   ")
+	available := width - ansi.StringWidth(th.Glyphs.Pointer) - otherColumns - gapWidth - extra
+	if available < minStateWidth {
+		deficit := minStateWidth - available
+		for col := len(widths) - 1; col >= 0 && deficit > 0; col-- {
+			if col == stateCol || col == 0 {
+				continue
+			}
+			floor := 1
+			for _, item := range items {
+				if col < len(item.Cols) && strings.Contains(item.Cols[col], " est.") {
+					floor = max(floor, ansi.StringWidth(item.Cols[col]))
+				}
+			}
+			reduce := min(deficit, max(widths[col]-floor, 0))
+			widths[col] -= reduce
+			deficit -= reduce
+		}
+		otherColumns = 0
+		for col, columnWidth := range widths {
+			if col != stateCol {
+				otherColumns += columnWidth
+			}
+		}
+		available = width - ansi.StringWidth(th.Glyphs.Pointer) - otherColumns - gapWidth - extra
+	}
 	for i, choice := range choices {
-		if choice.task == nil && i < len(items) && len(items[i].Cols) > stateCol {
-			items[i].Cols[stateCol] = ansi.Truncate(items[i].Cols[stateCol], max(available, 0), "…")
+		if choice.task != nil || i >= len(items) {
+			continue
+		}
+		for col := range items[i].Cols {
+			limit := available
+			if col != stateCol {
+				limit = widths[col]
+			} else if doing := strings.Index(items[i].Cols[col], ": "); doing >= 0 && ansi.StringWidth(items[i].Cols[col][:doing]) >= limit {
+				items[i].Cols[col] = items[i].Cols[col][:doing]
+			}
+			items[i].Cols[col] = ansi.Truncate(items[i].Cols[col], max(limit, 0), "…")
 		}
 	}
 	return items

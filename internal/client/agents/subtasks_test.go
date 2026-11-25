@@ -81,6 +81,42 @@ func TestSubtaskLongDescriptionsPreserveStates(t *testing.T) {
 	}
 }
 
+func TestNarrowPanePreservesChatStatesAndCostWithoutTasks(t *testing.T) {
+	b := NewBoard("work", true, func() time.Time { return base })
+	b.SetAgents([]api.AgentInfo{
+		{Session: "work", Window: 1, WindowName: "runtime", Pane: 4, Kind: api.AgentKindChat, State: api.AgentWorking, Since: base, Doing: strings.Repeat("x", api.MaxDoing), Model: "anthropic/claude-sonnet-5-5"},
+		{Session: "work", Window: 2, WindowName: "chat", Pane: 8, Kind: api.AgentKindChat, State: api.AgentIdle, Since: base, Model: "claude-code/default", Cost: 0.42},
+	})
+	lines := b.Lines(theme.Default(), 36, 20)
+	golden.RequireEqual(t, strings.Join(lines, "\n"))
+	view := ansi.Strip(strings.Join(lines, "\n"))
+	for _, want := range []string{"working", "idle", "$0.42 est."} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("narrow pane hides %q without runtime tasks:\n%s", want, view)
+		}
+	}
+	if strings.Count(view, "$0.42 est.") < 2 {
+		t.Fatalf("narrow pane hides the chat row's cost without runtime tasks:\n%s", view)
+	}
+}
+
+func TestNarrowPanePreservesStatesWithLongUnpricedModels(t *testing.T) {
+	b := NewBoard("work", true, func() time.Time { return base })
+	b.SetAgents([]api.AgentInfo{
+		{Session: "work", Window: 1, WindowName: "runtime", Pane: 4, Kind: api.AgentKindChat, State: api.AgentWorking, Since: base, Model: "claude-code/default"},
+		{Session: "work", Window: 2, WindowName: "chat", Pane: 8, Kind: api.AgentKindChat, State: api.AgentIdle, Since: base, Model: "anthropic/claude-sonnet-5-5"},
+	})
+	b.SetTasks([]api.AgentTasks{{Pane: 4, Tasks: []api.RuntimeTask{{ID: "task", Run: "run-1", Description: "Run tests", State: "running"}}}}, 0)
+	lines := b.Lines(theme.Default(), 36, 20)
+	golden.RequireEqual(t, strings.Join(lines, "\n"))
+	view := ansi.Strip(strings.Join(lines, "\n"))
+	for _, want := range []string{"working", "idle", "Run tests", "running"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("narrow pane hides %q with long model names:\n%s", want, view)
+		}
+	}
+}
+
 func TestAgentsPaneTinyHeights(t *testing.T) {
 	for height := 1; height <= 4; height++ {
 		b := subtasksBoard()
