@@ -117,6 +117,40 @@ func TestNarrowPanePreservesStatesWithLongUnpricedModels(t *testing.T) {
 	}
 }
 
+func TestCompactPanePreservesStateAndCostWithLongPricedModel(t *testing.T) {
+	b := NewBoard("work", true, func() time.Time { return base })
+	b.SetAgents([]api.AgentInfo{{
+		Session: "work", Window: 1, WindowName: "chat", Pane: 4, Kind: api.AgentKindChat,
+		State: api.AgentWorking, Since: base, Model: "custom-" + strings.Repeat("x", 60), Cost: 0.42,
+	}})
+	b.SetTasks([]api.AgentTasks{{Pane: 4, Tasks: []api.RuntimeTask{{
+		ID: "task", Run: "run-1", Description: "Run tests", State: "running",
+	}}}}, 0)
+	lines := b.Lines(theme.Default(), 80, 24)
+	golden.RequireEqual(t, strings.Join(lines, "\n"))
+	view := ansi.Strip(strings.Join(lines, "\n"))
+	for _, want := range []string{"working", "$0.42 est.", "Run tests", "running"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("compact pane hides %q with a long priced model:\n%s", want, view)
+		}
+	}
+	if strings.Count(view, "$0.42 est.") < 2 {
+		t.Fatalf("compact pane hides the chat row's estimated cost:\n%s", view)
+	}
+}
+
+func TestFitAgentColumnPreservesEstimateSuffix(t *testing.T) {
+	for _, value := range []string{"model  $0.42 est.", "model  <$0.01 est."} {
+		_, suffix, ok := estimateSuffix(value)
+		if !ok {
+			t.Fatalf("estimateSuffix(%q) did not find its estimate", value)
+		}
+		if got := fitAgentColumn(value, ansi.StringWidth(suffix)); got != suffix {
+			t.Fatalf("fitAgentColumn(%q) = %q, want estimate %q", value, got, suffix)
+		}
+	}
+}
+
 func TestAgentsPaneTinyHeights(t *testing.T) {
 	for height := 1; height <= 4; height++ {
 		b := subtasksBoard()

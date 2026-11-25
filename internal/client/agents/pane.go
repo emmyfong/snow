@@ -188,9 +188,13 @@ func fitAgentStates(th theme.Theme, items []ui.ListItem, choices []paneRow, widt
 				continue
 			}
 			floor := 1
-			for _, item := range items {
-				if col < len(item.Cols) && strings.Contains(item.Cols[col], " est.") {
-					floor = max(floor, ansi.StringWidth(item.Cols[col]))
+			for i, item := range items {
+				if i >= len(choices) || choices[i].task != nil || col >= len(item.Cols) {
+					continue
+				}
+				_, suffix, priced := estimateSuffix(item.Cols[col])
+				if priced {
+					floor = max(floor, ansi.StringWidth(suffix))
 				}
 			}
 			reduce := min(deficit, max(widths[col]-floor, 0))
@@ -212,7 +216,8 @@ func fitAgentStates(th theme.Theme, items []ui.ListItem, choices []paneRow, widt
 		for col := range items[i].Cols {
 			limit := available
 			if col != stateCol {
-				limit = widths[col]
+				items[i].Cols[col] = fitAgentColumn(items[i].Cols[col], widths[col])
+				continue
 			} else if doing := strings.Index(items[i].Cols[col], ": "); doing >= 0 && ansi.StringWidth(items[i].Cols[col][:doing]) >= limit {
 				items[i].Cols[col] = items[i].Cols[col][:doing]
 			}
@@ -220,6 +225,39 @@ func fitAgentStates(th theme.Theme, items []ui.ListItem, choices []paneRow, widt
 		}
 	}
 	return items
+}
+
+func fitAgentColumn(value string, width int) string {
+	model, suffix, priced := estimateSuffix(value)
+	if !priced {
+		return ansi.Truncate(value, max(width, 0), "…")
+	}
+	suffixWidth := ansi.StringWidth(suffix)
+	if width <= suffixWidth {
+		return suffix
+	}
+	modelWidth := width - suffixWidth - ansi.StringWidth("  ")
+	if modelWidth <= 0 {
+		return suffix
+	}
+	return ansi.Truncate(model, modelWidth, "…") + "  " + suffix
+}
+
+func estimateSuffix(value string) (model, suffix string, ok bool) {
+	const estimate = " est."
+	if !strings.HasSuffix(value, estimate) {
+		return value, "", false
+	}
+	endCost := len(value) - len(estimate)
+	startCost := strings.LastIndex(value[:endCost], "  $")
+	if startCost < 0 {
+		startCost = strings.LastIndex(value[:endCost], "  <$")
+		if startCost < 0 {
+			return value, "", false
+		}
+	}
+	startCost += 2
+	return value[:startCost-2], value[startCost:], true
 }
 
 // paneListRows keeps agent columns aligned with other agents while task rows
