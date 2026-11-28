@@ -46,9 +46,9 @@ linters:
           deny:
             - { pkg: "github.com/emmyfong/snow/internal", desc: "pkg/api is public and must not expose internal types" }
         leaf-packages:
-          files: ["**/internal/term/**", "**/internal/layout/**", "**/internal/shell/**", "**/internal/config/**", "**/internal/instructions/**", "!$test"]
+          files: ["**/internal/term/**", "**/internal/layout/**", "**/internal/shell/**", "**/internal/config/**", "**/internal/instructions/**", "**/internal/skills/**", "!$test"]
           deny:
-            - { pkg: "github.com/emmyfong/snow", desc: "term, layout, shell, config, and instructions are leaf packages and import no other Snow package" }
+            - { pkg: "github.com/emmyfong/snow", desc: "term, layout, shell, config, instructions, and skills are leaf packages and import no other Snow package" }
         agent-sits-below-server:
           files: ["**/internal/agent/**", "!$test"]
           deny:
