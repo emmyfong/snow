@@ -200,7 +200,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// View draws the group list and the focused group's content.
+// View draws the group list and the selected group's content.
 func (m *Model) View() tea.View {
 	box := m.box()
 	w, h := ui.Size(box)
@@ -234,12 +234,7 @@ func (m *Model) box() string {
 			items[i] = ui.ListItem{Cols: []string{group.Title()}}
 		}
 		list := strings.Split(ui.List(m.theme, ui.ListOptions{Items: items, Selected: m.selected, Width: listWidth, Height: listRows}), "\n")
-		var detail []string
-		if m.active {
-			detail = strings.Split(m.groups[m.selected].View(m.theme, rightWidth, listRows), "\n")
-		} else {
-			detail = []string{muted.Render("Select a group and press Enter.")}
-		}
+		detail := strings.Split(m.groups[m.selected].View(m.theme, rightWidth, listRows), "\n")
 		rows := make([]string, listRows)
 		divider := lipgloss.NewStyle().Foreground(m.theme.Border).Render(m.theme.Glyphs.Vertical)
 		for i := range rows {
