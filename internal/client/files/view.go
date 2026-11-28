@@ -1,6 +1,7 @@
 package files
 
 import (
+	"fmt"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -17,8 +18,11 @@ func (m *Model) View() []string {
 	for _, r := range m.bodyRows() {
 		rows = append(rows, m.rowLine(r))
 	}
-	if need := 1 + m.bodyHeight() - len(rows); need > 0 {
+	if need := 1 + m.treeHeight() - len(rows); need > 0 {
 		rows = append(rows, m.messageRows(need)...)
+	}
+	if m.showsOmitted() {
+		rows = append(rows, m.omittedRow())
 	}
 	if m.st.Error != "" && m.height >= 4 {
 		rows = append(rows, m.errorRow())
@@ -59,7 +63,7 @@ func (m *Model) bodyRows() []row {
 	if len(rows) == 0 {
 		return nil
 	}
-	h := m.bodyHeight()
+	h := m.treeHeight()
 	first := min(max(m.top, 0), max(len(rows)-h, 0))
 	last := min(first+h, len(rows))
 	return rows[first:last]
@@ -116,7 +120,7 @@ func (m *Model) messageRows(n int) []string {
 	switch {
 	case !m.loaded:
 		text = "Reading the folder..."
-	case len(m.rows()) == 0 && m.st.Error == "":
+	case len(m.rows()) == 0 && m.st.Error == "" && m.st.Omitted <= 0:
 		text = "This folder has no files."
 	}
 	if text == "" {
@@ -127,6 +131,16 @@ func (m *Model) messageRows(n int) []string {
 		out = append(out, "")
 	}
 	return out
+}
+
+// omittedRow reports how many entries the tree left out.
+func (m *Model) omittedRow() string {
+	entry := "entries"
+	if m.st.Omitted == 1 {
+		entry = "entry"
+	}
+	muted := lipgloss.NewStyle().Foreground(m.th.Muted)
+	return " " + muted.Render(fmt.Sprintf("%d more %s not shown", m.st.Omitted, entry))
 }
 
 // errorRow is the last failure, in the error colors.

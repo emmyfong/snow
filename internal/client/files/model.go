@@ -124,7 +124,7 @@ func (m *Model) reveal() {
 		m.top = 0
 		return
 	}
-	h := m.bodyHeight()
+	h := m.treeHeight()
 	if h <= 0 {
 		m.top = 0
 		return
@@ -139,13 +139,27 @@ func (m *Model) reveal() {
 	m.top = min(max(m.top, 0), maxTop)
 }
 
-// bodyHeight is the number of tree rows the pane shows.
+// bodyHeight is the space between the header and the error row or hints.
 func (m *Model) bodyHeight() int {
 	h := m.height - 2 // header and hints
 	if m.st.Error != "" && m.height >= 4 {
 		h--
 	}
 	return max(h, 0)
+}
+
+// showsOmitted hides the footer when the body has one row or less.
+func (m *Model) showsOmitted() bool {
+	return m.st.Omitted > 0 && m.bodyHeight() > 1
+}
+
+// treeHeight leaves space for the footer when a tree row still fits.
+func (m *Model) treeHeight() int {
+	h := m.bodyHeight()
+	if m.showsOmitted() {
+		h--
+	}
+	return h
 }
 
 // Key handles a key. It returns the message to send to the server, or nil.
@@ -161,9 +175,9 @@ func (m *Model) Key(k tea.Key) api.Message {
 	case k.Code == tea.KeyDown || k.Text == "j":
 		m.move(i + 1)
 	case k.Code == tea.KeyPgUp:
-		m.move(i - max(m.bodyHeight()-1, 1))
+		m.move(i - max(m.treeHeight()-1, 1))
 	case k.Code == tea.KeyPgDown:
-		m.move(i + max(m.bodyHeight()-1, 1))
+		m.move(i + max(m.treeHeight()-1, 1))
 	case k.Code == tea.KeyHome:
 		m.move(0)
 	case k.Code == tea.KeyEnd:
@@ -265,12 +279,12 @@ func (m *Model) action(action, path string) api.Message {
 // click on the selected folder opens or closes it, and a click on the
 // selected file opens it.
 func (m *Model) Click(_ int, y int) api.Message {
-	if !m.loaded {
+	if !m.loaded || y < 1 {
 		return nil
 	}
-	rows := m.rows()
-	i := m.top + y - 1
-	if y < 1 || i < 0 || i >= len(rows) {
+	rows := m.bodyRows()
+	i := y - 1
+	if i >= len(rows) {
 		return nil
 	}
 	e := rows[i].entry
