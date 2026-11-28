@@ -11,6 +11,9 @@ type Capabilities struct {
 	StopTask    string
 	Initialize  string
 	Permissions string
+	// SkillToggle names a verified on/off control for a skill. Empty means
+	// the runtime has none, and Snow sends no toggle.
+	SkillToggle string
 }
 
 // Supported reports the controls implemented by this package.
