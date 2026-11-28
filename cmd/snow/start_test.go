@@ -55,9 +55,11 @@ func TestRealDetachedServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := client.StartServer(exe, "server"); err != nil {
+	output, err := client.StartServer(exe, "server")
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { output() })
 
 	c := apitest.Dial(t, path, 80, 24)
 	if m, err := c.Next(apitest.Wait); err != nil {

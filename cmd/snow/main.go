@@ -232,10 +232,20 @@ func serve(stderr io.Writer) int {
 	opts.Roles, opts.RolesDir = roles, rolesDir
 	if err := server.Run(ctx, opts, path); err != nil {
 		log.Error("server stopped", "err", err)
-		_, _ = fmt.Fprintln(stderr, "snow:", err)
+		_, _ = fmt.Fprintln(stderr, "snow:", serveFailure(err, path))
 		return 1
 	}
 	return 0
+}
+
+// serveFailure is the one line serve prints when the server stops with err.
+// A client that starts this server shows the line, so it names the fix: a
+// server that holds the socket lock but cannot be reached must be stopped.
+func serveFailure(err error, path string) string {
+	if errors.Is(err, transport.ErrInUse) {
+		return fmt.Sprintf("another Snow server is already running for %s. If snow cannot reach it, stop it with: %s", path, stopHint)
+	}
+	return err.Error()
 }
 
 func attach(name string, stdout, stderr io.Writer) int {
@@ -259,10 +269,10 @@ func attach(name string, stdout, stderr io.Writer) int {
 			Home:       name == "", // plain snow opens the home page
 			Input:      stdin,
 			Output:     stdout,
-			Start: func() error {
+			Start: func() (func() string, error) {
 				exe, err := os.Executable()
 				if err != nil {
-					return err
+					return nil, err
 				}
 				return client.StartServer(exe, "server")
 			},

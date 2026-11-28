@@ -57,9 +57,11 @@ func TestServerChildrenHaveNoVisibleConsole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := client.StartServer(exe); err != nil {
+	output, err := client.StartServer(exe)
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { output() })
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		b, err := os.ReadFile(out)

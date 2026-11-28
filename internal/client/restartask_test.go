@@ -207,7 +207,7 @@ func runWithProtocolMismatch(t *testing.T, answer string) (Result, api.Message) 
 		err    error
 	}, 1)
 	go func() {
-		result, err := Run(Options{Version: "v0.2.0", Socket: path, Session: "work", Start: func() error { return nil }, Input: input, Output: io.Discard})
+		result, err := Run(Options{Version: "v0.2.0", Socket: path, Session: "work", Start: func() (func() string, error) { return nil, nil }, Input: input, Output: io.Discard})
 		done <- struct {
 			result Result
 			err    error
