@@ -213,6 +213,72 @@ func TestRestoredDivider(t *testing.T) {
 	}
 }
 
+func TestRestoredDividerNotSavedAgain(t *testing.T) {
+	for _, width := range []int{160, 24} {
+		t.Run(fmt.Sprintf("%d columns", width), func(t *testing.T) {
+			dir := t.TempDir()
+			const savedLine = "saved shell output"
+			const marker = "─── restored from "
+			writeSnapshot(t, dir, store.Snapshot{Name: "api", Windows: []store.Window{{
+				Name: "sh", Panes: []store.Pane{{ID: 1, Profile: shellProfile(), Folder: dir, Scrollback: []string{savedLine}}},
+			}}})
+
+			for restore := 1; restore <= 2; restore++ {
+				s, _ := restoreServer(t, dir)
+				c := connect(t, s, width, 24)
+				c.Send(&api.Attach{Session: "api"})
+				l := nextLayout(t, c, func(*api.Layout) bool { return true })
+
+				var history string
+				eventually(t, "divider in the history", func() bool {
+					history = paneHistory(s, "api")
+					return strings.Contains(history, marker)
+				})
+				if count := strings.Count(history, marker); count != 1 {
+					t.Fatalf("restore %d: got %d dividers, want one:\n%s", restore, count, history)
+				}
+				divider := strings.Index(history, marker)
+				if before := strings.Index(history, savedLine); before < 0 || before >= divider {
+					t.Fatalf("restore %d: saved line must precede divider:\n%s", restore, history)
+				}
+				if width == 24 && restore == 2 {
+					eventually(t, "shell prompt after divider", func() bool {
+						_, after, _ := strings.Cut(paneHistory(s, "api"), marker)
+						return strings.Contains(after, prompt())
+					})
+					const fullRow = "012345678901234567890123"
+					c.Send(&api.Input{Pane: l.Windows[0].Panes[0].ID, Paste: "echo " + fullRow + "wrap-ok\r"})
+					eventually(t, "shell output wraps", func() bool {
+						return strings.Contains(paneHistory(s, "api"), "\n"+fullRow+"\nwrap-ok")
+					})
+				}
+				s.Close()
+			}
+		})
+	}
+}
+
+func TestIsRestoredDivider(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		line string
+		want bool
+	}{
+		{"plain", "─── restored from Nov 29 15:46 ───", true},
+		{"dim", "\x1b[2m─── restored from Nov 29 15:46 ───\x1b[0m", true},
+		{"padded", "─── restored from Nov 29 15:46 ───       ", true},
+		{"cut at edge", "─── restored from Nov 2", true},
+		{"earlier session", "─── restored from an earlier session ───", true},
+		{"near miss", "─── restore from Nov 29 15:46 ───", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isRestoredDivider(tt.line); got != tt.want {
+				t.Fatalf("isRestoredDivider(%q) = %v, want %v", tt.line, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestKillSavedSession(t *testing.T) {
 	dir := t.TempDir()
 	writeSnapshot(t, dir, twoPanes(t, ""))
