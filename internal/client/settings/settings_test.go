@@ -5,15 +5,19 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
+	"github.com/emmyfong/snow/internal/client/settings/panegroup"
 	"github.com/emmyfong/snow/internal/client/settings/themegroup"
 	"github.com/emmyfong/snow/internal/client/theme"
+	"github.com/emmyfong/snow/internal/config"
 )
 
 type testGroup struct {
-	content string
-	updates int
-	leaves  int
+	content  string
+	updates  int
+	leaves   int
+	leaveCmd tea.Cmd
 }
 
 func (g *testGroup) Title() string { return "Test group" }
@@ -25,7 +29,7 @@ func (g *testGroup) Update(tea.Msg) tea.Cmd {
 
 func (g *testGroup) Leave() tea.Cmd {
 	g.leaves++
-	return nil
+	return g.leaveCmd
 }
 
 func (g *testGroup) View(theme.Theme, int, int) string { return g.content }
@@ -97,6 +101,113 @@ func TestListMoveDoesNotLeave(t *testing.T) {
 			t.Errorf("group %d: got %d updates and %d leaves, want zero of each", i, g.updates, g.leaves)
 		}
 	}
+}
+
+func TestTabEntersGroup(t *testing.T) {
+	g := &testGroup{}
+	m := New([]Group{g})
+	cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if !m.active || g.updates != 0 || g.leaves != 0 || cmd != nil {
+		t.Fatalf("after Tab: active=%v updates=%d leaves=%d cmd=%v, want group focus only",
+			m.active, g.updates, g.leaves, cmd != nil)
+	}
+}
+
+func TestTabOnEmptySettingsKeepsListFocus(t *testing.T) {
+	m := New(nil)
+	if cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyTab}); m.active || cmd != nil {
+		t.Fatal("Tab changed focus or returned a command on empty Settings")
+	}
+}
+
+func TestTabLeavesGroup(t *testing.T) {
+	type leftMsg struct{}
+	g := &testGroup{leaveCmd: func() tea.Msg { return leftMsg{} }}
+	m := New([]Group{g})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if m.active || g.updates != 0 || g.leaves != 1 {
+		t.Fatalf("after Tab: active=%v updates=%d leaves=%d, want list focus and one Leave",
+			m.active, g.updates, g.leaves)
+	}
+	if cmd == nil {
+		t.Fatal("Tab returned no Leave command")
+	}
+	if got := cmd(); got != (leftMsg{}) {
+		t.Fatalf("Tab command returned %T, want leftMsg", got)
+	}
+}
+
+func TestModifiedTabKeepsFocus(t *testing.T) {
+	g := &testGroup{}
+	m := New([]Group{g})
+	for _, mod := range []tea.KeyMod{tea.ModShift, tea.ModAlt, tea.ModCtrl} {
+		m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: mod})
+		if m.active {
+			t.Fatalf("Tab with modifier %v focused the group", mod)
+		}
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	for _, mod := range []tea.KeyMod{tea.ModShift, tea.ModAlt, tea.ModCtrl} {
+		m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: mod})
+		if !m.active || g.leaves != 0 {
+			t.Fatalf("Tab with modifier %v left the group", mod)
+		}
+	}
+}
+
+func TestEnterStillEntersGroup(t *testing.T) {
+	m := New([]Group{&testGroup{}})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if !m.active {
+		t.Fatal("Enter did not focus the group")
+	}
+}
+
+func TestFooterNamesTab(t *testing.T) {
+	m := New([]Group{&testGroup{}})
+	m.SetSize(80, 24)
+	const listHint = "Tab to group   Esc close"
+	const groupHint = "Tab or Esc back to groups"
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, listHint) || strings.Contains(view, groupHint) {
+		t.Errorf("want only the list focus hint %q", listHint)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, groupHint) || strings.Contains(view, listHint) {
+		t.Errorf("want only the group focus hint %q", groupHint)
+	}
+}
+
+func TestSettingsListFocusedGolden80x24(t *testing.T) {
+	settingsFocusGolden(t, 80, 24, false)
+}
+
+func TestSettingsListFocusedGolden120x40(t *testing.T) {
+	settingsFocusGolden(t, 120, 40, false)
+}
+
+func TestSettingsGroupFocusedGolden80x24(t *testing.T) {
+	settingsFocusGolden(t, 80, 24, true)
+}
+
+func TestSettingsGroupFocusedGolden120x40(t *testing.T) {
+	settingsFocusGolden(t, 120, 40, true)
+}
+
+func settingsFocusGolden(t *testing.T, cols, rows int, focusGroup bool) {
+	t.Helper()
+	cfg := config.Defaults()
+	m := New([]Group{
+		themegroup.New(theme.Default()),
+		panegroup.NewProfiles(cfg),
+		panegroup.NewScrollback(cfg),
+	})
+	m.SetSize(cols, rows)
+	if focusGroup {
+		m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	}
+	golden.RequireEqual(t, m.View().Content)
 }
 
 func TestSettingsThemeGroupGolden80x24(t *testing.T) {

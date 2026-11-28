@@ -20,9 +20,9 @@ type Group interface {
 	Title() string
 	// Update handles keys and clicks while the group has focus.
 	Update(msg tea.Msg) tea.Cmd
-	// Leave runs when Escape returns focus to the group list.
+	// Leave runs when focus returns to the group list.
 	Leave() tea.Cmd
-	// View draws the group in the area beside the group list.
+	// View draws the group beside the group list without changing group state.
 	View(th theme.Theme, width, height int) string
 }
 
@@ -155,31 +155,31 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.profile = &msg.Profile
 		m.adaptTheme()
 	case tea.KeyPressMsg:
+		tab := msg.Code == tea.KeyTab && msg.Mod == 0
 		if m.active {
+			if tab {
+				return m.leaveGroup()
+			}
 			cmd := m.groups[m.selected].Update(msg)
 			if msg.Code == tea.KeyEscape {
-				leave := m.groups[m.selected].Leave()
-				m.active = false
-				return tea.Sequence(cmd, leave)
+				return tea.Sequence(cmd, m.leaveGroup())
 			}
 			return cmd
 		}
-		switch msg.Code {
-		case tea.KeyEscape:
+		switch {
+		case msg.Code == tea.KeyEscape:
 			return func() tea.Msg { return CloseMsg{} }
-		case tea.KeyUp:
+		case msg.Code == tea.KeyUp:
 			m.selected = max(m.selected-1, 0)
-		case tea.KeyDown:
+		case msg.Code == tea.KeyDown:
 			m.selected = min(m.selected+1, max(len(m.groups)-1, 0))
-		case tea.KeyEnter:
+		case msg.Code == tea.KeyEnter || tab:
 			m.active = len(m.groups) > 0
 		}
 	case tea.MouseMsg:
 		if m.active {
 			if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseLeft && m.onFooter(click.X, click.Y) {
-				leave := m.groups[m.selected].Leave()
-				m.active = false
-				return leave
+				return m.leaveGroup()
 			}
 			if click, ok := msg.(tea.MouseClickMsg); ok && !m.onDetail(click.X, click.Y) {
 				return nil
@@ -198,6 +198,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+func (m *Model) leaveGroup() tea.Cmd {
+	cmd := m.groups[m.selected].Leave()
+	m.active = false
+	return cmd
 }
 
 // View draws the group list and the selected group's content.
@@ -250,9 +256,9 @@ func (m *Model) box() string {
 			right += strings.Repeat(" ", max(rightWidth-ansi.StringWidth(right), 0))
 			rows[i] = left + " " + divider + " " + right
 		}
-		footer := []ui.Hint{{Key: "Esc", Desc: "close"}}
+		footer := []ui.Hint{{Key: "Tab", Desc: "to group"}, {Key: "Esc", Desc: "close"}}
 		if m.active {
-			footer[0].Desc = "back to groups"
+			footer = []ui.Hint{{Key: "Tab or Esc", Desc: "back to groups"}}
 		}
 		body = append(body, rows...)
 		if m.notice != "" {

@@ -20,6 +20,36 @@ func TestThemeGroupPreviewsAndRestores(t *testing.T) {
 	}
 }
 
+func TestTabInThemeGroupRestoresTheme(t *testing.T) {
+	saved, err := theme.Named("Campbell")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := New(saved)
+	m := settings.New([]settings.Group{g})
+	m.SetTheme(saved)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if cmd == nil {
+		t.Fatal("Up returned no preview command")
+	}
+	if got, ok := cmd().(command.PreviewThemeMsg); !ok || got.Theme.Name != "Frost" {
+		t.Fatalf("Up returned %#v, want Frost preview", got)
+	}
+
+	cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if cmd == nil {
+		t.Fatal("Tab returned no restore command")
+	}
+	if got, ok := cmd().(command.PreviewThemeMsg); !ok || got.Theme.Name != saved.Name {
+		t.Fatalf("Tab returned %#v, want %s restore", got, saved.Name)
+	}
+	if _, previewing := g.ThemePreview(); previewing {
+		t.Fatal("Theme still has a preview after leaving the group")
+	}
+}
+
 func TestThemeGroupKeepSaves(t *testing.T) {
 	g := New(theme.Default())
 	cmd := g.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
