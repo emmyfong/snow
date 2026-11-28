@@ -15,5 +15,11 @@ func DefaultPath() (string, error) {
 	return filepath.Join(cache, "snow", "run", "default.sock"), nil
 }
 
+// pathHint says how to get a shorter DefaultPath, for a socket path that is
+// too long.
+func pathHint() string {
+	return "Move the local app data folder to a shorter path, or run Snow as a user with a shorter profile path."
+}
+
 // restrictSocket does nothing on Windows: the socket inherits the folder ACL.
 func restrictSocket(string) error { return nil }

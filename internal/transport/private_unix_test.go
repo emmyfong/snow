@@ -5,6 +5,7 @@ package transport
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -79,5 +80,16 @@ func TestDefaultPath(t *testing.T) {
 				t.Fatalf("DefaultPath() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestPathHintNamesShorterFolder: on Unix the socket folder comes from
+// XDG_RUNTIME_DIR or the home folder, so the hint names both.
+func TestPathHintNamesShorterFolder(t *testing.T) {
+	hint := pathHint()
+	for _, want := range []string{"XDG_RUNTIME_DIR", "/run/user/", "~/.snow/run"} {
+		if !strings.Contains(hint, want) {
+			t.Errorf("hint %q does not contain %q", hint, want)
+		}
 	}
 }

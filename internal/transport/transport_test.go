@@ -171,7 +171,8 @@ func TestDialWithoutServer(t *testing.T) {
 }
 
 // TestPathTooLong: Listen and Dial refuse a path the OS cannot use with
-// ErrPathTooLong, not the raw "invalid argument" from bind or connect.
+// ErrPathTooLong, not the raw "invalid argument" from bind or connect. The
+// error names the limit and how to get a shorter path on this OS.
 func TestPathTooLong(t *testing.T) {
 	path := filepath.Join(os.TempDir(), strings.Repeat("x", 120), "default.sock")
 	for _, tc := range []struct {
@@ -182,8 +183,14 @@ func TestPathTooLong(t *testing.T) {
 		{"Dial", func(p string) error { _, err := Dial(p); return err }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := tc.open(path); !errors.Is(err, ErrPathTooLong) {
+			err := tc.open(path)
+			if !errors.Is(err, ErrPathTooLong) {
 				t.Fatalf("%s error = %v, want ErrPathTooLong", tc.name, err)
+			}
+			for _, want := range []string{"the limit is 100", path, pathHint()} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("%s error %q does not contain %q", tc.name, err, want)
+				}
 			}
 		})
 	}
