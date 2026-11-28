@@ -197,7 +197,8 @@ func TestClickOnANarrowScreen(t *testing.T) {
 }
 
 // TestHomeTinyScreens: every size draws exactly rows lines of cols cells,
-// with commands, help, and the kill popup open, and a wide session name.
+// with commands, help, and the kill popup open, a wide session name, and
+// the Get started list with and without a highlighted row.
 func TestHomeTinyScreens(t *testing.T) {
 	states := map[string]func(*Model){
 		"list":     func(*Model) {},
@@ -207,6 +208,22 @@ func TestHomeTinyScreens(t *testing.T) {
 		"broken": func(m *Model) {
 			note := "/home/u/.snow/sessions/漢字.json cannot be read; moved to /home/u/.snow/sessions/broken/漢字-20261008T091400.json"
 			m.Update(&api.SessionList{Sessions: m.sessions, Notes: []string{note, note, note, note, note}})
+		},
+		"get started": func(m *Model) { m.Update(&api.SessionList{}) },
+		"get started saved": func(m *Model) {
+			m.Update(&api.SessionList{Sessions: []api.SessionInfo{saved("漢字のセッション", time.Minute), saved("api", time.Hour)}})
+		},
+		"get started row": func(m *Model) {
+			m.Update(&api.SessionList{Sessions: []api.SessionInfo{saved("漢字のセッション", time.Minute), saved("api", time.Hour)}})
+			for range 3 {
+				m.Update(press(tea.KeyDown))
+			}
+		},
+		"get started session": func(m *Model) {
+			m.Update(&api.SessionList{Sessions: []api.SessionInfo{saved("漢字のセッション", time.Minute), saved("api", time.Hour)}})
+			for range 5 {
+				m.Update(press(tea.KeyDown))
+			}
 		},
 	}
 	for name, setup := range states {
@@ -252,12 +269,15 @@ func goldenSaved(t *testing.T, cols, rows int) {
 }
 
 // TestEnterOnASavedSessionOpensIt: a saved session opens by its name; the
-// server restores it, so the page does not ask to create it.
+// server restores it, so the page does not ask to create it. With no
+// session running, Down passes the Get started rows to reach it.
 func TestEnterOnASavedSessionOpensIt(t *testing.T) {
 	saved := session("dotfiles", 26*time.Hour, 0)
 	saved.State = api.StateSaved
 	m := screen(80, 24, saved)
-	m.Update(press(tea.KeyDown))
+	for range len(m.starters()) + 1 {
+		m.Update(press(tea.KeyDown))
+	}
 	if got := open(t, m.Update(press(tea.KeyEnter))); got != (OpenMsg{Session: "dotfiles"}) {
 		t.Fatalf("Enter gave %+v, want to open dotfiles", got)
 	}

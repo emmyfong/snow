@@ -1,8 +1,5 @@
                                                                                 
                                                                                 
-                                                                                
-                                                                                
-                                                                                
                         [1m▄█▀▀█▄  ██▀▀█▄  ▄█▀▀█▄  ██    ██[m                        
                         [1m▀█▄▄▄   ██  ██  ██  ██  ██ ██ ██[m                        
                         [1m▄▄  ██  ██  ██  ██  ██  ██▄██▄██[m                        
@@ -13,12 +10,15 @@
         [38;2;250;178;131m│[m[38;2;92;156;245m> [m[7m [m[38;2;128;128;128msession name, Enter for a new one, / for commands[m          [38;2;250;178;131m│[m        
         [38;2;250;178;131m└──────────────────────────────────────────────────────────────┘[m        
                                                                                 
+        [38;2;128;128;128mGet started[m                                                             
+          Connect an agent    Sign in, or save a provider key                   
+          Start a session     Pick a folder to work in                          
+          Resume saved work   Open a session that Snow saved                    
+                                                                                
         [38;2;128;128;128mSessions[m                                                                
           dotfiles   saved   yesterday                                          
                                                                                 
         [38;2;92;156;245menter[m [38;2;128;128;128mopen or create[m   [38;2;92;156;245m/[m [38;2;128;128;128mcommands[m   [38;2;92;156;245m↑↓[m [38;2;128;128;128mselect[m   [38;2;92;156;245mesc[m [38;2;128;128;128mleave[m               
-                                                                                
-                                                                                
                                                                                 
                                                                                 
                                                                                 

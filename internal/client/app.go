@@ -439,6 +439,11 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				s.SetPendingShell()
 			}
 		}
+		if msg.Login {
+			if s, ok := a.screen.(*session.Model); ok {
+				s.WaitForLogin()
+			}
+		}
 		return a, nil
 	case home.SendMsg:
 		if request, ok := msg.Msg.(*api.RuntimeRequest); ok && request.Pane == 0 && request.Action == api.RuntimeList {

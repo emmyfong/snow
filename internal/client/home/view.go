@@ -52,6 +52,13 @@ func (m *Model) View() tea.View {
 			lines = append(lines, "")
 			lines = append(lines, m.sessionList(p.x, p.width, b, m.sessions, m.targetIndex())...)
 		}
+	case m.showStarters():
+		lines = append(lines, m.starterList(p)...)
+		if p.list.lines > 0 {
+			lines = append(lines, "")
+			lines = append(lines, m.sessionList(p.x, p.width, p.list, m.shown(), m.listSel())...)
+		}
+		lines = append(lines, indent(m.noteLines(), p.x)...)
 	default:
 		lines = append(lines, m.sessionList(p.x, p.width, p.list, m.shown(), m.listSel())...)
 		lines = append(lines, indent(m.noteLines(), p.x)...)
@@ -124,6 +131,9 @@ func (m *Model) hints() []ui.Hint {
 	}
 	if m.commanding() {
 		return []ui.Hint{{Key: "enter", Desc: "run"}, {Key: "tab", Desc: "complete"}, {Key: "↑↓", Desc: "select"}, {Key: "esc", Desc: "clear"}}
+	}
+	if m.start >= 0 && m.showStarters() {
+		return []ui.Hint{{Key: "enter", Desc: "run"}, {Key: "↑↓", Desc: "select"}, {Key: "esc", Desc: "clear"}}
 	}
 	return []ui.Hint{{Key: "enter", Desc: "open or create"}, {Key: "/", Desc: "commands"}, {Key: "↑↓", Desc: "select"}, {Key: "esc", Desc: "leave"}}
 }
