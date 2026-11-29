@@ -66,6 +66,7 @@ type app struct {
 	runtimeProbeID string           // home-page Claude readiness request still in flight
 	focused        bool             // the terminal has focus
 	focusReport    bool             // the terminal reports focus changes; see api.ClientFocus
+	lost           bool             // the connection closed; the screen says so until a key
 	cols, rows     int
 
 	terminalBackground bool
@@ -307,6 +308,9 @@ func (a *app) Init() tea.Cmd {
 }
 
 func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if a.lost {
+		return a, a.lostUpdate(msg)
+	}
 	if a.restartPopup != nil {
 		switch msg := msg.(type) {
 		case tea.KeyPressMsg:
@@ -424,10 +428,16 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, a.updateScreen(msg)
 		}
 	case connClosedMsg:
-		if !a.result.Detached && a.result.Err == nil {
-			a.result.Err = ErrConnectionLost
+		// An error set before means the client already quits for it.
+		if a.result.Err != nil {
+			return a, tea.Quit
 		}
-		return a, tea.Quit
+		// Say so on the screen and wait for a key: a terminal window that
+		// closes when snow exits would hide the printed line. This holds
+		// after a detach too, since the detached sessions are gone.
+		a.result.Err = ErrConnectionLost
+		a.lost = true
+		return a, nil
 	case home.OpenMsg:
 		connection := ""
 		if msg.Runtime == newsession.StartClaudeCode {
@@ -551,8 +561,13 @@ func (a *app) countRunning() int {
 // View shows the screen and names the session in the terminal's title, so
 // the tab says which session it is. Bubble Tea clears the title on exit.
 func (a *app) View() tea.View {
-	v := a.screen.View()
-	v.Content = a.restartView(v.Content)
+	var v tea.View
+	if a.lost {
+		v = a.lostView()
+	} else {
+		v = a.screen.View()
+		v.Content = a.restartView(v.Content)
+	}
 	v.BackgroundColor, v.ForegroundColor = a.defaultColors()
 	v.AltScreen = true
 	// Focus and blur events tell the server whether the user looks at an
