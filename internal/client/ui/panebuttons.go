@@ -108,15 +108,8 @@ func (g *grid) paneDecorations(th theme.Theme, panes []WindowPane) []paneDecorat
 				end = max(start, b.X-1)
 			}
 		}
-		text := ansi.Truncate(PlainLine(p.Name), end-start, "")
-		if ansi.StringWidth(text) > 0 {
-			style := lipgloss.NewStyle().Foreground(th.Border)
-			if p.Driven {
-				style = style.Foreground(th.Accent)
-			} else if p.Focused {
-				style = style.Foreground(th.FocusBorder)
-			}
-			decorations = append(decorations, paneDecoration{x: start, y: p.Y - 1, w: ansi.StringWidth(text), text: style.Render(text)})
+		if d, ok := paneName(th, p, start, end); ok {
+			decorations = append(decorations, d)
 		}
 	}
 	for _, b := range buttons {
@@ -141,4 +134,26 @@ func (g *grid) paneDecorations(th theme.Theme, panes []WindowPane) []paneDecorat
 		decorations = append(decorations, paneDecoration{x: b.X, y: b.Y, w: b.W, text: style.Render(text)})
 	}
 	return decorations
+}
+
+// paneName draws p's name at the start of its top rule run, with one space on
+// each side, and cuts it with "…" when the run is too short. The name has no
+// foreground color: the terminal's default text color reads on a dark or a
+// light terminal background, and it is th.Text in theme mode. Bold marks the
+// focused pane, and a pane an agent types into uses the accent color.
+func paneName(th theme.Theme, p WindowPane, start, end int) (paneDecoration, bool) {
+	budget := end - start - 2
+	if budget < 1 {
+		return paneDecoration{}, false
+	}
+	name := ansi.Truncate(PlainLine(p.Name), budget, "…")
+	if ansi.StringWidth(name) == 0 {
+		return paneDecoration{}, false
+	}
+	style := lipgloss.NewStyle().Bold(p.Focused)
+	if p.Driven {
+		style = style.Foreground(th.Accent)
+	}
+	text := " " + name + " "
+	return paneDecoration{x: start, y: p.Y - 1, w: ansi.StringWidth(text), text: style.Render(text)}, true
 }
