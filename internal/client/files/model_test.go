@@ -332,3 +332,78 @@ func TestFilesHintsListWorkingKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestFilesLongNameCutMark(t *testing.T) {
+	for _, tc := range []struct {
+		label      string
+		name       string
+		mark       string
+		unselected bool
+		width      int
+		want       string
+	}{
+		{label: "no git mark", name: "abcdefghij.txt", width: 10, want: "  abcdefg…"},
+		{label: "git mark", name: "abcdefghij.txt", mark: "?", width: 10, want: "  abcde… ?"},
+		{label: "unselected with git mark", name: "abcdefghij.txt", mark: "?", unselected: true, width: 10, want: "  abcde… ?"},
+		{label: "exact fit", name: "abcdef", mark: "?", width: 9, want: "  abcdef?"},
+		{label: "wide characters", name: "界界界.txt", width: 8, want: "  界界… "},
+		{label: "wide characters with git mark", name: "界界界.txt", mark: "M", width: 9, want: "  界界… M"},
+		{label: "one cell for cut mark", name: "long.txt", width: 1, want: "…"},
+		{label: "one cell for git mark", name: "long.txt", mark: "?", width: 1, want: "?"},
+		{label: "two cells", name: "long.txt", mark: "?", width: 2, want: "…?"},
+		{label: "three cells", name: "long.txt", mark: "?", width: 3, want: "… ?"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			entries := []api.FilesEntry{{Name: tc.name, Path: tc.name, Mark: tc.mark}}
+			y := 1
+			if tc.unselected {
+				entries = append([]api.FilesEntry{{Name: "first", Path: "first"}}, entries...)
+				y++
+			}
+			st := api.FilesState{Folders: []api.FilesFolder{
+				{Entries: entries},
+			}}
+			m := model(st, tc.width, 4)
+			if got := ansi.Strip(m.View()[y]); got != tc.want {
+				t.Errorf("file row = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	t.Run("row width", func(t *testing.T) {
+		m := New(7, theme.Default())
+		name := strings.Repeat("界", 20) + ".txt"
+		for width := 1; width <= 20; width++ {
+			m.SetSize(width, 4)
+			for _, mark := range []string{"", "?"} {
+				line := m.rowLine(row{entry: api.FilesEntry{Name: name, Path: name, Mark: mark}})
+				if got := ansi.StringWidth(line); got > width {
+					t.Errorf("row with mark %q is %d cells at width %d", mark, got, width)
+				}
+			}
+		}
+	})
+}
+
+func TestFilesLongNameGolden(t *testing.T) {
+	marked := strings.Repeat("long-name-", 15) + "notes.txt"
+	unmarked := strings.Repeat("draft-", 14) + "notes.txt"
+	st := api.FilesState{
+		Folder: "/home/u/snow",
+		Folders: []api.FilesFolder{
+			{Entries: []api.FilesEntry{
+				{Name: marked, Path: marked, Mark: "?"},
+				{Name: unmarked, Path: unmarked},
+			}},
+		},
+	}
+	for _, th := range theme.Builtin() {
+		for _, size := range [][2]int{{80, 24}, {120, 40}} {
+			t.Run(fmt.Sprintf("%s_%dx%d", th.Name, size[0], size[1]), func(t *testing.T) {
+				m := New(7, th)
+				m.SetSize(size[0], size[1])
+				m.SetState(st)
+				golden.RequireEqual(t, strings.Join(m.View(), "\n"))
+			})
+		}
+	}
+}

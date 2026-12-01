@@ -87,7 +87,11 @@ func (m *Model) rowLine(r row) string {
 	if mark != "" {
 		markCell = 1
 	}
-	left = ansi.Truncate(left, max(m.width-markCell, 1), "")
+	leftWidth := max(m.width-markCell, 0)
+	if markCell > 0 && leftWidth > 1 && ansi.StringWidth(left) > leftWidth {
+		leftWidth--
+	}
+	left = ansi.Truncate(left, leftWidth, "…")
 	pad := max(m.width-ansi.StringWidth(left)-markCell, 0)
 	if r.entry.Path == m.sel {
 		style := lipgloss.NewStyle().Foreground(m.th.SelectionFG).Background(m.th.Selection).Bold(true)
