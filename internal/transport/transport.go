@@ -29,9 +29,10 @@ var (
 const probeTimeout = time.Second
 
 // checkPath returns ErrPathTooLong for a path the OS cannot bind or dial.
+// The error names the limit and how to get a shorter path on this OS.
 func checkPath(path string) error {
 	if len(path) > maxPathLen {
-		return fmt.Errorf("%w: %d bytes: %s", ErrPathTooLong, len(path), path)
+		return fmt.Errorf("%w: %d bytes, the limit is %d: %s. %s", ErrPathTooLong, len(path), maxPathLen, path, pathHint())
 	}
 	return nil
 }

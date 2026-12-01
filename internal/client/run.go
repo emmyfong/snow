@@ -22,7 +22,7 @@ type Options struct {
 	Session string         // the session to attach to or create; "" creates a numbered one
 	Home    bool           // open the home page instead of attaching to Session
 	Dir     string         // the folder a new session starts in; "" means the current one
-	Start   func() error   // starts a server when none answers
+	Start   StartFunc      // starts a server when none answers
 	Config  *config.Config // the user's settings; nil means the defaults
 	// ConfigPath is the config file /theme saves to; "" saves nothing.
 	ConfigPath string

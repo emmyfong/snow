@@ -86,3 +86,11 @@ func TestListenRejectsJunctionFolder(t *testing.T) {
 		t.Fatal("Listen accepted a symlinked socket folder")
 	}
 }
+
+// TestPathHintNamesShorterFolder: on Windows the socket folder is under the
+// local app data folder, so the hint names it.
+func TestPathHintNamesShorterFolder(t *testing.T) {
+	if hint := pathHint(); !strings.Contains(hint, "local app data folder") {
+		t.Errorf("hint %q does not name the local app data folder", hint)
+	}
+}

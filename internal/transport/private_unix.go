@@ -21,6 +21,12 @@ func DefaultPath() (string, error) {
 	return filepath.Join(home, ".snow", "run", "default.sock"), nil
 }
 
+// pathHint says how to get a shorter DefaultPath, for a socket path that is
+// too long.
+func pathHint() string {
+	return "Set XDG_RUNTIME_DIR to a shorter folder, such as /run/user/<uid> on Linux, or unset it to use ~/.snow/run."
+}
+
 func restrictSocket(path string) error {
 	if err := os.Chmod(path, 0o600); err != nil {
 		return fmt.Errorf("restrict socket: %w", err)

@@ -77,7 +77,7 @@ func attachClientIn(path, session, dir string) (io.WriteCloser, <-chan runResult
 	go func() {
 		res, err := client.Run(client.Options{
 			Version: "e2e", Socket: path, Session: session, Dir: dir,
-			Start: func() error { return nil },
+			Start: func() (func() string, error) { return nil, nil },
 			Input: in, Output: io.Discard,
 		})
 		done <- runResult{res, err}
@@ -428,7 +428,7 @@ func TestHomePageCreatesASession(t *testing.T) {
 	go func() {
 		res, err := client.Run(client.Options{
 			Version: "e2e", Socket: path, Home: true,
-			Start: func() error { return nil },
+			Start: func() (func() string, error) { return nil, nil },
 			Input: in, Output: io.Discard,
 		})
 		done <- runResult{res, err}

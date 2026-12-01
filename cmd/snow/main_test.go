@@ -124,3 +124,42 @@ func TestBadKeyBindingNamesTheFileAndLine(t *testing.T) {
 		}
 	}
 }
+
+// TestServeInUseNamesStopCommand: a server that finds another one holding
+// the socket lock says so on one line and names the command that stops it.
+// A client that started it shows that line.
+func TestServeInUseNamesStopCommand(t *testing.T) {
+	// Not t.TempDir: on macOS and Windows its path makes the socket path
+	// longer than the limit.
+	dir, err := os.MkdirTemp("", "snow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	for _, name := range []string{"XDG_RUNTIME_DIR", "LOCALAPPDATA", "HOME", "USERPROFILE"} {
+		t.Setenv(name, dir)
+	}
+	path, err := transport.DefaultPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := transport.Listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+
+	var stderr bytes.Buffer
+	if code := serve(&stderr); code != 1 {
+		t.Fatalf("serve exit code = %d, want 1", code)
+	}
+	out := strings.TrimSuffix(stderr.String(), "\n")
+	if strings.Contains(out, "\n") {
+		t.Errorf("output has more than one line: %q", out)
+	}
+	for _, want := range []string{"already running", path, stopHint} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output %q does not contain %q", out, want)
+		}
+	}
+}

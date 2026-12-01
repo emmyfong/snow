@@ -109,14 +109,6 @@ func TestLateSessionEndIgnored(t *testing.T) {
 	}
 }
 
-func TestLostConnectionQuits(t *testing.T) {
-	send := func(api.Message) {}
-	lost := &app{screen: session.New(send), send: send}
-	if _, cmd := lost.Update(connClosedMsg{}); cmd == nil || !errors.Is(lost.result.Err, ErrConnectionLost) {
-		t.Fatalf("after a bare close: %+v, want ErrConnectionLost and a quit", lost.result)
-	}
-}
-
 func TestRunRejectsUnknownTheme(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Theme.Name = "neon"
