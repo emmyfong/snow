@@ -1,13 +1,15 @@
 package copymode
 
-import tea "charm.land/bubbletea/v2"
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/emmyfong/snow/internal/client/keys"
+)
 
 // Interrupts reports whether k is Ctrl+C. In copy mode it leaves the mode
 // and reaches the pane, so the program there stops. A lock key sets its own
 // modifier bit on Windows console input, so the lock bits are masked.
 func Interrupts(k tea.Key) bool {
-	const locks = tea.ModCapsLock | tea.ModNumLock | tea.ModScrollLock
-	return k.Code == 'c' && k.Mod&^locks == tea.ModCtrl
+	return k.Code == 'c' && keys.WithoutLocks(k.Mod) == tea.ModCtrl
 }
 
 // Key handles one key press and tells the session whether copy mode is

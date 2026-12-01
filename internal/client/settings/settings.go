@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/emmyfong/snow/internal/client/keys"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/internal/client/ui"
 )
@@ -19,10 +20,12 @@ type Group interface {
 	// Title is the name shown in the group list.
 	Title() string
 	// Update handles keys and clicks while the group has focus.
+	// Tab never reaches Update; it returns focus to the list.
+	// Modified Tab combinations follow normal key routing.
 	Update(msg tea.Msg) tea.Cmd
-	// Leave runs when Escape returns focus to the group list.
+	// Leave runs when focus returns to the group list.
 	Leave() tea.Cmd
-	// View draws the group in the area beside the group list.
+	// View draws the group beside the group list without changing group state.
 	View(th theme.Theme, width, height int) string
 }
 
@@ -85,8 +88,11 @@ func (m *Model) groupSize() (int, int) {
 	}
 	listRows := max(m.rows-4, extraRows+1) - extraRows
 	inner := w - 2
-	listWidth := min(22, max(inner/3, 12))
-	return max(inner-listWidth-3, 1), listRows
+	return max(inner-groupListWidth(w)-3, 1), listRows
+}
+
+func groupListWidth(boxWidth int) int {
+	return min(22, max((boxWidth-2)/3, 12))
 }
 
 func (m *Model) sizeGroups() {
@@ -155,52 +161,42 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.profile = &msg.Profile
 		m.adaptTheme()
 	case tea.KeyPressMsg:
+		tab := msg.Code == tea.KeyTab && keys.WithoutLocks(msg.Mod) == 0
 		if m.active {
+			if tab {
+				return m.leaveGroup()
+			}
 			cmd := m.groups[m.selected].Update(msg)
 			if msg.Code == tea.KeyEscape {
-				leave := m.groups[m.selected].Leave()
-				m.active = false
-				return tea.Sequence(cmd, leave)
+				return tea.Sequence(cmd, m.leaveGroup())
 			}
 			return cmd
 		}
-		switch msg.Code {
-		case tea.KeyEscape:
-			return func() tea.Msg { return CloseMsg{} }
-		case tea.KeyUp:
+		switch {
+		case msg.Code == tea.KeyEscape:
+			return closeSettings
+		case msg.Code == tea.KeyUp:
 			m.selected = max(m.selected-1, 0)
-		case tea.KeyDown:
+		case msg.Code == tea.KeyDown:
 			m.selected = min(m.selected+1, max(len(m.groups)-1, 0))
-		case tea.KeyEnter:
+		case msg.Code == tea.KeyEnter || tab:
 			m.active = len(m.groups) > 0
 		}
 	case tea.MouseMsg:
-		if m.active {
-			if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseLeft && m.onFooter(click.X, click.Y) {
-				leave := m.groups[m.selected].Leave()
-				m.active = false
-				return leave
-			}
-			if click, ok := msg.(tea.MouseClickMsg); ok && !m.onDetail(click.X, click.Y) {
-				return nil
-			}
-			return m.groups[m.selected].Update(m.groupMsg(msg))
-		}
-		click, ok := msg.(tea.MouseClickMsg)
-		if !ok || click.Button != tea.MouseLeft {
-			return nil
-		}
-		if m.onFooter(click.X, click.Y) {
-			return func() tea.Msg { return CloseMsg{} }
-		}
-		if i, ok := m.groupAt(click.X, click.Y); ok {
-			m.selected, m.active = i, true
-		}
+		return m.updateMouse(msg)
 	}
 	return nil
 }
 
-// View draws the group list and the focused group's content.
+func closeSettings() tea.Msg { return CloseMsg{} }
+
+func (m *Model) leaveGroup() tea.Cmd {
+	cmd := m.groups[m.selected].Leave()
+	m.active = false
+	return cmd
+}
+
+// View draws the group list and the selected group's content.
 func (m *Model) View() tea.View {
 	box := m.box()
 	w, h := ui.Size(box)
@@ -224,22 +220,16 @@ func (m *Model) box() string {
 	muted := lipgloss.NewStyle().Foreground(m.theme.Muted)
 	var body []string
 	if len(m.groups) == 0 {
-		body = []string{muted.Render("No settings groups yet."), " " + ui.KeyHints(m.theme, []ui.Hint{{Key: "Esc", Desc: "close"}}, inner-1)}
+		body = []string{muted.Render("No settings groups yet.")}
 	} else {
 		rightWidth, listRows := m.groupSize()
-		inner := w - 2
-		listWidth := min(22, max(inner/3, 12))
+		listWidth := groupListWidth(w)
 		items := make([]ui.ListItem, len(m.groups))
 		for i, group := range m.groups {
 			items[i] = ui.ListItem{Cols: []string{group.Title()}}
 		}
 		list := strings.Split(ui.List(m.theme, ui.ListOptions{Items: items, Selected: m.selected, Width: listWidth, Height: listRows}), "\n")
-		var detail []string
-		if m.active {
-			detail = strings.Split(m.groups[m.selected].View(m.theme, rightWidth, listRows), "\n")
-		} else {
-			detail = []string{muted.Render("Select a group and press Enter.")}
-		}
+		detail := strings.Split(m.groups[m.selected].View(m.theme, rightWidth, listRows), "\n")
 		rows := make([]string, listRows)
 		divider := lipgloss.NewStyle().Foreground(m.theme.Border).Render(m.theme.Glyphs.Vertical)
 		for i := range rows {
@@ -255,70 +245,22 @@ func (m *Model) box() string {
 			right += strings.Repeat(" ", max(rightWidth-ansi.StringWidth(right), 0))
 			rows[i] = left + " " + divider + " " + right
 		}
-		footer := []ui.Hint{{Key: "Esc", Desc: "close"}}
-		if m.active {
-			footer[0].Desc = "back to groups"
-		}
 		body = append(body, rows...)
 		if m.notice != "" {
 			body = append(body, ansi.Truncate(muted.Render(m.notice), inner, ""))
 		}
-		body = append(body, " "+ui.KeyHints(m.theme, footer, inner-1))
 	}
+	body = append(body, " "+ui.KeyHints(m.theme, m.footerHints(), inner-1))
 	return ui.Panel(m.theme, ui.PanelOptions{Title: "Settings", Body: strings.Join(body, "\n"), Width: w})
 }
 
-func (m *Model) groupAt(x, y int) (int, bool) {
-	w := min(72, m.cols-4)
-	box := m.box()
-	_, h := ui.Size(box)
-	left, top := max((m.cols-w)/2, 0), max((m.rows-h)/2, 0)
-	inner := w - 2
-	_, listRows := m.groupSize()
-	listWidth := min(22, max(inner/3, 12))
-	if x < left+1 || x >= left+1+listWidth || y < top+1 || y >= top+1+listRows {
-		return 0, false
+func (m *Model) footerHints() []ui.Hint {
+	if m.active {
+		return []ui.Hint{{Key: "Tab or Esc", Desc: "back to groups"}}
 	}
-	first, last := ui.ListWindow(len(m.groups), m.selected, listRows)
-	i := first + y - (top + 1)
-	return i, i < last
-}
-
-func (m *Model) onDetail(x, y int) bool {
-	w := min(72, m.cols-4)
-	if w < 4 {
-		return false
+	closeHint := ui.Hint{Key: "Esc", Desc: "close"}
+	if len(m.groups) == 0 {
+		return []ui.Hint{closeHint}
 	}
-	box := m.box()
-	_, h := ui.Size(box)
-	left, top := max((m.cols-w)/2, 0), max((m.rows-h)/2, 0)
-	inner := w - 2
-	listWidth := min(22, max(inner/3, 12))
-	detailWidth, listRows := m.groupSize()
-	left += 1 + listWidth + 3
-	top++
-	return x >= left && x < left+detailWidth && y >= top && y < top+listRows
-}
-
-func (m *Model) groupMsg(msg tea.MouseMsg) tea.Msg {
-	click, ok := msg.(tea.MouseClickMsg)
-	if !ok {
-		return msg
-	}
-	w := min(72, m.cols-4)
-	box := m.box()
-	_, h := ui.Size(box)
-	left, top := max((m.cols-w)/2, 0), max((m.rows-h)/2, 0)
-	inner := w - 2
-	listWidth := min(22, max(inner/3, 12))
-	click.X -= left + 1 + listWidth + 3
-	click.Y -= top + 1
-	return click
-}
-
-func (m *Model) onFooter(x, y int) bool {
-	box := m.box()
-	w, h := ui.Size(box)
-	left, top := max((m.cols-w)/2, 0), max((m.rows-h)/2, 0)
-	return x >= left+1 && x < left+w-1 && y == top+h-2
+	return []ui.Hint{{Key: "Tab", Desc: "to group"}, closeHint}
 }

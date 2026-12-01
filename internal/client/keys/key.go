@@ -50,6 +50,11 @@ var mods = []struct {
 	{"S-", "Shift+", []string{"shift+"}},
 }
 
+// WithoutLocks removes Caps Lock, Num Lock, and Scroll Lock flags from mod.
+func WithoutLocks(mod tea.KeyMod) tea.KeyMod {
+	return mod &^ (tea.ModCapsLock | tea.ModNumLock | tea.ModScrollLock)
+}
+
 // ParseKey converts a key as written in the config file, for example "C-b",
 // "Ctrl+b", "M-Left", or "%", to its canonical spelling.
 func ParseKey(s string) (string, error) {
