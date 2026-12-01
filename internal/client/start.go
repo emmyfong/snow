@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/emmyfong/snow/internal/client/ui"
 )
@@ -14,6 +15,10 @@ import (
 // startOutputMax bounds how much of the server's start output is read. The
 // client shows only the last line.
 const startOutputMax = 2 << 10
+
+// startLineMax bounds the line shown, in characters, so a long line cannot
+// fill the error.
+const startLineMax = 200
 
 // StartServer launches exe with args as a detached background process: it
 // keeps running after this process and its terminal window close. The
@@ -69,9 +74,10 @@ func startOutput(name string) func() string {
 }
 
 // lastLine returns the last non-empty line in the final startOutputMax
-// bytes of the file at name, or "" when there is none. The text comes from
-// another process, so escape sequences and control characters are dropped.
-// The "snow: " that the server puts before its errors is dropped too.
+// bytes of the file at name, or "" when there is none, cut to startLineMax
+// characters. The text comes from another process, so escape sequences and
+// control characters are dropped. The "snow: " that the server puts before
+// its errors is dropped too.
 func lastLine(name string) string {
 	f, err := os.Open(name)
 	if err != nil {
@@ -88,10 +94,20 @@ func lastLine(name string) string {
 	if err != nil && !errors.Is(err, io.EOF) {
 		return ""
 	}
-	lines := strings.Split(string(buf[:n]), "\n")
+	buf = buf[:n]
+	// A read that starts inside a character must not show its tail as an
+	// invalid character.
+	for offset > 0 && len(buf) > 0 && !utf8.RuneStart(buf[0]) {
+		buf = buf[1:]
+	}
+	lines := strings.Split(string(buf), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		if line := strings.TrimSpace(ui.PlainLine(lines[i])); line != "" {
-			return strings.TrimPrefix(line, "snow: ")
+			line = strings.TrimPrefix(line, "snow: ")
+			if runes := []rune(line); len(runes) > startLineMax {
+				line = string(runes[:startLineMax]) + "…"
+			}
+			return line
 		}
 	}
 	return ""

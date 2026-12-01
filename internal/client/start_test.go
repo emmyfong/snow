@@ -24,7 +24,10 @@ func TestServerOutputLastLine(t *testing.T) {
 		{"escape codes", "\x1b[31mred\x1b[0m \x07text\n", "red text"},
 		{"prefix only at the start", "listen: snow: busy\n", "listen: snow: busy"},
 		{"longer than the limit", strings.Repeat("x", 3*startOutputMax) + "\nthe reason\n", "the reason"},
-		{"one long line", strings.Repeat("a", startOutputMax) + strings.Repeat("b", startOutputMax), strings.Repeat("b", startOutputMax)},
+		{"one long line", strings.Repeat("a", startOutputMax) + strings.Repeat("b", startOutputMax), strings.Repeat("b", 200) + "…"},
+		{"at the length limit", strings.Repeat("c", 200) + "\n", strings.Repeat("c", 200)},
+		// The read starts inside a "€"; the rest of that character is dropped.
+		{"split character at the start", strings.Repeat("€", startOutputMax), strings.Repeat("€", 200) + "…"},
 		{"empty", "", ""},
 		{"blank", "\n \n", ""},
 	}
