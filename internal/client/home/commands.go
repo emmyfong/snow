@@ -145,6 +145,9 @@ func (m *Model) cmdNew(name string) tea.Cmd {
 func (m *Model) cmdSessions(string) tea.Cmd {
 	m.done()
 	m.selected = min(0, len(m.sessions)-1)
+	if m.dropHiddenSession() {
+		m.tip = "Make the window taller to see saved sessions."
+	}
 	return nil
 }
 

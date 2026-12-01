@@ -183,6 +183,24 @@ func TestServerRefusalShows(t *testing.T) {
 	}
 }
 
+// TestEmptyListsSayWhy: a list with nothing to show draws a line that says
+// why, in place of the rows.
+func TestEmptyListsSayWhy(t *testing.T) {
+	tests := []struct{ typed, want string }{
+		{"/zzz", "No command matches. Type /help to see them all."},
+		{"/", "No sessions yet. Type a name and press Enter."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.typed, func(t *testing.T) {
+			m := screen(80, 24)
+			typeText(m, tt.typed)
+			if got := ansi.Strip(m.View().Content); !strings.Contains(got, tt.want) {
+				t.Fatalf("want %q:\n%s", tt.want, got)
+			}
+		})
+	}
+}
+
 func TestCommandsGolden80x24(t *testing.T)  { goldenTyped(t, 80, 24, "/") }
 func TestCommandsGolden120x40(t *testing.T) { goldenTyped(t, 120, 40, "/re") }
 func TestHelpGolden80x24(t *testing.T)      { goldenTyped(t, 80, 24, "/help\r") }

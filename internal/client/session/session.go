@@ -112,6 +112,7 @@ type Model struct {
 	authWait         map[int]bool // panes waiting for the first-run key list
 	authAfter        map[int]bool // panes to open the model picker for after a login
 	loginPane        int          // the pane whose login check runs, or 0
+	loginWait        bool         // open the login picker when the first layout arrives
 	logoutPane       int          // the pane whose /logout waits for a key list, or 0
 	// ownTicking is set while a tick for animating panes is pending.
 	ownTicking bool
@@ -170,10 +171,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.applyStartupShellLayout()
 		m.applyPendingLayout()
 		m.applyPendingWindowLayout(msg)
+		login := m.openWaitingLogin()
 		if !m.ticking {
 			m.ticking = true
-			return tick()
+			return tea.Batch(login, tick())
 		}
+		return login
 	case *api.PaneUpdate:
 		m.applyUpdate(msg)
 	case *api.ChatSnapshot, *api.ChatEvent, *api.FileList, *api.SidePaneState, ownTickMsg:

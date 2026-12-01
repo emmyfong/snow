@@ -5,11 +5,9 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/emmyfong/snow/internal/client/command"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/internal/client/themepick"
-	"github.com/emmyfong/snow/internal/client/ui"
 )
 
 // setBase makes th the page's theme, adapted to the terminal's colors once
@@ -125,11 +123,6 @@ func (m *Model) cancelTheme() {
 
 // themeList draws the label and the themes that fit, the one in use marked.
 func (m *Model) themeList(p placement) []string {
-	th := m.theme
-	muted := lipgloss.NewStyle().Foreground(th.Muted)
-	lines := []string{indent([]string{muted.Render("Themes")}, p.x)[0]}
-	items := m.themePick.Items()
-	visible := items[p.list.first : p.list.first+p.list.count]
-	list := ui.List(th, ui.ListOptions{Items: visible, Selected: m.themePick.Selected() - p.list.first, Width: p.width})
-	return append(lines, indent(strings.Split(list, "\n"), p.x)...)
+	items := m.themePick.Items()[p.list.first : p.list.first+p.list.count]
+	return m.titledList("Themes", p.x, p.width, items, m.themePick.Selected()-p.list.first, "")
 }

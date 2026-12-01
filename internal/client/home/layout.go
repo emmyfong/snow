@@ -16,6 +16,7 @@ type placement struct {
 	x, width int  // the column and width of the input, lists, and hints
 	list     band // the main list: themes, commands, or sessions
 	sessions band // the sessions under the command list; empty otherwise
+	starters band // the Get started rows above the sessions; empty otherwise
 }
 
 // band is where one list's rows go.
@@ -38,9 +39,12 @@ const (
 func (m *Model) layout() placement {
 	p := placement{width: min(64, max(m.cols-4, 0))}
 	p.x = max((m.cols-p.width)/2, 0)
-	shown, selected := m.listLen(), m.listSel()
 	notes := len(m.noteLines())
 	room := m.rows - fixedRows - notes
+	if m.showStarters() {
+		return m.starterLayout(p, room, notes)
+	}
+	shown, selected := m.listLen(), m.listSel()
 	// While a command is typed, a few session rows are set aside first, so
 	// the wordmark and a long command list never hide what a pick picks.
 	reserve := 0
@@ -68,15 +72,49 @@ func (m *Model) layout() placement {
 		p.list.top += headerRows
 	}
 	p.list.count = min(shown, p.list.lines)
-	if selected >= p.list.count {
-		p.list.first = selected - p.list.count + 1
-	}
+	p.list.follow(selected)
 	if b := &p.sessions; b.lines > 0 {
 		b.top = p.list.top + p.list.lines + bandRows
 		b.count = min(len(m.sessions), b.lines)
-		if t := m.targetIndex(); t >= b.count {
-			b.first = t - b.count + 1
-		}
+		b.follow(m.targetIndex())
+	}
+	return p
+}
+
+// starterLayout places the page while the Get started list shows: its rows
+// under the input, then the sessions that fit, after a blank and their
+// label. The wordmark is dropped first when the screen is short, and with no
+// sessions there is no session label at all.
+func (m *Model) starterLayout(p placement, room, notes int) placement {
+	starters, shown := len(m.starters()), len(m.shown())
+	need := starters
+	if shown > 0 {
+		need += bandRows + min(shown, 3)
+	}
+	p.header = m.cols >= ui.WordmarkWidth && room-headerRows >= need
+	if p.header {
+		room -= headerRows
+	}
+	p.starters.lines = min(starters, max(room, 1))
+	total := fixedRows + p.starters.lines + notes
+	if p.header {
+		total += headerRows
+	}
+	if n := min(shown, room-p.starters.lines-bandRows); n > 0 {
+		p.list.lines = n
+		total += bandRows + n
+	}
+	p.top = max((m.rows-total)/2, 0)
+	p.starters.top = p.top + inputRows + 2
+	if p.header {
+		p.starters.top += headerRows
+	}
+	p.starters.count = p.starters.lines
+	p.starters.follow(m.start)
+	if b := &p.list; b.lines > 0 {
+		b.top = p.starters.top + p.starters.lines + bandRows
+		b.count = b.lines
+		b.follow(m.selected)
 	}
 	return p
 }
@@ -110,6 +148,14 @@ func (m *Model) listSel() int {
 		return slices.IndexFunc(m.sessions, func(s api.SessionInfo) bool { return s.Name == m.naming.session })
 	}
 	return m.selected
+}
+
+// follow scrolls b so that item sel is on screen when it is below the
+// items b shows.
+func (b *band) follow(sel int) {
+	if sel >= b.count {
+		b.first = sel - b.count + 1
+	}
 }
 
 // rowAt returns the index of the item on screen row y.

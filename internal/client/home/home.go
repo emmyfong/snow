@@ -32,6 +32,7 @@ type OpenMsg struct {
 	Layout     string
 	Runtime    string
 	Connection string
+	Login      bool // open the login picker in the new session's chat pane
 }
 
 // QuitMsg asks the client to leave Snow.
@@ -47,6 +48,7 @@ type Model struct {
 	sessions           []api.SessionInfo // most recently used first
 	input              string
 	selected           int      // index into the shown sessions; -1 means none
+	start              int      // highlighted Get started row; -1 for none
 	target             string   // the session highlighted when a slash command began
 	notes              []string // problems with saved sessions, from the server
 	hint               string   // a one-line tip from the server, such as running snow claude setup
@@ -73,7 +75,7 @@ type Model struct {
 
 // New returns the home page for Snow version, drawn with th.
 func New(version string, th theme.Theme) *Model {
-	return &Model{version: version, theme: th, base: th, now: time.Now, selected: -1, keys: keys.Default()}
+	return &Model{version: version, theme: th, base: th, now: time.Now, selected: -1, start: -1, keys: keys.Default()}
 }
 
 // SetKeys sets the key table, so the page names the configured prefix.
@@ -89,6 +91,7 @@ func (m *Model) SetFolder(folder string) { m.folder = folder }
 // SetSize sets the screen size in cells.
 func (m *Model) SetSize(cols, rows int) {
 	m.cols, m.rows = cols, rows
+	m.dropHiddenSession()
 	if m.dialog == nil {
 		return
 	}
@@ -115,6 +118,10 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		// The new list may be in another order: keep the highlight on the
 		// same session, or drop it when that session is gone.
 		m.selected = slices.IndexFunc(m.shown(), func(s api.SessionInfo) bool { return s.Name == chosen })
+		if !m.showStarters() {
+			m.start = -1
+		}
+		m.dropHiddenSession()
 	case *api.RuntimeConnections:
 		if msg.Pane == 0 && msg.Agent == api.AgentClaude && msg.RequestID == m.runtimeListID {
 			m.runtimeListPending = false
@@ -144,8 +151,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 }
 
 // click handles a left click: a popup button, a command row (completed,
-// or run when it takes no argument), or a session row (opened, or picked
-// and the command run, under a command that acts on a session).
+// or run when it takes no argument), a Get started row (run), or a session
+// row (opened, or picked and the command run, under a command that acts on
+// a session).
 func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 	if msg.Button != tea.MouseLeft {
 		return nil
@@ -167,6 +175,9 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 	if i, ok := p.sessions.rowAt(msg.Y); ok && m.pickingSession() {
 		m.target = m.sessions[i].Name
 		return m.runCommand()
+	}
+	if cmd, ok := m.starterClick(p, msg.Y); ok {
+		return cmd
 	}
 	i, ok := p.list.rowAt(msg.Y)
 	if !ok {
@@ -210,6 +221,9 @@ func (m *Model) key(k tea.Key) tea.Cmd {
 		if cmd, ok := m.commandKey(k); ok {
 			return cmd
 		}
+	}
+	if cmd, ok := m.starterKey(k); ok {
+		return cmd
 	}
 	switch {
 	case k.Code == 'c' && k.Mod == tea.ModCtrl:
@@ -285,7 +299,7 @@ func (m *Model) setInput(s string) {
 			m.target = shown[m.selected].Name
 		}
 	}
-	m.input, m.selected, m.cmdSel = s, -1, 0
+	m.input, m.selected, m.start, m.cmdSel = s, -1, -1, 0
 }
 
 // choice is what Enter opens: the selected session, else the typed name
