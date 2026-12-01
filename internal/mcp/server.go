@@ -30,7 +30,10 @@ type Options struct {
 // Serve runs the MCP server on in and out until the client closes in or
 // stdout fails. It writes only MCP messages to out. A tool call reaches the
 // Snow server on the side, so a slow tool never stops the next message from
-// being read.
+// being read. When the client closes in, Serve first lets accepted calls
+// answer. A call that writes nothing, such as a pending wait_for, is not
+// stopped by a dead stdout, so Serve can outlive its client until that
+// call's time limit.
 func Serve(ctx context.Context, in io.Reader, out io.Writer, o Options) error {
 	logger := o.Log
 	if logger == nil {
@@ -96,16 +99,19 @@ func readLoop(in io.Reader, lines chan<- []byte, stop <-chan struct{}) error {
 	}
 }
 
-// stop ends the server: it stops the tool calls, lets the writer finish, and
-// reports why.
+// stop lets accepted calls finish on EOF and cancels them on other exits.
+// It waits for the writer before reporting why the server stopped.
 func (s *server) stop(err error) error {
-	s.cancel()
+	// On EOF the client may still read stdout, so accepted calls answer
+	// first. On any other exit no reply can arrive, so cancel them now.
+	if errors.Is(err, io.EOF) {
+		err = nil
+	} else {
+		s.cancel()
+	}
 	s.wg.Wait()
 	close(s.out)
 	s.writeWG.Wait()
-	if errors.Is(err, io.EOF) {
-		err = nil
-	}
 	return errors.Join(err, s.failure())
 }
 
