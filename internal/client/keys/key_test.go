@@ -8,6 +8,23 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+func TestWithoutLocks(t *testing.T) {
+	const modifiers = tea.ModCtrl | tea.ModShift | tea.ModAlt | tea.ModMeta | tea.ModHyper | tea.ModSuper
+	const locks = tea.ModCapsLock | tea.ModNumLock | tea.ModScrollLock
+	for _, tc := range []struct {
+		in, want tea.KeyMod
+	}{
+		{0, 0},
+		{locks, 0},
+		{modifiers, modifiers},
+		{modifiers | locks, modifiers},
+	} {
+		if got := WithoutLocks(tc.in); got != tc.want {
+			t.Errorf("WithoutLocks(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestParseKey(t *testing.T) {
 	tests := []struct {
 		in   string

@@ -77,6 +77,17 @@ func TestGroupShownWithoutEnter(t *testing.T) {
 	}
 }
 
+func TestListFocusShowsPaneSettings(t *testing.T) {
+	m := settingsWithGroups()
+	m.SetSize(80, 24)
+	for _, want := range []string{"Default profile", "[scrollback] lines"} {
+		cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+		if m.active || cmd != nil || !strings.Contains(m.View().Content, want) {
+			t.Errorf("Down should show %q in the details while the list keeps focus", want)
+		}
+	}
+}
+
 func TestNoSelectPromptText(t *testing.T) {
 	m := New([]Group{&testGroup{content: "Group contents"}})
 	m.SetSize(80, 24)
@@ -103,13 +114,56 @@ func TestListMoveDoesNotLeave(t *testing.T) {
 	}
 }
 
-func TestTabEntersGroup(t *testing.T) {
-	g := &testGroup{}
-	m := New([]Group{g})
-	cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-	if !m.active || g.updates != 0 || g.leaves != 0 || cmd != nil {
-		t.Fatalf("after Tab: active=%v updates=%d leaves=%d cmd=%v, want group focus only",
-			m.active, g.updates, g.leaves, cmd != nil)
+func TestSettingsKeyRouting(t *testing.T) {
+	type leftMsg struct{}
+	for _, tc := range []struct {
+		name                    string
+		key                     tea.KeyPressMsg
+		startActive, wantActive bool
+		updates, leaves         int
+	}{
+		{"Tab from list", tea.KeyPressMsg{Code: tea.KeyTab}, false, true, 0, 0},
+		{"Tab from group", tea.KeyPressMsg{Code: tea.KeyTab}, true, false, 0, 1},
+		{"Caps Lock from list", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModCapsLock}, false, true, 0, 0},
+		{"Caps Lock from group", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModCapsLock}, true, false, 0, 1},
+		{"Num Lock from list", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModNumLock}, false, true, 0, 0},
+		{"Num Lock from group", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModNumLock}, true, false, 0, 1},
+		{"Scroll Lock from list", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModScrollLock}, false, true, 0, 0},
+		{"Scroll Lock from group", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModScrollLock}, true, false, 0, 1},
+		{"Shift+Tab from list", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, false, false, 0, 0},
+		{"Shift+Tab with lock from group", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift | tea.ModCapsLock}, true, true, 1, 0},
+		{"Alt+Tab from list", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModAlt}, false, false, 0, 0},
+		{"Alt+Tab from group", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModAlt}, true, true, 1, 0},
+		{"Ctrl+Tab from list", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModCtrl}, false, false, 0, 0},
+		{"Ctrl+Tab from group", tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModCtrl}, true, true, 1, 0},
+		{"Enter from list", tea.KeyPressMsg{Code: tea.KeyEnter}, false, true, 0, 0},
+		{"Enter from group", tea.KeyPressMsg{Code: tea.KeyEnter}, true, true, 1, 0},
+		{"Down from list", tea.KeyPressMsg{Code: tea.KeyDown}, false, false, 0, 0},
+		{"Down from group", tea.KeyPressMsg{Code: tea.KeyDown}, true, true, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := &testGroup{leaveCmd: func() tea.Msg { return leftMsg{} }}
+			m := New([]Group{g})
+			m.active = tc.startActive
+
+			cmd := m.Update(tc.key)
+			if m.active != tc.wantActive || g.updates != tc.updates || g.leaves != tc.leaves {
+				t.Errorf("got active=%v updates=%d leaves=%d, want active=%v updates=%d leaves=%d",
+					m.active, g.updates, g.leaves, tc.wantActive, tc.updates, tc.leaves)
+			}
+			if tc.leaves == 0 {
+				if cmd != nil {
+					t.Error("got a command without leaving the group")
+				}
+				return
+			}
+			if cmd == nil {
+				t.Fatal("got no Leave command")
+			}
+			if got := cmd(); got != (leftMsg{}) {
+				t.Fatalf("command returned %T, want leftMsg", got)
+			}
+		})
 	}
 }
 
@@ -117,51 +171,6 @@ func TestTabOnEmptySettingsKeepsListFocus(t *testing.T) {
 	m := New(nil)
 	if cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyTab}); m.active || cmd != nil {
 		t.Fatal("Tab changed focus or returned a command on empty Settings")
-	}
-}
-
-func TestTabLeavesGroup(t *testing.T) {
-	type leftMsg struct{}
-	g := &testGroup{leaveCmd: func() tea.Msg { return leftMsg{} }}
-	m := New([]Group{g})
-	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-	if m.active || g.updates != 0 || g.leaves != 1 {
-		t.Fatalf("after Tab: active=%v updates=%d leaves=%d, want list focus and one Leave",
-			m.active, g.updates, g.leaves)
-	}
-	if cmd == nil {
-		t.Fatal("Tab returned no Leave command")
-	}
-	if got := cmd(); got != (leftMsg{}) {
-		t.Fatalf("Tab command returned %T, want leftMsg", got)
-	}
-}
-
-func TestModifiedTabKeepsFocus(t *testing.T) {
-	g := &testGroup{}
-	m := New([]Group{g})
-	for _, mod := range []tea.KeyMod{tea.ModShift, tea.ModAlt, tea.ModCtrl} {
-		m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: mod})
-		if m.active {
-			t.Fatalf("Tab with modifier %v focused the group", mod)
-		}
-	}
-	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	for _, mod := range []tea.KeyMod{tea.ModShift, tea.ModAlt, tea.ModCtrl} {
-		m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: mod})
-		if !m.active || g.leaves != 0 {
-			t.Fatalf("Tab with modifier %v left the group", mod)
-		}
-	}
-}
-
-func TestEnterStillEntersGroup(t *testing.T) {
-	m := New([]Group{&testGroup{}})
-	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !m.active {
-		t.Fatal("Enter did not focus the group")
 	}
 }
 
@@ -197,17 +206,21 @@ func TestSettingsGroupFocusedGolden120x40(t *testing.T) {
 
 func settingsFocusGolden(t *testing.T, cols, rows int, focusGroup bool) {
 	t.Helper()
-	cfg := config.Defaults()
-	m := New([]Group{
-		themegroup.New(theme.Default()),
-		panegroup.NewProfiles(cfg),
-		panegroup.NewScrollback(cfg),
-	})
+	m := settingsWithGroups()
 	m.SetSize(cols, rows)
 	if focusGroup {
 		m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	}
 	golden.RequireEqual(t, m.View().Content)
+}
+
+func settingsWithGroups() *Model {
+	cfg := config.Defaults()
+	return New([]Group{
+		themegroup.New(theme.Default()),
+		panegroup.NewProfiles(cfg),
+		panegroup.NewScrollback(cfg),
+	})
 }
 
 func TestSettingsThemeGroupGolden80x24(t *testing.T) {
