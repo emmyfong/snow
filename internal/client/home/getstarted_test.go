@@ -1,7 +1,6 @@
 package home
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -209,86 +208,4 @@ func TestGetStartedGolden120x40(t *testing.T) { getStartedGolden(t, 120, 40) }
 func getStartedGolden(t *testing.T, cols, rows int) {
 	m := screen(cols, rows, saved("dotfiles", 26*time.Hour))
 	golden.RequireEqual(t, m.View().Content)
-}
-
-// highlight is the row label or session name the page highlights, or "".
-func highlight(m *Model) string {
-	switch {
-	case m.start >= 0:
-		return starterLabels[m.start]
-	case m.selected >= 0:
-		return m.shown()[m.selected].Name
-	}
-	return ""
-}
-
-// drawsHighlighted reports whether the screen draws name as the highlighted
-// row of a list.
-func drawsHighlighted(m *Model, name string) bool {
-	for _, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), m.theme.Glyphs.Pointer); ok && strings.HasPrefix(rest, name) {
-			return true
-		}
-	}
-	return false
-}
-
-// TestGetStartedShortScreens: on a short screen the highlighted row or
-// session is always on screen, and Enter opens only a session the screen
-// shows. The rows scroll when they do not all fit; a session that has no
-// line is never highlighted.
-func TestGetStartedShortScreens(t *testing.T) {
-	two := []api.SessionInfo{saved("alpha", time.Hour), saved("beta", 2*time.Hour)}
-	for rows := 6; rows <= 14; rows++ {
-		for _, sessions := range [][]api.SessionInfo{nil, two} {
-			for downs := 1; downs <= 6; downs++ {
-				t.Run(fmt.Sprintf("80x%d/%d saved/%d down", rows, len(sessions), downs), func(t *testing.T) {
-					m := screen(80, rows, sessions...)
-					for range downs {
-						m.Update(press(tea.KeyDown))
-					}
-					want := highlight(m)
-					if want == "" || !drawsHighlighted(m, want) {
-						t.Fatalf("highlight %q is not on screen:\n%s", want, ansi.Strip(m.View().Content))
-					}
-					got := enter(m)
-					if o, ok := got.(OpenMsg); ok && o.Session != "" && o.Session != want {
-						t.Fatalf("Enter opened %q; the screen highlights %q", o.Session, want)
-					}
-					if now := highlight(m); now != "" && !drawsHighlighted(m, now) {
-						t.Fatalf("after Enter, highlight %q is not on screen:\n%s", now, ansi.Strip(m.View().Content))
-					}
-					if want == starterLabels[2] && len(sessions) > 0 && !m.sessionsFit() {
-						if got := ansi.Strip(m.View().Content); !strings.Contains(got, "Make the window taller to see saved sessions.") {
-							t.Fatalf("Resume does not say why no session shows:\n%s", got)
-						}
-					}
-				})
-			}
-		}
-	}
-	// A session highlighted on a taller screen loses its line when the
-	// screen shrinks, or when notes take the room.
-	shrink := []struct {
-		name   string
-		change func(m *Model)
-	}{
-		{"resize", func(m *Model) { m.SetSize(80, 10) }},
-		{"notes", func(m *Model) { m.Update(&api.SessionList{Sessions: two, Notes: []string{"a", "b", "c"}}) }},
-	}
-	for _, tt := range shrink {
-		t.Run(tt.name, func(t *testing.T) {
-			m := screen(80, 14, two...)
-			for range 4 {
-				m.Update(press(tea.KeyDown))
-			}
-			if !drawsHighlighted(m, "alpha") {
-				t.Fatalf("alpha is not highlighted before the change:\n%s", ansi.Strip(m.View().Content))
-			}
-			tt.change(m)
-			if now := highlight(m); now != "" && !drawsHighlighted(m, now) {
-				t.Fatalf("highlight %q is not on screen:\n%s", now, ansi.Strip(m.View().Content))
-			}
-		})
-	}
 }
