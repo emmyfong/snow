@@ -2,10 +2,8 @@ package home
 
 import (
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -121,14 +119,11 @@ func (m *Model) starterClick(p placement, y int) (tea.Cmd, bool) {
 
 // starterList draws the Get started label and the rows p places.
 func (m *Model) starterList(p placement) []string {
-	th := m.theme
-	lines := []string{indent([]string{lipgloss.NewStyle().Foreground(th.Muted).Render("Get started")}, p.x)[0]}
 	b := p.starters
 	rows := m.starters()[b.first : b.first+b.count]
 	items := make([]ui.ListItem, len(rows))
 	for i, s := range rows {
 		items[i] = ui.ListItem{Cols: []string{s.Label, s.Hint}}
 	}
-	list := ui.List(th, ui.ListOptions{Items: items, Selected: m.start - b.first, Width: p.width})
-	return append(lines, indent(strings.Split(list, "\n"), p.x)...)
+	return m.titledList("Get started", p.x, p.width, items, m.start-b.first, "")
 }

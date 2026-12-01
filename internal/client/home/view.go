@@ -91,31 +91,34 @@ func (m *Model) View() tea.View {
 // sessionList draws the label and the sessions b shows, from x, width
 // wide, with sessions[selected] highlighted.
 func (m *Model) sessionList(x, width int, b band, sessions []api.SessionInfo, selected int) []string {
-	th := m.theme
-	muted := lipgloss.NewStyle().Foreground(th.Muted)
-	lines := []string{indent([]string{muted.Render("Sessions")}, x)[0]}
-	if b.count == 0 {
-		return append(lines, indent([]string{muted.Render("No sessions yet. Type a name and press Enter.")}, x)[0])
+	var items []ui.ListItem
+	if b.count > 0 {
+		items = sessionlist.Items(sessions[b.first:b.first+b.count], m.now(), m.theme.Glyphs)
 	}
-	shown := sessions[b.first : b.first+b.count]
-	list := ui.List(th, ui.ListOptions{Items: sessionlist.Items(shown, m.now(), th.Glyphs), Selected: selected - b.first, Width: width})
-	return append(lines, indent(strings.Split(list, "\n"), x)...)
+	return m.titledList("Sessions", x, width, items, selected-b.first, "No sessions yet. Type a name and press Enter.")
 }
 
 // commandList draws the label and the matching commands that fit.
 func (m *Model) commandList(p placement) []string {
-	th := m.theme
-	muted := lipgloss.NewStyle().Foreground(th.Muted)
-	lines := []string{indent([]string{muted.Render("Commands")}, p.x)[0]}
-	ms := m.matches()
-	if p.list.count == 0 {
-		return append(lines, indent([]string{muted.Render("No command matches. Type /help to see them all.")}, p.x)[0])
+	// With no match the band scrolls past the end; slice only what shows.
+	var items []ui.ListItem
+	if p.list.count > 0 {
+		items = command.NewList(m.matches()[p.list.first:p.list.first+p.list.count], false, true).Items
 	}
-	list := ui.List(th, ui.ListOptions{
-		Items:    command.NewList(ms[p.list.first:p.list.first+p.list.count], false, true).Items,
-		Selected: m.cmdSel - p.list.first, Width: p.width,
-	})
-	return append(lines, indent(strings.Split(list, "\n"), p.x)...)
+	return m.titledList("Commands", p.x, p.width, items, m.cmdSel-p.list.first, "No command matches. Type /help to see them all.")
+}
+
+// titledList draws a muted label and, under it, items as a list from x,
+// width wide, with items[selected] highlighted. With no items and empty
+// set, it draws empty, muted, in place of the list.
+func (m *Model) titledList(label string, x, width int, items []ui.ListItem, selected int, empty string) []string {
+	muted := lipgloss.NewStyle().Foreground(m.theme.Muted)
+	lines := indent([]string{muted.Render(label)}, x)
+	if len(items) == 0 && empty != "" {
+		return append(lines, indent([]string{muted.Render(empty)}, x)...)
+	}
+	list := ui.List(m.theme, ui.ListOptions{Items: items, Selected: selected, Width: width})
+	return append(lines, indent(strings.Split(list, "\n"), x)...)
 }
 
 // hints are the keys the page answers to now.
