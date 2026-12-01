@@ -24,7 +24,7 @@ func DefaultPath() (string, error) {
 // pathHint says how to get a shorter DefaultPath, for a socket path that is
 // too long.
 func pathHint() string {
-	return "Set XDG_RUNTIME_DIR to a shorter folder, such as /run/user/<uid>, or unset it to use ~/.snow/run."
+	return "Set XDG_RUNTIME_DIR to a shorter folder, such as /run/user/<uid> on Linux, or unset it to use ~/.snow/run."
 }
 
 func restrictSocket(path string) error {
