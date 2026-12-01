@@ -91,6 +91,7 @@ func (m *Model) SetFolder(folder string) { m.folder = folder }
 // SetSize sets the screen size in cells.
 func (m *Model) SetSize(cols, rows int) {
 	m.cols, m.rows = cols, rows
+	m.dropHiddenSession()
 	if m.dialog == nil {
 		return
 	}
@@ -120,6 +121,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if !m.showStarters() {
 			m.start = -1
 		}
+		m.dropHiddenSession()
 	case *api.RuntimeConnections:
 		if msg.Pane == 0 && msg.Agent == api.AgentClaude && msg.RequestID == m.runtimeListID {
 			m.runtimeListPending = false

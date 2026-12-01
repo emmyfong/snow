@@ -51,6 +51,21 @@ func (m *Model) resumeSaved() tea.Cmd {
 	return m.cmdSessions("")
 }
 
+// sessionsFit reports whether the sessions under the Get started list have
+// a line on screen. A short screen can leave them none.
+func (m *Model) sessionsFit() bool { return m.layout().list.count > 0 }
+
+// dropHiddenSession clears the session highlight when the Get started list
+// leaves the sessions no line, so Enter never opens a session the user
+// cannot see, and reports whether it did.
+func (m *Model) dropHiddenSession() bool {
+	if m.selected < 0 || !m.showStarters() || m.sessionsFit() {
+		return false
+	}
+	m.selected = -1
+	return true
+}
+
 // starterKey handles k while the Get started list shows and reports whether
 // it did. Down and Up walk one order: the rows, then the saved sessions
 // under them, where the session keys take over.
@@ -66,7 +81,7 @@ func (m *Model) starterKey(k tea.Key) (tea.Cmd, bool) {
 			return nil, false
 		case m.start < len(rows)-1:
 			m.start++
-		case len(m.shown()) > 0:
+		case m.sessionsFit():
 			m.start, m.selected = -1, 0
 		}
 		return nil, true
