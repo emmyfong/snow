@@ -30,7 +30,9 @@ type WindowOptions struct {
 // is a border, drawn with the junction its neighbors call for. Borders that
 // touch the focused pane use the focus color, and borders of a pane an agent
 // types into use the accent color, which wins over the focus color. The
-// pane names and focused pane's buttons sit on their top borders.
+// pane names and focused pane's buttons sit on their top borders. A name has
+// a space on each side and the terminal's default text color, bold when its
+// pane has the focus and in the accent color when an agent types into it.
 // Cells outside the area are blank, for a client larger than the session.
 func Window(th theme.Theme, o WindowOptions) string {
 	if o.Width <= 0 || o.Height <= 0 {

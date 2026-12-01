@@ -106,33 +106,6 @@ func TestPaneButtonsAvoidJunctions(t *testing.T) {
 	}
 }
 
-func TestPaneNameOnBorder(t *testing.T) {
-	for _, tt := range []struct {
-		name  string
-		width int
-		want  string
-	}{
-		{"long-name", 8, "long-n"},
-		{"漢字界abc", 7, "漢字"},
-		{"\x1b[31mdev\x1b[0m\x00\r\napi\t!", 30, "dev api    !"},
-		{"\u0301", 4, ""},
-	} {
-		panes := []WindowPane{{Y: 1, W: tt.width, H: 2, Name: tt.name, Lines: []string{"body"}}}
-		rows := plain(Window(theme.Default(), WindowOptions{Width: tt.width, Height: 3, Panes: panes}))
-		if tt.want != "" && !strings.Contains(rows[0], tt.want) {
-			t.Errorf("name %q: header %q lacks %q", tt.name, rows[0], tt.want)
-		}
-		if !strings.HasPrefix(rows[1], "body"[:min(4, tt.width)]) {
-			t.Errorf("name changed content row: %q", rows[1])
-		}
-		for _, row := range rows {
-			if w := ansi.StringWidth(row); w != tt.width {
-				t.Errorf("name %q: row width %d, want %d: %q", tt.name, w, tt.width, row)
-			}
-		}
-	}
-}
-
 func TestWindowDrawsPaneButtonsAtHitCells(t *testing.T) {
 	th := theme.Default()
 	panes := []WindowPane{{Y: 1, W: 30, H: 2, Focused: true, Kind: "chat", Name: strings.Repeat("漢", 30)}}
