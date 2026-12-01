@@ -16,15 +16,23 @@ func TestServerStartErrorReachesClient(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root can write to a read-only folder")
 	}
-	home := t.TempDir()
+	// Not t.TempDir: on macOS its path makes the socket path longer than
+	// the limit.
+	dir, err := os.MkdirTemp("", "snow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	// The server cannot make its socket folder in a read-only folder.
-	runtime := filepath.Join(t.TempDir(), "run")
+	runtime := filepath.Join(dir, "run")
 	if err := os.Mkdir(runtime, 0o500); err != nil {
 		t.Fatal(err)
 	}
+	// Cleanups run last first: the folder is writable again before
+	// RemoveAll.
 	t.Cleanup(func() { _ = os.Chmod(runtime, 0o700) })
 	t.Setenv("XDG_RUNTIME_DIR", runtime)
-	t.Setenv("HOME", home)
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("TMPDIR", t.TempDir())
 	t.Setenv(asSnow, "1")
 

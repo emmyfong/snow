@@ -129,7 +129,13 @@ func TestBadKeyBindingNamesTheFileAndLine(t *testing.T) {
 // the socket lock says so on one line and names the command that stops it.
 // A client that started it shows that line.
 func TestServeInUseNamesStopCommand(t *testing.T) {
-	dir := t.TempDir()
+	// Not t.TempDir: on macOS and Windows its path makes the socket path
+	// longer than the limit.
+	dir, err := os.MkdirTemp("", "snow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	for _, name := range []string{"XDG_RUNTIME_DIR", "LOCALAPPDATA", "HOME", "USERPROFILE"} {
 		t.Setenv(name, dir)
 	}

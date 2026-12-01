@@ -50,9 +50,15 @@ func runProbe(role string) int {
 // TestServerChildrenHaveNoVisibleConsole: console programs the detached
 // server runs, such as wsl.exe for shell detection, must not flash a window.
 func TestServerChildrenHaveNoVisibleConsole(t *testing.T) {
-	out := filepath.Join(t.TempDir(), "console.txt")
+	dir := t.TempDir()
+	out := filepath.Join(dir, "console.txt")
 	t.Setenv(probeEnv, "spawn")
 	t.Setenv(probeOut, out)
+	// The start file goes in the temporary folder. The running probe holds
+	// it open, so it cannot be removed at once; keep it out of the real one.
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, dir)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

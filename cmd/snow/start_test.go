@@ -46,6 +46,11 @@ func TestRealDetachedServer(t *testing.T) {
 	// home folder; the child must not write into the real one.
 	t.Setenv("HOME", dir)
 	t.Setenv("USERPROFILE", dir)
+	// The server's start file goes in the temporary folder. On Windows the
+	// server holds it open, so it stays; keep it out of the real one.
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, dir)
+	}
 	t.Setenv(asSnow, "1")
 	path, err := transport.DefaultPath()
 	if err != nil {
