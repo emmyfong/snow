@@ -168,7 +168,16 @@ func parse(data string) (Config, *Error) {
 	if err != nil {
 		var pe toml.ParseError
 		if errors.As(err, &pe) {
-			return Config{}, &Error{Line: pe.Position.Line, Key: pe.LastKey, Msg: pe.Message, Err: err}
+			line := pe.Position.Line
+			// BurntSushi/toml v1.6.0 counts the newline before reporting these errors.
+			// TestMalformedTableHeaderReportsLine detects wording and line changes.
+			// Remove this switch when the parser reports the correct line.
+			switch pe.Message {
+			case `expected '.' or ']' to end table name, but got '\n' instead`,
+				`expected end of table array name delimiter ']', but got '\n' instead`:
+				line--
+			}
+			return Config{}, &Error{Line: line, Key: pe.LastKey, Msg: pe.Message, Err: err}
 		}
 		// Type mismatches arrive as plain errors whose text names the line
 		// and the key.

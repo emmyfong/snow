@@ -2,11 +2,14 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 )
 
 // writeConfig writes body to a config file in a fresh temp folder and
@@ -285,6 +288,45 @@ func TestInvalidKeyReportsLine(t *testing.T) {
 				if !strings.Contains(msg, s) {
 					t.Errorf("message %q does not contain %q", msg, s)
 				}
+			}
+		})
+	}
+}
+
+func TestMalformedTableHeaderReportsLine(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		line int
+	}{
+		{"first line", "[keys\nprefix = \"C-b\"\n", 1},
+		{"second line", "x = 1\n[scrollback\nlines = 3\n", 2},
+		{"trailing newline", "[keys\n", 1},
+		{"trailing dot", "x = 1\n[a.\ny = 2\n", 2},
+		{"array of tables", "x = 1\n[[keys]\nprefix = \"C-b\"\n", 2},
+		{"CRLF", "x = 1\r\n[scrollback\r\nlines = 3\r\n", 2},
+		{"end of file", "x = 1\n[scrollback", 2},
+		{"unexpected character", "x = 1\n[scrollback!\n", 2},
+		{"missing key value", "[keys]\nprefix =\n", 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeConfig(t, tt.body)
+			_, err := Load(path)
+			var ce *Error
+			if !errors.As(err, &ce) {
+				t.Fatalf("Load error = %v, want *config.Error", err)
+			}
+			if ce.Path != path || ce.Line != tt.line {
+				t.Errorf("file %q, line %d; want %q, line %d", ce.Path, ce.Line, path, tt.line)
+			}
+			prefix := fmt.Sprintf("%s: line %d:", path, tt.line)
+			if !strings.HasPrefix(err.Error(), prefix) {
+				t.Errorf("Load error = %q, want prefix %q", err, prefix)
+			}
+			var pe toml.ParseError
+			if !errors.As(err, &pe) {
+				t.Fatalf("Load error = %v, want wrapped toml.ParseError", err)
 			}
 		})
 	}
