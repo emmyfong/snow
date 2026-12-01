@@ -142,10 +142,15 @@ func (m *Model) reveal() {
 // bodyHeight is the space between the header and the error row or hints.
 func (m *Model) bodyHeight() int {
 	h := m.height - 2 // header and hints
-	if m.st.Error != "" && m.height >= 4 {
+	if m.errorStrip() {
 		h--
 	}
 	return max(h, 0)
+}
+
+// errorStrip reports whether the tree shows a separate error row.
+func (m *Model) errorStrip() bool {
+	return m.st.Error != "" && m.height >= 4 && len(m.rows()) > 0
 }
 
 // showsOmitted hides the footer when the body has one row or less.
