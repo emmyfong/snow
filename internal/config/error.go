@@ -55,17 +55,72 @@ func Locate(path string, key []string, msg string, cause error) *Error {
 	return e
 }
 
-// typeErrorText matches the text of a TOML type mismatch, for example
-// `toml: line 3 (last key "agent.x.env.A"): incompatible types: ...`.
-var typeErrorText = regexp.MustCompile(`^toml: line (\d+) \(last key "([^"]*)"\): (.*)$`)
+// BurntSushi/toml v1.6.0 reports type mismatches as plain errors with a
+// Go-quoted key and, when available, a line number.
+var typeErrorText = regexp.MustCompile(`^toml: (?:line (\d+) )?\(last key ("(?:[^"\\]|\\.)*")\): (.*)$`)
 
 // typeError turns a TOML decode error that is not a ParseError into an
 // *Error with the line and the key its text names.
 func typeError(err error) *Error {
-	m := typeErrorText.FindStringSubmatch(err.Error())
+	result := &Error{Msg: err.Error(), Err: err}
+	m := typeErrorText.FindStringSubmatch(result.Msg)
 	if m == nil {
-		return &Error{Msg: err.Error(), Err: err}
+		return result
 	}
-	line, _ := strconv.Atoi(m[1]) // the pattern holds only digits
-	return &Error{Line: line, Key: m[2], Msg: m[3], Err: err}
+	key, keyErr := strconv.Unquote(m[2])
+	if keyErr != nil {
+		return result
+	}
+	if m[1] != "" {
+		line, lineErr := strconv.Atoi(m[1])
+		if lineErr != nil {
+			return result
+		}
+		result.Line = line
+	}
+	result.Key = key
+	result.Msg = describeTypeMismatch(m[3])
+	return result
+}
+
+func describeTypeMismatch(msg string) string {
+	var actual, expected string
+	if detail, ok := strings.CutPrefix(msg, "incompatible types: TOML value has type "); ok {
+		actual, expected, _ = strings.Cut(detail, "; destination has type ")
+	} else if strings.HasPrefix(msg, "type mismatch for ") {
+		_, actual, _ = strings.Cut(msg, ": expected table but found ")
+		expected = "table"
+	}
+	actualName := typeName(actual)
+	expectedName := typeName(expected)
+	if actualName == "" || expectedName == "" {
+		// Keep the decoder's detail if it uses a format or type name we do not recognize.
+		return msg
+	}
+	return fmt.Sprintf("expected %s, found %s", expectedName, actualName)
+}
+
+func typeName(name string) string {
+	switch name {
+	case "string":
+		return "text"
+	case "int64":
+		return "a number"
+	case "integer":
+		return "a whole number"
+	case "float64", "float":
+		return "a decimal number"
+	case "bool", "boolean":
+		return "a true or false value"
+	case "time.Time":
+		return "a date or time"
+	case "[]any", "slice":
+		return "a list"
+	case "map[string]any", "table", "map":
+		return "a table"
+	case "[]map[string]any":
+		return "a list of tables"
+	default:
+		return ""
+	}
 }
