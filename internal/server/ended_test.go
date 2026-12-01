@@ -35,22 +35,42 @@ func splitTwo(t *testing.T, s *Server) (*apitest.Client, int, int) {
 }
 
 // TestRestoreEndedPane: a WSL pane that ended because WSL stopped stays on
-// screen and says so; r restarts that pane alone.
+// screen and says so; r restarts that pane alone with one divider.
 func TestRestoreEndedPane(t *testing.T) {
 	s := wslServer(t, false)
 	c, first, second := splitTwo(t, s)
 	// Two copies: the typed command and its output.
 	c.Send(&api.Input{Pane: first, Paste: "echo marker-before-stop\r"})
 	eventually(t, "the marker", func() bool { return strings.Count(paneText(s, "work", first), "marker-before-stop") >= 2 })
-	c.Send(&api.Input{Pane: first, Paste: "exit\r"})
-	eventually(t, "the ended note", func() bool { return strings.Contains(paneText(s, "work", first), "press r to restore") })
-	c.Send(&api.Input{Pane: first, Key: &api.Key{Code: "r", Text: "r"}})
-	// History, not the screen: on Windows the new shell's first clear moves
-	// the restored lines into scrollback.
-	eventually(t, "restarted pane's divider", func() bool {
-		text := paneText(s, "work", first)
-		return strings.Contains(text, "restored") && strings.Contains(text, "marker-before-stop")
-	})
+	const divider = "─── restored from "
+	for restart := 1; restart <= 2; restart++ {
+		c.Send(&api.Input{Pane: first, Paste: "exit\r"})
+		eventually(t, "the new ended note", func() bool {
+			return strings.Count(paneText(s, "work", first), "press r to restore") == restart
+		})
+		c.Send(&api.Input{Pane: first, Key: &api.Key{Code: "r", Text: "r"}})
+		// On Windows the new shell's first clear moves restored lines to scrollback.
+		var history string
+		eventually(t, "restarted shell's prompt after the divider", func() bool {
+			var running bool
+			s.call(func(st *state) {
+				_, pane := st.sessions["work"].findPane(first)
+				running = pane != nil && !pane.ended
+			})
+			if !running {
+				return false
+			}
+			history = paneText(s, "work", first)
+			lastDivider := strings.LastIndex(history, divider)
+			return lastDivider >= 0 && strings.Contains(history[lastDivider:], prompt())
+		})
+		if count := strings.Count(history, divider); count != 1 {
+			t.Fatalf("restart %d: got %d dividers, want one:\n%s", restart, count, history)
+		}
+		if !strings.Contains(history, "marker-before-stop") {
+			t.Fatalf("restart %d: saved output missing:\n%s", restart, history)
+		}
+	}
 	var ended []bool
 	s.call(func(st *state) {
 		w := st.sessions["work"].shown()

@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -70,14 +71,15 @@ func (s *Server) savedLines() int {
 	}
 }
 
-// lastLines returns the last n lines of p's history, without the empty rows
-// below the screen's last text.
+// lastLines returns the last n lines of p's history, excluding restore
+// dividers and the empty rows below the screen's last text.
 func lastLines(p *pane, n int) []string {
 	if n <= 0 {
 		return nil
 	}
 	_, total, _ := p.term.History(0, 0)
 	lines, _, _ := p.term.History(max(total-n, 0), n)
+	lines = slices.DeleteFunc(lines, isRestoredDivider)
 	end := len(lines)
 	for end > 0 && strings.TrimSpace(ansi.Strip(lines[end-1])) == "" {
 		end--

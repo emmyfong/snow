@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/emmyfong/snow/internal/layout"
 	"github.com/emmyfong/snow/internal/store"
 	"github.com/emmyfong/snow/internal/worktree"
@@ -211,13 +212,23 @@ func (st *state) closeSession(sess *session) {
 	}
 }
 
+const restoredDividerPrefix = "─── restored from "
+
 // restoredDivider is the line shown under a pane's saved lines.
 func restoredDivider(saved time.Time) string {
 	when := "an earlier session"
 	if !saved.IsZero() {
 		when = saved.Local().Format("Jan 2 15:04")
 	}
-	return "\x1b[2m─── restored from " + when + " ───\x1b[0m"
+	// Keep the marker on one row so the next snapshot can discard it.
+	return "\x1b[?7l\x1b[2m" + restoredDividerPrefix + when + " ───\x1b[0m\x1b[?7h"
+}
+
+// isRestoredDivider matches the divider with styles and right padding removed.
+// A pane too narrow to retain the whole prefix cannot match.
+func isRestoredDivider(line string) bool {
+	plain := strings.TrimRight(ansi.Strip(line), " ")
+	return strings.HasPrefix(plain, restoredDividerPrefix)
 }
 
 // preamble is what a restored pane shows before its program starts: the
