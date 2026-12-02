@@ -17,6 +17,8 @@ type ConversationOptions struct {
 	Snapshot api.ChatSnapshot
 	Start    func(context.Context, StartRequest) (*Client, error)
 	Events   func(api.ChatEvent)
+	// Task is the task state saved before a reopen, or nil for a new chat.
+	Task *convstore.TaskState
 }
 
 // StartRequest is what a new Claude process starts with: the session to
@@ -68,6 +70,12 @@ func NewConversation(options ConversationOptions) (*Conversation, error) {
 	state := &conversationState{conversation: c, options: options, snapshot: snapshot,
 		recorder: newRecorder(options.Writer), taskRuns: map[string]api.RuntimeTask{}, mayHaveRun: snapshot.Turn > 0,
 		pendingQuestions: map[string]string{}}
+	if options.Task != nil {
+		// A reopened chat keeps its first request and turn count; a new message
+		// must not replace them. Questions open in the saved record are closed.
+		state.taskState = *options.Task
+		state.taskState.Pending = nil
+	}
 	go state.loop()
 	return c, nil
 }

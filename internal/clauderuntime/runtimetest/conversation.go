@@ -121,7 +121,11 @@ func Conversation(mode string) {
 				p.Write(map[string]any{"type": "control_response", "response": map[string]string{"subtype": "invalid", "request_id": "bad"}})
 				continue
 			}
-			p.Write(map[string]string{"type": "system", "subtype": "init", "session_id": "backend-session", "model": "test-model"})
+			session := "backend-session"
+			if mode == "conversation-session-switch" && turn == 2 {
+				session = "other-session"
+			}
+			p.Write(map[string]string{"type": "system", "subtype": "init", "session_id": session, "model": "test-model"})
 			p.Write(map[string]string{"type": "system", "subtype": "session_state_changed", "state": "running"})
 			if mode == "conversation-gated" && turn == 1 {
 				gate := os.Getenv("SNOW_TEST_RUN_GATE")
@@ -159,7 +163,7 @@ func Conversation(mode string) {
 				}
 				continue
 			}
-			if turn == 1 && mode != "conversation-fast" && mode != "conversation-connection-loss" && mode != "conversation-gated" {
+			if turn == 1 && mode != "conversation-fast" && mode != "conversation-connection-loss" && mode != "conversation-gated" && mode != "conversation-session-switch" {
 				conversationQuestions(p)
 			}
 			text, chunks := "hello world", 1

@@ -55,7 +55,9 @@ func (r *recorder) append(event api.ChatEvent, session string) error {
 	return r.queueEvent(event, session)
 }
 
-// saveRecord queues a durable state record for the writer goroutine.
+// saveRecord queues a durable state record for the writer goroutine. Records
+// and events use separate queues, so the file does not order a record against
+// an event. Each kind keeps its own order, and the last record of a kind wins.
 func (r *recorder) saveRecord(record convstore.Record) error {
 	select {
 	case <-r.done:

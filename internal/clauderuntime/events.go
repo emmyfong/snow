@@ -84,18 +84,14 @@ func (s *conversationState) frame(frame Frame) error {
 	if root && (message.Type == "result" || message.Type == "system" && message.Subtype == "init") && message.SessionID != "" {
 		changed := s.snapshot.Runtime.Session != message.SessionID
 		if s.snapshot.Runtime.Session != "" && changed {
-			if err := s.recorder.saveRecord(&convstore.RuntimeSession{At: time.Now(), Version: message.Version, Session: message.SessionID}); err != nil {
-				s.saveFailed, s.failure = true, err
-			}
+			// A new identity is refused, so it is never saved as the resume ID.
 			return fmt.Errorf("%w: runtime changed session identity", ErrProtocol)
 		}
 		info := *s.snapshot.Runtime
 		info.Session = message.SessionID
 		s.emit(api.ChatEvent{Kind: api.ChatEventRuntime, Runtime: &info})
 		if changed {
-			if err := s.recorder.saveRecord(&convstore.RuntimeSession{At: time.Now(), Version: message.Version, Session: message.SessionID}); err != nil {
-				s.saveFailed, s.failure = true, err
-			}
+			s.saveRuntimeSession(message.Version, message.SessionID)
 		}
 	}
 	switch message.Type {
@@ -217,4 +213,16 @@ func toolResultText(raw json.RawMessage) string {
 		return strings.Join(parts, "\n")
 	}
 	return "Tool returned structured content."
+}
+
+// saveRuntimeSession records the identity the runtime reported for this
+// conversation. It is skipped after an earlier save failure, like other writes.
+func (s *conversationState) saveRuntimeSession(version, session string) {
+	if s.saveFailed {
+		return
+	}
+	saved := &convstore.RuntimeSession{At: time.Now(), Version: version, Session: session}
+	if err := s.recorder.saveRecord(saved); err != nil {
+		s.saveFailed, s.failure = true, err
+	}
 }

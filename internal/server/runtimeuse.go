@@ -46,7 +46,7 @@ func (s *Server) createRuntimeConversation(pane int, facts runtimeFacts, connect
 	snapshot := api.ChatSnapshot{Pane: pane, Conversation: w.ID(), Model: clauderuntime.DefaultModel, Mode: api.ChatModeAsk,
 		State: api.ChatStateIdle, Runtime: &api.RuntimeInfo{Kind: "claude-code", Connection: connection.ID,
 			Auth: string(connection.Auth), Environment: runtimeEnvironment(connection.Distro)}}
-	runtime, err := s.runtimeConversation(func() int { return pane }, facts, connection, w, snapshot)
+	runtime, err := s.runtimeConversation(func() int { return pane }, facts, connection, w, snapshot, nil)
 	if err != nil {
 		return nil, api.ChatSnapshot{}, errors.Join(err, w.Close())
 	}
@@ -54,8 +54,8 @@ func (s *Server) createRuntimeConversation(pane int, facts runtimeFacts, connect
 	return runtime, snapshot, nil
 }
 
-func (s *Server) runtimeConversation(pane func() int, facts runtimeFacts, connection clauderuntime.Connection, writer *convstore.Writer, snapshot api.ChatSnapshot) (*claudeConversation, error) {
-	runtime, err := clauderuntime.NewConversation(clauderuntime.ConversationOptions{Writer: writer, Snapshot: snapshot,
+func (s *Server) runtimeConversation(pane func() int, facts runtimeFacts, connection clauderuntime.Connection, writer *convstore.Writer, snapshot api.ChatSnapshot, task *convstore.TaskState) (*claudeConversation, error) {
+	runtime, err := clauderuntime.NewConversation(clauderuntime.ConversationOptions{Writer: writer, Snapshot: snapshot, Task: task,
 		Start: func(ctx context.Context, request clauderuntime.StartRequest) (*clauderuntime.Client, error) {
 			return s.startRuntime(ctx, connection, facts.host, facts.folder, request, pane())
 		}, Events: func(event api.ChatEvent) {

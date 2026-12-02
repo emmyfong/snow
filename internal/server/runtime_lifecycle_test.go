@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/emmyfong/snow/internal/convstore"
 	"github.com/emmyfong/snow/internal/credential"
 	"github.com/emmyfong/snow/pkg/api"
+	"github.com/zalando/go-keyring"
 )
 
 func TestRuntimeRunSurvivesDetach(t *testing.T) {
@@ -65,6 +67,7 @@ func TestRuntimeQuitStopsAndKeepsChat(t *testing.T) {
 	options, _, store := chatOptions(t)
 	options.Chat.Runtime = runtimeOptions(t, "conversation-stop")
 	server := New(options)
+	t.Cleanup(server.Close)
 	client := connect(t, server, 100, 30)
 	pane := openChat(t, client)
 	used := useTestRuntime(t, server, client, pane)
@@ -74,7 +77,7 @@ func TestRuntimeQuitStopsAndKeepsChat(t *testing.T) {
 	select {
 	case <-server.Done():
 	case <-time.After(10 * time.Second):
-		t.Fatal("server shutdown did not wait for the chat to stop")
+		t.Fatal("server did not receive Shutdown in time")
 	}
 	server.Close()
 	if _, err := os.Stat(mark); err != nil {
@@ -154,6 +157,7 @@ func chatFixtureLines(lines []string) []string {
 }
 
 func TestTaskRecordNoCredentials(t *testing.T) {
+	keyring.MockInit()
 	const secret = "snow-test-task-record-secret"
 	log := useFixtureLog(t)
 	options, _, store := chatOptions(t)
@@ -169,6 +173,25 @@ func TestTaskRecordNoCredentials(t *testing.T) {
 	r.use(id)
 	chatInputOf(r.c, r.pane, api.ChatInputMessage, func(in *api.ChatInput) { in.Text = "persist task state" })
 	done := r.c.WaitChat(r.pane, func(s *api.ChatSnapshot) bool { return s.Turn == 1 && !s.Running && s.State == api.ChatStateIdle })
+	loaded, err := store.Load(done.Conversation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.LastTaskState() == nil || loaded.LastRuntimeSession() == nil {
+		t.Fatalf("task records did not load: task %+v, session %+v", loaded.LastTaskState(), loaded.LastRuntimeSession())
+	}
+	for _, record := range loaded.Records {
+		switch record.(type) {
+		case *convstore.TaskState, *convstore.RuntimeSession:
+			data, err := json.Marshal(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(data), secret) {
+				t.Fatalf("runtime API key was written to a task record: %s", data)
+			}
+		}
+	}
 	path, err := store.Path(done.Conversation)
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +203,13 @@ func TestTaskRecordNoCredentials(t *testing.T) {
 	if strings.Contains(string(data), secret) {
 		t.Fatal("runtime API key was written to the conversation file")
 	}
-	if len(readFixtureLog(t, log)) == 0 {
-		t.Fatal("runtime did not start")
+	delivered := false
+	for _, line := range readFixtureLog(t, log) {
+		if strings.Contains(line, " key="+secret+" ") {
+			delivered = true
+		}
+	}
+	if !delivered {
+		t.Fatal("runtime did not receive the API key, so the check proves nothing")
 	}
 }
