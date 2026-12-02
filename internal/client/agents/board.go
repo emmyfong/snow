@@ -38,6 +38,8 @@ type Board struct {
 	pane    int             // the selected agent's pane, or 0
 	usage   bool            // show the est. cost of chat agents
 	now     func() time.Time
+	log     []api.AgentMessage // the session's messages, oldest first (log.go)
+	paused  []api.AgentChain   // the session's paused exchanges (log.go)
 }
 
 // NewBoard returns the board of session with no agents yet. Usage shows
@@ -124,16 +126,19 @@ func (b *Board) layout(th theme.Theme, cols, rows int) (boardLayout, bool) {
 	muted := lipgloss.NewStyle().Foreground(th.Muted)
 	body := []string{" " + b.summary()}
 	body = append(body, "")
+	// The agents keep at least three rows; the message section takes the rest it needs.
+	log := b.logLines(th, inner-1, n-3)
 	var index []int
 	if len(b.agents) == 0 {
 		body = append(body, " "+muted.Render("No agents in this session."))
 	} else {
 		var list string
-		list, index = ui.ListRows(th, ui.ListOptions{Items: b.items(th.Glyphs), Selected: b.index(), Width: inner - 1, Height: n})
+		list, index = ui.ListRows(th, ui.ListOptions{Items: b.items(th.Glyphs), Selected: b.index(), Width: inner - 1, Height: n - len(log)})
 		for _, l := range strings.Split(list, "\n") {
 			body = append(body, " "+l)
 		}
 	}
+	body = append(body, log...)
 	for len(body) < n+2 {
 		body = append(body, "")
 	}
