@@ -1,13 +1,14 @@
 package newsession
 
 import (
+	"strings"
+	"testing"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/pkg/api"
-	"strings"
-	"testing"
 )
 
 var testEnvironments = []api.Environment{{Label: "This machine", Profile: "PowerShell"}, {Label: "WSL Ubuntu", Profile: "Ubuntu", Distro: "Ubuntu"}}
@@ -99,6 +100,55 @@ func environmentGolden(t *testing.T, cols, rows int) {
 	m := New(`\\wsl.localhost\Ubuntu\home\user\api`)
 	m.SetEnvironments(testEnvironments, 1)
 	m.SetRuntimes(nil)
+	box, _, _ := m.View(theme.Default(), cols, rows)
+	golden.RequireEqual(t, box)
+}
+
+// A distro name too long for the dialog is cut, and the cut rows say so.
+func TestLongDistroNameMarksClip(t *testing.T) {
+	const long = "Ubuntu-22.04-Work-Environment"
+	m := New("/work")
+	m.SetEnvironments([]api.Environment{{Label: "This machine", Profile: "PowerShell"}, {Label: "WSL " + long, Profile: long, Distro: long}}, 1)
+	m.SetRuntimes(nil)
+	box, _, _ := m.View(theme.Default(), 40, 24)
+	var cut []string
+	for _, line := range strings.Split(ansi.Strip(box), "\n") {
+		if strings.Contains(line, "Ubuntu-22") {
+			cut = append(cut, line)
+		}
+	}
+	if len(cut) != 2 {
+		t.Fatalf("rows naming the distro = %d, want 2 (environment and start):\n%s", len(cut), ansi.Strip(box))
+	}
+	for _, line := range cut {
+		if !strings.Contains(line, "…") {
+			t.Errorf("clipped row has no marker: %q", line)
+		}
+	}
+}
+
+func TestEnvironmentNoAnswerFitsShortDialog(t *testing.T) {
+	m := New("/work")
+	m.SetSize(80, 15)
+	m.SetEnvironmentNoAnswer()
+	box, _, _ := m.View(theme.Default(), 80, 15)
+	if box == "" || !strings.Contains(ansi.Strip(box), "Snow did not answer") {
+		t.Fatal(ansi.Strip(box))
+	}
+}
+
+func TestNewSessionLoadingGolden80x24(t *testing.T)  { loadingGolden(t, 80, 24) }
+func TestNewSessionLoadingGolden120x40(t *testing.T) { loadingGolden(t, 120, 40) }
+func loadingGolden(t *testing.T, cols, rows int) {
+	box, _, _ := New("/work/api").View(theme.Default(), cols, rows)
+	golden.RequireEqual(t, box)
+}
+
+func TestNewSessionEnvironmentTimeoutGolden80x24(t *testing.T)  { environmentTimeoutGolden(t, 80, 24) }
+func TestNewSessionEnvironmentTimeoutGolden120x40(t *testing.T) { environmentTimeoutGolden(t, 120, 40) }
+func environmentTimeoutGolden(t *testing.T, cols, rows int) {
+	m := New("/work/api")
+	m.SetEnvironmentNoAnswer()
 	box, _, _ := m.View(theme.Default(), cols, rows)
 	golden.RequireEqual(t, box)
 }

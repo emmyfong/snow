@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/emmyfong/snow/internal/client/newsession"
+	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -182,6 +183,9 @@ func TestNewSessionSendsEnvironmentList(t *testing.T) {
 	}
 	oldRuntime := m.runtimeListID
 	cmd := m.Update(&api.EnvironmentList{RequestID: request.RequestID, Options: []api.Environment{{Label: "This machine", Profile: "host"}, {Label: "WSL Ubuntu", Profile: "Ubuntu", Distro: "Ubuntu"}}, Selected: 1})
+	if box, _, _ := m.dialog.View(theme.Default(), 80, 24); !strings.Contains(ansi.Strip(box), "Shell in Ubuntu") {
+		t.Fatalf("home dialog does not name its WSL start row:\n%s", ansi.Strip(box))
+	}
 	req := cmd().(SendMsg).Msg.(*api.RuntimeRequest)
 	if req.Profile != "Ubuntu" {
 		t.Fatal(req)

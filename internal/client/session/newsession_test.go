@@ -1,11 +1,14 @@
 package session
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/emmyfong/snow/internal/client/newsession"
+	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -436,6 +439,9 @@ func TestOpenNewWindowSendsProfile(t *testing.T) {
 	}
 	oldRuntime := m.windowRuntimeRequest
 	m.Update(&api.EnvironmentList{RequestID: req.RequestID, Options: []api.Environment{{Label: "This machine", Profile: "host"}, {Label: "WSL Ubuntu", Profile: "Ubuntu", Distro: "Ubuntu"}}, Selected: 1})
+	if box, _, _ := m.over.popup.(*newsession.Model).View(theme.Default(), 80, 24); !strings.Contains(ansi.Strip(box), "Shell in Ubuntu") {
+		t.Fatalf("window dialog does not name its WSL start row:\n%s", ansi.Strip(box))
+	}
 	runtime := r.sent[len(r.sent)-1].(*api.RuntimeRequest)
 	if runtime.Profile != "Ubuntu" {
 		t.Fatal(runtime)

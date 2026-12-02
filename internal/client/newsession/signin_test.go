@@ -1,14 +1,15 @@
 package newsession
 
 import (
+	"strings"
+	"testing"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
-	"strings"
-	"testing"
 )
 
 func TestSignInLineShownWhenNotReady(t *testing.T) {
@@ -16,6 +17,17 @@ func TestSignInLineShownWhenNotReady(t *testing.T) {
 	m.SetRuntimes(nil)
 	box, _, _ := m.View(theme.Default(), 80, 24)
 	if !strings.Contains(ansi.Strip(box), "Claude Code is not signed in. Use /login in a chat.") || len(m.startItems()) != 1 {
+		t.Fatal(ansi.Strip(box))
+	}
+}
+
+// The sign-in line sits under the row text, two columns in from the border,
+// as the list rows do.
+func TestSignInLineIndentedUnderRows(t *testing.T) {
+	m := New("/work")
+	m.SetRuntimes(nil)
+	box, _, _ := m.View(theme.Default(), 80, 24)
+	if !strings.Contains(ansi.Strip(box), "│  Claude Code is not signed in.") {
 		t.Fatal(ansi.Strip(box))
 	}
 }
@@ -144,35 +156,10 @@ func TestResetRuntimesHidesLineUntilReply(t *testing.T) {
 	}
 }
 
-func TestEnvironmentNoAnswerFitsShortDialog(t *testing.T) {
-	m := New("/work")
-	m.SetSize(80, 15)
-	m.SetEnvironmentNoAnswer()
-	box, _, _ := m.View(theme.Default(), 80, 15)
-	if box == "" || !strings.Contains(ansi.Strip(box), "Snow did not answer") {
-		t.Fatal(ansi.Strip(box))
-	}
-}
-
-func TestNewSessionLoadingGolden80x24(t *testing.T)  { loadingGolden(t, 80, 24) }
-func TestNewSessionLoadingGolden120x40(t *testing.T) { loadingGolden(t, 120, 40) }
-func loadingGolden(t *testing.T, cols, rows int) {
-	box, _, _ := New("/work/api").View(theme.Default(), cols, rows)
-	golden.RequireEqual(t, box)
-}
-
 func TestNewSessionReadyShortGolden80x19(t *testing.T) {
 	m := New("/work/api")
 	m.SetEnvironments(testEnvironments, 1)
 	m.SetRuntimes([]api.RuntimeConnection{{ID: "ready", Status: api.RuntimeStatusSignedIn, Ready: true}})
 	box, _, _ := m.View(theme.Default(), 80, 19)
-	golden.RequireEqual(t, box)
-}
-func TestNewSessionEnvironmentTimeoutGolden80x24(t *testing.T)  { environmentTimeoutGolden(t, 80, 24) }
-func TestNewSessionEnvironmentTimeoutGolden120x40(t *testing.T) { environmentTimeoutGolden(t, 120, 40) }
-func environmentTimeoutGolden(t *testing.T, cols, rows int) {
-	m := New("/work/api")
-	m.SetEnvironmentNoAnswer()
-	box, _, _ := m.View(theme.Default(), cols, rows)
 	golden.RequireEqual(t, box)
 }

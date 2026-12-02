@@ -132,7 +132,7 @@ func TestNewSessionLayoutRows(t *testing.T) {
 			t.Errorf("layout rows are out of order:\n%s", got)
 		}
 	}
-	if !strings.Contains(got, "No layout") || !strings.Contains(got, "Shell") {
+	if !strings.Contains(got, "No layout") || m.startItems()[0].Cols[0] != "Shell" {
 		t.Fatalf("default rows missing:\n%s", got)
 	}
 }

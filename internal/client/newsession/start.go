@@ -70,11 +70,16 @@ func (m *Model) signInLine() string {
 	} else {
 		line += " is not ready. Open /login in a chat to see why."
 	}
+	line = signInIndent + line
 	if m.cols > 0 && ansi.StringWidth(line) > min(maxDialogWidth, m.cols-4)-2 {
 		return ""
 	}
 	return line
 }
+
+// signInIndent sets the sign-in line under the row text, as the list rows do.
+const signInIndent = "  "
+
 func (m *Model) startRows() int {
 	count := len(m.startItems())
 	if m.signInLine() != "" {

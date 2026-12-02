@@ -19,6 +19,9 @@ const (
 	maxDialogWidth = 88
 	minDialogWidth = 28
 
+	// clipMark ends a row whose name is cut to fit the dialog.
+	clipMark = "…"
+
 	folderLabelRow = 0
 	folderInputRow = 1
 	startLabelRow  = 3
@@ -207,11 +210,11 @@ func (m *Model) view(th theme.Theme, cols, rows int) (box string, x, y int) {
 		body = append(body, "")
 	}
 	if len(m.envs) > 1 {
-		body = append(body, section(th, "Environment", m.focus == envField), ui.List(th, ui.ListOptions{Items: m.environmentItems(), Selected: m.envSel, Width: inner}), "")
+		body = append(body, section(th, "Environment", m.focus == envField), ui.List(th, ui.ListOptions{Items: m.environmentItems(), Selected: m.envSel, Width: inner, Clip: clipMark}), "")
 	}
 	body = append(body,
 		section(th, "Start with", m.focus == startField),
-		ui.List(th, ui.ListOptions{Items: m.startItems(), Selected: m.start, Width: inner}),
+		ui.List(th, ui.ListOptions{Items: m.startItems(), Selected: m.start, Width: inner, Clip: clipMark}),
 	)
 	if line := m.signInLine(); line != "" {
 		body = append(body, lipgloss.NewStyle().Foreground(th.Muted).Render(line))
