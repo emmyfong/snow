@@ -46,6 +46,9 @@ func TestPickerDefaultsToCurrent(t *testing.T) {
 		if c.Op != tt.op || c.Args[api.ArgDir] != tt.dir || c.Args[api.ArgProfile] != "Ubuntu" || c.Args[api.ArgFolder] != "/src" {
 			t.Fatalf("%v then Enter sent %+v, want %s %s with Ubuntu in /src", tt.key, c, tt.op, tt.dir)
 		}
+		if _, flagged := c.Args[api.ArgCheckFolder]; flagged {
+			t.Fatalf("picker sent the dialog-only check flag: %+v", c)
+		}
 		if tt.op == api.OpSplit && c.Target != 2 {
 			t.Fatalf("split target %d, want the focused pane 2", c.Target)
 		}

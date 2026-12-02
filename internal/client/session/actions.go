@@ -154,6 +154,7 @@ func (m *Model) openNewWindow() tea.Cmd {
 			args := map[string]string{api.ArgFolder: choice.Folder, api.ArgKind: kind}
 			if choice.Profile != "" {
 				args[api.ArgProfile] = choice.Profile
+				args[api.ArgCheckFolder] = "true"
 			}
 			if choice.Start == newsession.StartShell {
 				args[api.ArgHostShell] = "true"

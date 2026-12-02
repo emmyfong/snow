@@ -7,6 +7,7 @@ import (
 	"github.com/emmyfong/snow/pkg/api"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFolderProblem(t *testing.T) {
@@ -17,6 +18,8 @@ func TestFolderProblem(t *testing.T) {
 		{"/home/u", "Ubuntu", ""},
 		{`C:\work`, "Ubuntu", "This folder is on this machine. The environment is WSL Ubuntu. Pick This machine, or change the folder."},
 		{`\\wsl.localhost\Debian\home\u`, "Ubuntu", "This folder is in WSL Debian. The environment is WSL Ubuntu. Pick WSL Debian, or change the folder."},
+		{`//wsl.localhost/Debian/home/u`, "Ubuntu", "This folder is in WSL Debian. The environment is WSL Ubuntu. Pick WSL Debian, or change the folder."},
+		{`//wsl.localhost/ubuntu/home/u`, "Ubuntu", ""},
 	} {
 		if got := folderProblem(tt.folder, tt.distro); got != tt.want {
 			t.Errorf("folderProblem(%q,%q)=%q, want %q", tt.folder, tt.distro, got, tt.want)
@@ -40,6 +43,7 @@ func TestEnvironmentsOptions(t *testing.T) {
 	}{
 		{`C:\work`, []string{"Ubuntu", "Debian"}, 0},
 		{`\\wsl.localhost\ubuntu\home\u`, []string{"Ubuntu", "Debian"}, 1},
+		{`//wsl$/Debian/home/u`, []string{"Ubuntu", "Debian"}, 2},
 		{"/home/u", []string{"Ubuntu"}, 1},
 		{"/home/u", []string{"Ubuntu", "Debian"}, 0},
 		{"", []string{"Ubuntu"}, 0},
@@ -131,7 +135,7 @@ func TestNewWindowRefusesFolderInOtherEnvironment(t *testing.T) {
 	c := connect(t, s, 80, 24)
 	c.Send(&api.Attach{Session: "work", Create: true})
 	nextLayout(t, c, func(*api.Layout) bool { return true })
-	c.Send(&api.Command{Op: api.OpNewWindow, Args: map[string]string{api.ArgProfile: "Ubuntu", api.ArgFolder: `\\wsl$\Debian\home\u`}})
+	c.Send(&api.Command{Op: api.OpNewWindow, Args: map[string]string{api.ArgProfile: "Ubuntu", api.ArgFolder: `\\wsl$\Debian\home\u`, api.ArgCheckFolder: "true"}})
 	e := nextError(t, c)
 	if e.Code != api.CodeCommandFailed || !strings.Contains(e.Message, "Debian") || !strings.Contains(e.Message, "Ubuntu") {
 		t.Fatal(e)
@@ -141,6 +145,31 @@ func TestNewWindowRefusesFolderInOtherEnvironment(t *testing.T) {
 			t.Error("refusal opened a window")
 		}
 	})
+}
+
+// The pane picker (prefix c, menu New terminal) sends a profile with the
+// focused pane's folder and no check flag. The window must still open.
+func TestNewWindowPickerOpensWSLProfileInWindowsFolder(t *testing.T) {
+	s := newTestServer(t)
+	s.launch.distro = func(name string) (string, bool) { return "Ubuntu", name == "Ubuntu" }
+	s.launch.shell = func(name string) (shell.Profile, bool) { return shell.Profile{Name: name}, true }
+	c := connect(t, s, 80, 24)
+	c.Send(&api.Attach{Session: "work", Create: true})
+	nextLayout(t, c, func(*api.Layout) bool { return true })
+	c.Send(&api.Command{Op: api.OpNewWindow, Args: map[string]string{api.ArgProfile: "Ubuntu", api.ArgFolder: `C:\work`}})
+	// The test host has no C:\work, so the pane start adds a notice. Skip it:
+	// only a refusal or a missing window fails this test.
+	deadline := time.Now().Add(apitest.Wait)
+	for time.Now().Before(deadline) {
+		m, _ := c.Next(time.Second)
+		if e, ok := m.(*api.Error); ok && e.Code != api.CodeNotice {
+			t.Fatalf("picker refused: %v", e)
+		}
+		if l, ok := m.(*api.Layout); ok && len(l.Windows) == 2 {
+			return
+		}
+	}
+	t.Fatal("picker window did not open")
 }
 
 func TestAttachDefaultEnvironmentReachesFirstPane(t *testing.T) {

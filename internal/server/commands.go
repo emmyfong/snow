@@ -115,7 +115,7 @@ func (st *state) apply(sess *session, cmd *api.Command) error {
 	switch cmd.Op {
 	case api.OpNewWindow:
 		profile, dir := st.newWindowArgs(sess, cmd)
-		if cmd.Args[api.ArgProfile] != "" {
+		if cmd.Args[api.ArgProfile] != "" && cmd.Args[api.ArgCheckFolder] == "true" {
 			distro, _ := st.srv.profileDistro(profile)
 			if problem := folderProblem(dir, distro); problem != "" {
 				return errors.New(problem)

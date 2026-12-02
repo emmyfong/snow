@@ -446,7 +446,7 @@ func TestOpenNewWindowSendsProfile(t *testing.T) {
 		t.Fatal("stale connection selected")
 	}
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
-	if cmd := lastCommand(t, r); cmd.Args[api.ArgProfile] != "Ubuntu" {
+	if cmd := lastCommand(t, r); cmd.Args[api.ArgProfile] != "Ubuntu" || cmd.Args[api.ArgCheckFolder] != "true" {
 		t.Fatal(cmd)
 	}
 }
