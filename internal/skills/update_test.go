@@ -34,7 +34,7 @@ func TestReplaceKeepsBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved, _, err := tree(backup)
+	saved, _, err := tree(backup.Backup)
 	if err != nil || !reflect.DeepEqual(saved, before) {
 		t.Fatalf("backup=%+v %v", saved, err)
 	}

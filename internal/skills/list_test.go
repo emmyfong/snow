@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -142,5 +143,79 @@ func TestSkillListNoFollowHeader(t *testing.T) {
 	}
 	if len(rows) != 1 || rows[0].Status != "" || !strings.Contains(rows[0].Reason, "symbolic link") {
 		t.Fatalf("rows=%+v", rows)
+	}
+}
+
+func TestSkillListUnreadableRow(t *testing.T) {
+	for _, side := range []string{"global", "project", "both"} {
+		for _, locked := range []string{".", "private", "SKILL.md"} {
+			t.Run(side+"/"+locked, func(t *testing.T) {
+				global, project := t.TempDir(), t.TempDir()
+				writeSkill(t, global, "good", map[string]string{"SKILL.md": "good"})
+				root := global
+				if side == "project" {
+					root = project
+				}
+				writeSkill(t, root, "bad", map[string]string{"SKILL.md": "bad", "private/data": "locked"})
+				if side == "both" {
+					writeSkill(t, project, "bad", map[string]string{"SKILL.md": "bad"})
+				}
+				path := filepath.Join(root, "bad", locked)
+				info, err := os.Stat(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(path, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					if err := os.Chmod(path, info.Mode().Perm()); err != nil {
+						t.Error(err)
+					}
+				})
+				probe := filepath.Join(root, "bad", "SKILL.md")
+				if locked == "private" {
+					probe = filepath.Join(path, "data")
+				}
+				if _, err := os.ReadFile(probe); !errors.Is(err, os.ErrPermission) {
+					t.Skipf("cannot establish unreadable path: %v", err)
+				}
+				rows, err := Rows(global, project)
+				if err != nil {
+					t.Fatal(err)
+				}
+				bad := rowOf(t, rows, "bad")
+				problem := "SKILL.md"
+				if locked == "private" {
+					problem = "private"
+				}
+				wantGlobal, wantProject := side != "project", side != "global"
+				if !strings.Contains(bad.Reason, problem) || bad.Status != "" || bad.InGlobal != wantGlobal || bad.InProject != wantProject {
+					t.Fatalf("unreadable row=%+v", bad)
+				}
+				good := rowOf(t, rows, "good")
+				if good.Status != NotCopied || good.Reason != "" {
+					t.Fatalf("healthy row=%+v", good)
+				}
+			})
+		}
+	}
+}
+
+func TestSkillListUnreadableRoot(t *testing.T) {
+	global := t.TempDir()
+	if err := os.Chmod(global, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(global, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := os.ReadDir(global); !errors.Is(err, os.ErrPermission) {
+		t.Skipf("cannot establish unreadable root: %v", err)
+	}
+	if _, err := Rows(global, t.TempDir()); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("folder-list error=%v", err)
 	}
 }

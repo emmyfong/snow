@@ -59,10 +59,13 @@ func (w *skillsWorker) run(job skillJob) api.SkillsState {
 				root, e := skills.BackupRoot()
 				err = e
 				if err == nil {
-					var backup string
-					backup, err = skills.ReplaceReviewed(copyDir, globalDir, root, time.Now(), expected)
-					if backup != "" {
-						notice = "Backup: " + backup
+					var replacement skills.Replacement
+					replacement, err = skills.ReplaceReviewed(copyDir, globalDir, root, time.Now(), expected)
+					if replacement.Backup != "" {
+						notice = "Backup: " + replacement.Backup
+					}
+					if replacement.Recovery != "" {
+						notice += "; Recovery original: " + replacement.Recovery
 					}
 				}
 			}

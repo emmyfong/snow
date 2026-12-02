@@ -38,7 +38,7 @@ func Rows(global, project string) ([]Row, error) {
 		all = append(all, name)
 	}
 	for name := range haveProject {
-		if !haveGlobal[name] {
+		if _, ok := haveGlobal[name]; !ok {
 			all = append(all, name)
 		}
 	}
@@ -46,7 +46,17 @@ func Rows(global, project string) ([]Row, error) {
 
 	rows := make([]Row, 0, len(all))
 	for _, name := range all {
-		row := Row{Name: name, InGlobal: haveGlobal[name], InProject: haveProject[name]}
+		globalReason, inGlobal := haveGlobal[name]
+		projectReason, inProject := haveProject[name]
+		row := Row{Name: name, InGlobal: inGlobal, InProject: inProject}
+		if globalReason != "" || projectReason != "" {
+			row.Reason = globalReason
+			if row.Reason == "" {
+				row.Reason = projectReason
+			}
+			rows = append(rows, row)
+			continue
+		}
 		switch {
 		case row.InGlobal && row.InProject:
 			status, reason, err := compare(filepath.Join(global, name), filepath.Join(project, name))
@@ -78,9 +88,10 @@ func Rows(global, project string) ([]Row, error) {
 	return rows, nil
 }
 
-// names returns the skill folder names in dir. A missing folder is empty.
-func names(dir string) (map[string]bool, error) {
-	out := map[string]bool{}
+// names returns skill folder names and any header read failure in dir.
+// A missing folder is empty.
+func names(dir string) (map[string]string, error) {
+	out := map[string]string{}
 	if dir == "" {
 		return out, nil
 	}
@@ -103,12 +114,13 @@ func names(dir string) (map[string]bool, error) {
 			continue
 		}
 		if err != nil {
-			return nil, err
+			out[e.Name()] = "cannot read SKILL.md: " + err.Error()
+			continue
 		}
 		if !fi.Mode().IsRegular() && fi.Mode()&fs.ModeSymlink == 0 {
 			continue
 		}
-		out[e.Name()] = true
+		out[e.Name()] = ""
 	}
 	return out, nil
 }
@@ -155,7 +167,8 @@ func tree(dir string) (map[string]file, string, error) {
 	reason := ""
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			reason = "cannot read " + path + ": " + err.Error()
+			return fs.SkipAll
 		}
 		if path == dir {
 			return nil
