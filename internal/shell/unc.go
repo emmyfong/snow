@@ -16,8 +16,12 @@ func WSLToUNC(distro, linux string) string {
 }
 
 // UNCToWSL is the reverse of WSLToUNC. It also takes the older \\wsl$
-// form. ok is false for a path that is not in a WSL distribution.
+// form and the forward-slash form //wsl.localhost/ that some tools print.
+// ok is false for a path that is not in a WSL distribution.
 func UNCToWSL(unc string) (distro, linux string, ok bool) {
+	if strings.HasPrefix(unc, "//") {
+		unc = strings.ReplaceAll(unc, "/", `\`)
+	}
 	rest, found := cutPrefixFold(unc, uncPrefix)
 	if !found {
 		if rest, found = cutPrefixFold(unc, `\\wsl$\`); !found {
