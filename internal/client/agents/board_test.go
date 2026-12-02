@@ -28,10 +28,19 @@ func clock() func() time.Time { return func() time.Time { return base } }
 func three() []api.AgentInfo {
 	return []api.AgentInfo{
 		{Session: "other", Window: 0, WindowName: "sh", Pane: 9, Kind: api.AgentKindClaudeCode, State: api.AgentNeedsYou, Since: base.Add(-time.Hour)},
-		{Session: "work", Window: 1, WindowName: "planner", Pane: 2, Kind: api.AgentKindClaudeCode, Folder: "/home/em/snow", State: api.AgentIdle, Doing: "Bash", Since: base.Add(-3 * time.Minute)},
+		{Session: "work", Window: 1, WindowName: "planner", Pane: 2, Kind: api.AgentKindClaudeCode, Folder: "/home/em/snow", State: api.AgentIdle, Since: base.Add(-3 * time.Minute)},
 		{Session: "work", Window: 2, WindowName: "chat", Pane: 4, Kind: api.AgentKindChat, Folder: "/home/em/snow/.worktrees/fix-12", State: api.AgentWorking, Since: base.Add(-40 * time.Second), Model: "anthropic/claude-sonnet-5-5", Cost: 0.88},
 		{Session: "work", Window: 3, WindowName: "reviewer", Pane: 6, Kind: api.AgentKindClaudeCode, Folder: `C:\src\snow\.worktrees\agent-1`, Worktree: `C:\src\snow\.worktrees\agent-1`, Branch: "agent/1", Role: "reviewer", PermissionMode: "plan", ReadOnly: true, State: api.AgentNeedsYou, Since: base.Add(-2 * time.Hour)},
 	}
+}
+
+// threeWithDoing is three with the planner's tool name reported, as a Claude
+// Code pane shows while it runs a tool.
+func threeWithDoing() []api.AgentInfo {
+	agents := three()
+	agents[1].Doing = "Bash"
+	agents[1].State = api.AgentWorking
+	return agents
 }
 
 func board(usage bool) *Board {
@@ -86,12 +95,13 @@ func sizeOf(box string) (w, h int) {
 // what each does and for how long, sums the cost, and preselects the agent
 // that needs the user.
 func TestAgentsBoardRows(t *testing.T) {
-	b := board(true)
+	b := NewBoard("work", true, clock())
+	b.SetAgents(threeWithDoing())
 	box, _, _ := b.View(theme.Default(), 120, 40)
 	s := ansi.Strip(box)
 	for _, want := range []string{
 		"Agents in work", "3 agents, 1 needs you, $0.88 est.",
-		"1 planner", "Claude Code", "○ idle: Bash", "3m", "snow",
+		"1 planner", "Claude Code", "◐ working: Bash", "3m", "snow",
 		"2 chat", "◐ working", "40s", "fix-12", "anthropic/claude-sonnet-5-5  $0.88 est.",
 		"3 reviewer", "● needs you", "2h", "waiting", // Claude Code does not say what it waits for
 	} {
@@ -212,5 +222,25 @@ func TestSpan(t *testing.T) {
 		if got := span(d); got != want {
 			t.Errorf("span(%v) = %q, want %q", d, got, want)
 		}
+	}
+}
+
+// TestAgentDoingOnBoard: a Claude Code row shows its state and tool name
+// together, and the reviewer's read-only limit stays whole at 80x24.
+func TestAgentDoingOnBoard(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {120, 40}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			b := NewBoard("work", true, clock())
+			b.SetAgents(threeWithDoing())
+			box, _, _ := b.View(theme.Default(), size[0], size[1])
+			plain := ansi.Strip(box)
+			if !strings.Contains(plain, "working: Bash") {
+				t.Fatalf("row does not show the tool name:\n%s", plain)
+			}
+			if !strings.Contains(plain, "read-only") {
+				t.Fatalf("read-only limit is clipped:\n%s", plain)
+			}
+			golden.RequireEqual(t, box)
+		})
 	}
 }

@@ -281,3 +281,51 @@ func lineContaining(lines []string, text string) string {
 func leadingSpaces(line string) int {
 	return len(line) - len(strings.TrimLeft(line, " "))
 }
+
+// TestSubtaskRowsRealShape: Claude Code sends spawn_depth 1 for a chat's
+// direct child, which has no parent link, and 2 for a grandchild, which names
+// its parent. The child must sit at depth 0 with its sibling, and the
+// grandchild one level under the child.
+func TestSubtaskRowsRealShape(t *testing.T) {
+	b := subtasksBoard()
+	b.SetTasks([]api.AgentTasks{{Pane: 4, Tasks: []api.RuntimeTask{
+		{ID: "a-sibling", Run: "run-1", Kind: "local_agent", Depth: 0, Description: "Top sibling", State: "running"},
+		{ID: "b-child", Run: "run-1", Kind: "local_agent", Depth: 1, Description: "Direct child", State: "running"},
+		{ID: "c-grand", Run: "run-1", Kind: "local_agent", Depth: 2, Parent: "b-child", Description: "Grandchild", State: "running"},
+	}}}, 0)
+	view := ansi.Strip(strings.Join(b.Lines(theme.Default(), 120, 16), "\n"))
+	lines := strings.Split(view, "\n")
+	sibling := lineContaining(lines, "Top sibling")
+	child := lineContaining(lines, "Direct child")
+	grand := lineContaining(lines, "Grandchild")
+	if leadingSpaces(child) != leadingSpaces(sibling) {
+		t.Fatalf("direct child is not at the sibling's depth:\n%s", view)
+	}
+	if leadingSpaces(grand) <= leadingSpaces(child) {
+		t.Fatalf("grandchild is not indented below its parent:\n%s", view)
+	}
+}
+
+// TestTreeBranchASCII: a high-contrast theme, whose idle glyph is "-", draws
+// the task tree with ASCII branches; other themes draw box-drawing branches.
+func TestTreeBranchASCII(t *testing.T) {
+	tests := []struct {
+		name  string
+		glyph string
+		last  bool
+		want  string
+	}{
+		{"ascii middle", "-", false, "|-"},
+		{"ascii last", "-", true, `\-`},
+		{"box middle", "○", false, "├"},
+		{"box last", "○", true, "└"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := theme.Glyphs{AgentIdle: tt.glyph}
+			if got := treeBranch(g, tt.last); got != tt.want {
+				t.Fatalf("treeBranch = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

@@ -89,7 +89,7 @@ func (b *Board) paneRows(g theme.Glyphs) ([]ui.ListItem, []paneRow) {
 			desc := ui.PlainLine(task.task.Description)
 			prefix := strings.Repeat("  ", task.depth) + branch + " "
 			state := task.task.State
-			if task.task.Run == "" && !terminalState(state) {
+			if task.task.Run == "" && !api.TerminalTaskState(state) {
 				state = "stop unavailable: no run identity"
 			}
 			item := ui.ListItem{Cols: []string{prefix + desc, ui.PlainLine(state)}}
@@ -164,17 +164,4 @@ func treeBranch(g theme.Glyphs, last bool) string {
 		return "└"
 	}
 	return "├"
-}
-
-func terminalState(state string) bool {
-	switch state {
-	case "completed", "failed", "killed", "stopped":
-		return true
-	default:
-		return false
-	}
-}
-
-func taskCanStop(task api.RuntimeTask) bool {
-	return task.Run != "" && task.State != "stopping" && !terminalState(task.State)
 }

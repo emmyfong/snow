@@ -71,3 +71,28 @@ func TestAgentsPaneNarrowGolden(t *testing.T) {
 	}
 	golden.RequireEqual(t, strings.Join(lines, "\n"))
 }
+
+// TestPaneKeepsEstimateAndStateWithoutTasks: a chat row keeps its estimate and
+// every agent keeps its state word at medium widths, even with no tasks and a
+// long window name.
+func TestPaneKeepsEstimateAndStateWithoutTasks(t *testing.T) {
+	for _, width := range []int{40, 60, 80} {
+		t.Run(fmt.Sprintf("width-%d", width), func(t *testing.T) {
+			agents := three()
+			agents[2].WindowName = "a-very-long-window-name"
+			b := NewBoard("work", true, clock())
+			b.SetAgents(agents)
+			view := ansi.Strip(strings.Join(b.Lines(theme.Default(), width, 12), "\n"))
+			lines := strings.Split(view, "\n")
+			chat := lineContaining(lines, "working")
+			if !strings.Contains(chat, "$0.88 est.") {
+				t.Fatalf("chat row lost its estimate:\n%s", view)
+			}
+			for _, state := range []string{"idle", "needs you"} {
+				if !strings.Contains(view, state) {
+					t.Fatalf("state %q is cut:\n%s", state, view)
+				}
+			}
+		})
+	}
+}

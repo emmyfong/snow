@@ -31,7 +31,8 @@ func (p *agentsPane) SetTheme(th theme.Theme)   { p.th = th }
 func (p *agentsPane) View() []string            { return p.board.Lines(p.th, p.w, p.h) }
 func (*agentsPane) Cursor() (int, int, bool)    { return 0, 0, false }
 
-// Feed validates the empty side-pane state; agent rows arrive separately.
+// Feed applies a side-pane state: the runtime tasks and the omitted count.
+// Agent rows arrive separately.
 func (p *agentsPane) Feed(msg api.Message) {
 	s, ok := msg.(*api.SidePaneState)
 	if !ok || s.Rev < p.rev {
@@ -90,7 +91,7 @@ func (p *agentsPane) stopTask(chat int, task api.RuntimeTask) (api.Message, stri
 	switch {
 	case task.Run == "":
 		return nil, "Claude did not identify this task run. Stop is unavailable."
-	case task.State == "completed" || task.State == "failed" || task.State == "killed" || task.State == "stopped" || task.State == "stopping":
+	case !task.CanStop():
 		return nil, "This task cannot be stopped."
 	}
 	return &api.SidePaneAction{Pane: p.id, Action: api.AgentsActStopTask, Args: map[string]string{

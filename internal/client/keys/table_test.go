@@ -2,6 +2,7 @@ package keys
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -51,11 +52,19 @@ func TestDefaultBindings(t *testing.T) {
 	}
 }
 
+// TestAgentsPaneHasNoKey: the agents pane opens from the pane picker only. The
+// default keys that name a pane or an agent are pinned, so a new binding must
+// change this list on purpose.
 func TestAgentsPaneHasNoKey(t *testing.T) {
+	want := map[string]string{"O": "open-pane", "x": "close-pane", "w": "choose-agent", "A": "new-agent"}
+	got := make(map[string]string)
 	for _, binding := range Default().Bindings() {
-		if binding.Action.Name == "agents-pane" || binding.Action.Name == "open-agents-pane" {
-			t.Fatalf("key %q opens the agents pane", binding.Key)
+		if n := binding.Action.Name; strings.Contains(n, "pane") || strings.Contains(n, "agent") {
+			got[binding.Key] = n
 		}
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("pane and agent keys = %v, want %v", got, want)
 	}
 }
 

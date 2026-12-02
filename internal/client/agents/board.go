@@ -176,8 +176,10 @@ func (b *Board) layout(th theme.Theme, cols, rows int) (boardLayout, bool) {
 	if len(b.agents) == 0 {
 		body = append(body, " "+muted.Render("No agents in this session."))
 	} else {
+		items := b.items(th.Glyphs)
+		items = fitAgentStates(th, items, make([]paneRow, len(items)), inner-1, 2)
 		var list string
-		list, index = ui.ListRows(th, ui.ListOptions{Items: b.items(th.Glyphs), Selected: b.index(), Width: inner - 1, Height: n})
+		list, index = ui.ListRows(th, ui.ListOptions{Items: items, Selected: b.index(), Width: inner - 1, Height: n})
 		for _, l := range strings.Split(list, "\n") {
 			body = append(body, " "+l)
 		}
