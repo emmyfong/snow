@@ -132,7 +132,7 @@ func TestNewSessionLayoutRows(t *testing.T) {
 			t.Errorf("layout rows are out of order:\n%s", got)
 		}
 	}
-	if !strings.Contains(got, "No layout") || !strings.Contains(got, "Plain shell") {
+	if !strings.Contains(got, "No layout") || !strings.Contains(got, "Shell") {
 		t.Fatalf("default rows missing:\n%s", got)
 	}
 }
@@ -141,7 +141,7 @@ func TestStartWithShowsClaudeWhenReady(t *testing.T) {
 	m := New("/work")
 	m.SetRuntimes([]api.RuntimeConnection{{ID: "conn", Status: api.RuntimeStatusSignedIn, Ready: true}})
 	box, _, _ := m.View(theme.Default(), 80, 24)
-	if got := ansi.Strip(box); !strings.Contains(got, "Claude Code") {
+	if got := ansi.Strip(box); !strings.Contains(got, "Claude Code") || m.startItems()[1].Cols[0] != "Claude Code" {
 		t.Fatalf("ready Claude Code row missing:\n%s", got)
 	}
 	m.Key(tea.Key{Code: tea.KeyTab})

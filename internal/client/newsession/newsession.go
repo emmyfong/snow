@@ -98,13 +98,13 @@ func (m *Model) SetSize(_ int, rows int) {
 }
 
 func (m *Model) startItems() []ui.ListItem {
-	items := []ui.ListItem{{Cols: []string{"Plain shell"}}}
+	items := []ui.ListItem{{Cols: []string{startLabel("Shell", m.environment().Distro)}}}
 	if m.rows > 0 && m.rows < 16 {
 		return items
 	}
 	for _, connection := range m.runtimes {
 		if runtimepick.Ready(connection) {
-			return append(items, ui.ListItem{Cols: []string{"Claude Code"}})
+			return append(items, ui.ListItem{Cols: []string{startLabel("Claude Code", m.environment().Distro)}})
 		}
 	}
 	return items
