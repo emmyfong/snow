@@ -9,6 +9,13 @@ import (
 
 // View draws the pane within its dimensions.
 func (m *Model) View() []string {
+	base := m.listView()
+	if m.phase != updateClosed {
+		return m.updateOverlay(base)
+	}
+	return base
+}
+func (m *Model) listView() []string {
 	if m.width < 4 || m.height < 2 {
 		return nil
 	}

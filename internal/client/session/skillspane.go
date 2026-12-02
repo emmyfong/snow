@@ -42,3 +42,8 @@ func (g skillsPane) Tick() {}
 
 // result returns the pane's message. Its notes stay in its own status row.
 func (g skillsPane) result(msg api.Message) (api.Message, string) { return msg, "" }
+
+func (g skillsPane) prepareClick(x, y int) func() (api.Message, string) {
+	click := g.Model.PrepareClick(x, y)
+	return func() (api.Message, string) { return g.result(click()) }
+}

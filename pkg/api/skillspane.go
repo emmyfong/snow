@@ -23,6 +23,9 @@ type SkillFileDiff struct {
 	After  string `json:"after,omitempty"`
 }
 
+// MaxSkillReviewBytes bounds text sent in a review; larger reviews remain unavailable.
+const MaxSkillReviewBytes = 1 << 20
+
 // SkillsState is the whole skills pane, including unavailable telemetry.
 type SkillsState struct {
 	Global     string          `json:"global,omitempty"`
@@ -44,6 +47,13 @@ func (*SkillsState) Kind() string { return PaneSkills }
 func (s *SkillsState) Validate() error {
 	if len(s.Rows) > 4096 || len(s.Review) > 4096 {
 		return fmt.Errorf("%w: too many skills or changed files", ErrInvalidSidePane)
+	}
+	size := 0
+	for _, d := range s.Review {
+		size += len(d.Path) + len(d.Before) + len(d.After)
+	}
+	if size > MaxSkillReviewBytes {
+		return fmt.Errorf("%w: skill review exceeds %d bytes", ErrInvalidSidePane, MaxSkillReviewBytes)
 	}
 	for _, r := range s.Rows {
 		if r.Name == "" {

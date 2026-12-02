@@ -10,25 +10,31 @@ import (
 
 // Model is the client half of a skills pane.
 type Model struct {
-	id            int
-	th            theme.Theme
-	width, height int
-	st            api.SkillsState
-	selected      int
+	id                int
+	th                theme.Theme
+	width, height     int
+	st                api.SkillsState
+	selected          int
+	updateName        string
+	phase             updatePhase
+	choice, reviewTop int
+	generation        uint64
 }
 
 // New returns a skills pane for id.
 func New(id int, th theme.Theme) *Model { return &Model{id: id, th: th} }
 
 // SetSize sets the available cell dimensions.
-func (m *Model) SetSize(w, h int) { m.width, m.height = w, h }
+func (m *Model) SetSize(w, h int) { m.generation++; m.width, m.height = w, h }
 
 // SetTheme changes the pane's colors.
 func (m *Model) SetTheme(th theme.Theme) { m.th = th }
 
 // SetState takes a server snapshot.
 func (m *Model) SetState(st api.SkillsState) {
+	m.generation++
 	m.st = st
+	m.takeUpdate(st)
 	m.selected = min(m.selected, max(len(st.Rows)-1, 0))
 }
 
@@ -45,10 +51,21 @@ func (*Model) Animating() bool { return false }
 func (*Model) Tick() {}
 
 // Scroll selects the next visible skill.
-func (m *Model) Scroll(rows int) { m.selected = max(0, min(m.selected-rows, len(m.st.Rows)-1)) }
+func (m *Model) Scroll(rows int) {
+	m.generation++
+	if m.phase == updateReview {
+		m.reviewTop = max(m.reviewTop-rows, 0)
+		return
+	}
+	m.selected = max(0, min(m.selected-rows, len(m.st.Rows)-1))
+}
 
 // Key selects a row or activates its supported control.
 func (m *Model) Key(k tea.Key) api.Message {
+	m.generation++
+	if m.phase != updateClosed {
+		return m.updateKey(k)
+	}
 	switch k.String() {
 	case "up", "k":
 		m.Scroll(1)
@@ -64,6 +81,10 @@ func (m *Model) Key(k tea.Key) api.Message {
 
 // Click selects a visible row or activates its control.
 func (m *Model) Click(x, y int) api.Message {
+	m.generation++
+	if m.phase != updateClosed {
+		return m.updateClick(x, y)
+	}
 	if y >= 5 && y < 5+m.listHeight() {
 		i := m.first() + y - 5
 		if i < len(m.st.Rows) {
@@ -89,6 +110,12 @@ func (m *Model) activate() api.Message {
 	}
 	r := m.st.Rows[m.selected]
 	if r.Reason != "" {
+		return nil
+	}
+	if r.Copy == "differs from global" {
+		m.updateName = r.Name
+		m.phase = updateBox
+		m.choice = 0
 		return nil
 	}
 	if r.Copy == "not copied here" {
@@ -123,10 +150,24 @@ func (m *Model) buttons() ui.ButtonRowOptions {
 		return o
 	}
 	switch {
+	case r.Copy == "differs from global":
+		o.Choices = []string{"Update"}
 	case r.Copy == "not copied here":
 		o.Choices = []string{"Copy"}
 	case r.Switch:
 		o.Choices = []string{"Toggle"}
 	}
 	return o
+}
+
+// PrepareClick captures a press. A state or input change cancels its release,
+// so a new review cannot turn an earlier press into replacement approval.
+func (m *Model) PrepareClick(x, y int) func() api.Message {
+	generation := m.generation
+	return func() api.Message {
+		if m.generation != generation {
+			return nil
+		}
+		return m.Click(x, y)
+	}
 }

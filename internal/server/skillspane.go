@@ -26,6 +26,7 @@ func openSkills(ctx sideContext) (sidePane, error) {
 	p := &skillsPane{state: api.SkillsState{Loading: true, Scope: "project", Applies: skillsApplies}, jobs: make(chan skillJob, 1), cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(p.done)
+		worker := &skillsWorker{ctx: ctx}
 		read := func() { st := readSkills(ctx); ctx.Apply(func() { p.state = st }) }
 		read()
 		for {
@@ -33,7 +34,7 @@ func openSkills(ctx sideContext) (sidePane, error) {
 			case <-run.Done():
 				return
 			case job := <-p.jobs:
-				st := runSkillJob(ctx, job)
+				st := worker.run(job)
 				ctx.Apply(func() { p.state = st })
 			}
 		}
@@ -49,8 +50,8 @@ func (p *skillsPane) Act(action string, args map[string]string) error {
 	case "toggle":
 		p.state.Notice = "Claude Code has no verified skill on/off control. Enabled and observed use are unavailable."
 		return nil
-	case "copy", "refresh":
-		if action == "copy" {
+	case "copy", "review", "replace", "refresh":
+		if action != "refresh" {
 			if err := skills.ValidName(args["name"]); err != nil {
 				return err
 			}
@@ -147,19 +148,5 @@ func skillState(name string, sources []string, runtime []clauderuntime.Skill) st
 }
 
 func runSkillJob(ctx sideContext, job skillJob) api.SkillsState {
-	notice := ""
-	if job.action == "copy" {
-		global, err := skills.GlobalDir()
-		if err == nil {
-			err = skills.Copy(filepath.Join(global, job.name), skills.ProjectDir(files.OSPath(ctx.Folder, ctx.Distro)), job.name)
-		}
-		if err != nil {
-			notice = err.Error()
-		}
-	}
-	st := readSkills(ctx)
-	if notice != "" {
-		st.Notice = notice
-	}
-	return st
+	return (&skillsWorker{ctx: ctx}).run(job)
 }
