@@ -130,3 +130,28 @@ func TestRuntimeSkillState(t *testing.T) {
 		}
 	}
 }
+
+func TestRuntimeSkillNoFollowHeader(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "demo")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(target, []byte("---\ndescription: outside\n---\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, "SKILL.md")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	got, err := Skills(root, "")
+	if err == nil || len(got) > 0 {
+		t.Fatalf("read linked header: %+v %v", got, err)
+	}
+}
+func TestRuntimeSkillWSLDir(t *testing.T) {
+	p := Profile{ConfigDir: "~/.local/state/snow/runtimes/c1/claude", Distro: "Ubuntu"}
+	if got := SkillDir(p); got != "~/.local/state/snow/runtimes/c1/claude/skills" {
+		t.Fatalf("WSL skill path %q", got)
+	}
+}

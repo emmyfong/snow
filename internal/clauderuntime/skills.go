@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -65,6 +66,9 @@ const maxSkillHeader = 64 << 10
 // ConfigDir is a path inside its distribution, so the caller must not read it
 // as a Windows path.
 func SkillDir(p Profile) string {
+	if p.Distro != "" {
+		return path.Join(p.ConfigDir, "skills")
+	}
 	return filepath.Join(p.ConfigDir, "skills")
 }
 
@@ -113,7 +117,15 @@ func Skills(connectionDir, projectDir string) ([]Skill, error) {
 // readSkillHeader reads description from a SKILL.md front matter. It reads
 // the top of the file only, never the whole skill.
 func readSkillHeader(dir string) (string, error) {
-	f, err := os.Open(filepath.Join(dir, "SKILL.md"))
+	name := filepath.Join(dir, "SKILL.md")
+	info, err := os.Lstat(name)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("skill header is not a regular file: %s", name)
+	}
+	f, err := os.Open(name)
 	if err != nil {
 		return "", err
 	}

@@ -59,6 +59,20 @@ func Rows(global, project string) ([]Row, error) {
 		default:
 			row.Status = NotCopied
 		}
+		if row.Reason == "" && !(row.InGlobal && row.InProject) {
+			root := project
+			if row.InGlobal {
+				root = global
+			}
+			_, reason, err := tree(filepath.Join(root, name))
+			if err != nil {
+				return nil, fmt.Errorf("read skill %s: %w", name, err)
+			}
+			if reason != "" {
+				row.Status = ""
+				row.Reason = reason
+			}
+		}
 		rows = append(rows, row)
 	}
 	return rows, nil
@@ -81,14 +95,14 @@ func names(dir string) (map[string]bool, error) {
 		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		fi, err := os.Stat(filepath.Join(dir, e.Name(), "SKILL.md"))
+		fi, err := os.Lstat(filepath.Join(dir, e.Name(), "SKILL.md"))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		if !fi.Mode().IsRegular() {
+		if !fi.Mode().IsRegular() && fi.Mode()&fs.ModeSymlink == 0 {
 			continue
 		}
 		out[e.Name()] = true

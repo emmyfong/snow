@@ -122,3 +122,25 @@ func TestSkillListNoFollow(t *testing.T) {
 		t.Fatalf("reason %q, want it to name the symbolic link", rows[0].Reason)
 	}
 }
+
+func TestSkillListNoFollowHeader(t *testing.T) {
+	global := t.TempDir()
+	writeSkill(t, global, "demo", map[string]string{})
+	target := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(target, []byte("outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(global, "demo", "SKILL.md")); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skip(err)
+		}
+		t.Fatal(err)
+	}
+	rows, err := Rows(global, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Status != "" || !strings.Contains(rows[0].Reason, "symbolic link") {
+		t.Fatalf("rows=%+v", rows)
+	}
+}
