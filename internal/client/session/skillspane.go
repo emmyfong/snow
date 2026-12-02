@@ -44,6 +44,6 @@ func (g skillsPane) Tick() {}
 func (g skillsPane) result(msg api.Message) (api.Message, string) { return msg, "" }
 
 func (g skillsPane) prepareClick(x, y int) func() (api.Message, string) {
-	click := g.Model.PrepareClick(x, y)
+	click := g.PrepareClick(x, y)
 	return func() (api.Message, string) { return g.result(click()) }
 }
