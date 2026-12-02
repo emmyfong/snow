@@ -24,8 +24,8 @@ func (m *Model) View() []string {
 	if m.showsOmitted() {
 		rows = append(rows, m.omittedRow())
 	}
-	if m.st.Error != "" && m.height >= 4 {
-		rows = append(rows, m.errorRow())
+	if m.errorStrip() {
+		rows = append(rows, m.errorRow(ui.PlainLine(m.st.Error)))
 	}
 	rows = append(rows, m.hints())
 	if len(rows) < m.height {
@@ -114,27 +114,28 @@ func (m *Model) markStyle(mark string) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(m.th.Accent)
 }
 
-// messageRows fills empty body rows with what the pane has to say.
+// messageRows fills unused body rows. For an empty tree with an error, it
+// returns the title, reason, and next step, cut from the end to fit.
 func (m *Model) messageRows(n int) []string {
-	if n <= 0 {
-		return nil
-	}
+	empty := len(m.rows()) == 0
 	muted := lipgloss.NewStyle().Foreground(m.th.Muted)
-	var text string
+	var out []string
 	switch {
 	case !m.loaded:
-		text = "Reading the folder..."
-	case len(m.rows()) == 0 && m.st.Error == "" && m.st.Omitted <= 0:
-		text = "This folder has no files."
+		out = append(out, " "+muted.Render("Reading the folder..."))
+	case empty && m.st.Error != "":
+		out = append(out, m.errorRow("Snow cannot read this folder."))
+		reason := ui.WrapText(ui.PlainLine(m.st.Error), m.width-1)
+		for _, line := range reason[:min(len(reason), n-1)] {
+			out = append(out, " "+muted.Render(line))
+		}
+		if len(out) < n {
+			out = append(out, " "+muted.Render("Press r to try again."))
+		}
+	case empty && m.st.Omitted <= 0:
+		out = append(out, " "+muted.Render("This folder has no files."))
 	}
-	if text == "" {
-		return make([]string, n)
-	}
-	out := []string{" " + muted.Render(text)}
-	for len(out) < n {
-		out = append(out, "")
-	}
-	return out
+	return append(out, make([]string, n-len(out))...)
 }
 
 // omittedRow reports how many entries the tree left out.
@@ -147,10 +148,10 @@ func (m *Model) omittedRow() string {
 	return " " + muted.Render(fmt.Sprintf("%d more %s not shown", m.st.Omitted, entry))
 }
 
-// errorRow is the last failure, in the error colors.
-func (m *Model) errorRow() string {
+// errorRow draws a line in the error colors.
+func (m *Model) errorRow(text string) string {
 	style := lipgloss.NewStyle().Foreground(m.th.ErrorFG).Background(m.th.Error)
-	return style.Render(ansi.Truncate(" "+ui.PlainLine(m.st.Error), m.width, ""))
+	return style.Render(ansi.Truncate(" "+text, m.width, ""))
 }
 
 // hints are the keys the pane offers on its bottom row.

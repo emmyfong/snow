@@ -315,6 +315,13 @@ func TestFilesPaneGolden(t *testing.T) {
 				m.SetSize(size[0], size[1])
 				m.SetState(tree())
 				golden.RequireEqual(t, strings.Join(m.View(), "\n"))
+				t.Run("empty_error", func(t *testing.T) {
+					m.SetState(api.FilesState{
+						Folder: "/home/u/proj",
+						Error:  "open /home/u/projects/example/components/very-long-directory-name/output: permission denied",
+					})
+					golden.RequireEqual(t, strings.Join(m.View(), "\n"))
+				})
 			})
 		}
 	}
@@ -405,5 +412,103 @@ func TestFilesLongNameGolden(t *testing.T) {
 				golden.RequireEqual(t, strings.Join(m.View(), "\n"))
 			})
 		}
+	}
+}
+
+func TestFilesErrorExplainsEmptyFolder(t *testing.T) {
+	const title = "Snow cannot read this folder."
+	const reason = "open /home/u/proj: permission denied"
+	const retry = "Press r to try again."
+	windowsReason := "open C:\\" + strings.Repeat("folder", 10) + `\file.txt: permission denied`
+	for _, tc := range []struct {
+		name          string
+		width, height int
+		reason        string
+		omitted       int
+		wantRetry     bool
+		cutReason     bool
+	}{
+		{name: "80x24", width: 80, height: 24, reason: reason, wantRetry: true},
+		{name: "120x40", width: 120, height: 40, reason: reason, wantRetry: true},
+		{name: "36x8", width: 36, height: 8, reason: reason, wantRetry: true},
+		{name: "unbroken Windows path", width: 36, height: 8, reason: windowsReason, wantRetry: true},
+		{name: "cut reason", width: 36, height: 5, reason: windowsReason, cutReason: true},
+		{name: "title only", width: 36, height: 3, reason: reason, cutReason: true},
+		{name: "four rows", width: 80, height: 4, reason: reason},
+		{name: "four rows with omissions", width: 80, height: 4, reason: reason, omitted: 3, cutReason: true},
+		{name: "five rows with omissions", width: 80, height: 5, reason: reason, omitted: 3},
+		{name: "with omissions", width: 36, height: 8, reason: reason, omitted: 3, wantRetry: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := model(api.FilesState{Folder: "/home/u/proj", Error: tc.reason, Omitted: tc.omitted}, tc.width, tc.height)
+			rows := m.View()
+			if len(rows) != tc.height {
+				t.Fatalf("view has %d rows, want %d", len(rows), tc.height)
+			}
+			for i, row := range rows {
+				if got := ansi.StringWidth(row); got > tc.width {
+					t.Errorf("row %d spans %d cells, want at most %d", i, got, tc.width)
+				}
+				rows[i] = strings.TrimSpace(ansi.Strip(row))
+			}
+			if rows[1] != title {
+				t.Fatalf("first body row = %q, want %q", rows[1], title)
+			}
+			if got := rows[len(rows)-1]; got != "Enter view" {
+				t.Errorf("last row = %q, want Enter view", got)
+			}
+			body := strings.TrimSpace(strings.Join(rows[2:len(rows)-1], "\n"))
+			if tc.omitted > 0 {
+				const footer = "3 more entries not shown"
+				if !strings.HasSuffix(body, footer) {
+					t.Fatalf("body = %q, want omission note at the end", body)
+				}
+				body = strings.TrimSpace(strings.TrimSuffix(body, footer))
+			}
+			if tc.wantRetry {
+				if !strings.HasSuffix(body, retry) {
+					t.Fatalf("body = %q, want %q after the reason", body, retry)
+				}
+				body = strings.TrimSpace(strings.TrimSuffix(body, retry))
+			} else if strings.Contains(body, retry) {
+				t.Errorf("body = %q, want no retry hint in a short pane", body)
+			}
+			got, want := strings.Join(strings.Fields(body), ""), strings.Join(strings.Fields(tc.reason), "")
+			if tc.cutReason {
+				wantLines := tc.height - 3 // header, title, and hints
+				if tc.omitted > 0 {
+					wantLines--
+				}
+				gotLines := 0
+				if body != "" {
+					gotLines = strings.Count(body, "\n") + 1
+				}
+				if gotLines != wantLines || got == want || !strings.HasPrefix(want, got) {
+					t.Errorf("reason = %q, want a %d-row prefix of %q", body, wantLines, tc.reason)
+				}
+			} else if got != want {
+				t.Errorf("reason = %q, want %q with optional line breaks", body, tc.reason)
+			}
+			if got := m.Click(0, 1); got != nil {
+				t.Errorf("click on explanation sent %+v", got)
+			}
+			refresh, ok := m.Key(key("r")).(*api.SidePaneAction)
+			if !ok || refresh.Action != api.FilesActRefresh {
+				t.Errorf("r sent %+v, want refresh", refresh)
+			}
+		})
+	}
+}
+
+func TestFilesErrorRowKeptWithRows(t *testing.T) {
+	st := tree()
+	st.Error = "open /home/u/proj/subdir: permission denied"
+	rows := model(st, 80, 24).View()
+	if got := strings.TrimSpace(ansi.Strip(rows[len(rows)-2])); got != st.Error {
+		t.Fatalf("row above hints = %q, want %q", got, st.Error)
+	}
+	view := ansi.Strip(strings.Join(rows, "\n"))
+	if strings.Count(view, st.Error) != 1 || strings.Contains(view, "Snow cannot read this folder.") {
+		t.Errorf("want one error strip in the populated tree, got %q", view)
 	}
 }
