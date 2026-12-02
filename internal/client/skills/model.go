@@ -71,8 +71,15 @@ func (m *Model) Click(x, y int) api.Message {
 		}
 		return nil
 	}
-	if y == m.buttonY() && x >= 1 && x < 18 && m.width >= 24 {
-		return m.activate()
+	if y == m.buttonY() {
+		for _, sp := range ui.ButtonRowSpans(m.buttons()) {
+			if x-1 >= sp.X && x-1 < sp.X+sp.W {
+				if sp.Index == len(m.buttons().Choices) {
+					return &api.SidePaneAction{Pane: m.id, Action: "refresh"}
+				}
+				return m.activate()
+			}
+		}
 	}
 	return nil
 }
@@ -81,7 +88,13 @@ func (m *Model) activate() api.Message {
 		return nil
 	}
 	r := m.st.Rows[m.selected]
-	if r.Reason != "" || !r.Switch {
+	if r.Reason != "" {
+		return nil
+	}
+	if r.Copy == "not copied here" {
+		return &api.SidePaneAction{Pane: m.id, Action: "copy", Args: map[string]string{"name": r.Name}}
+	}
+	if !r.Switch {
 		return nil
 	}
 	on := "true"
@@ -95,3 +108,25 @@ func (m *Model) listHeight() int {
 }
 func (m *Model) first() int   { return max(m.selected-m.listHeight()+1, 0) }
 func (m *Model) buttonY() int { return 6 + m.listHeight() }
+
+func (m *Model) buttons() ui.ButtonRowOptions {
+	o := ui.ButtonRowOptions{Width: max(m.width-2, 0), Right: "Refresh"}
+	if m.width < 24 {
+		o.Right = ""
+		return o
+	}
+	if len(m.st.Rows) == 0 {
+		return o
+	}
+	r := m.st.Rows[m.selected]
+	if r.Reason != "" {
+		return o
+	}
+	switch {
+	case r.Copy == "not copied here":
+		o.Choices = []string{"Copy"}
+	case r.Switch:
+		o.Choices = []string{"Toggle"}
+	}
+	return o
+}

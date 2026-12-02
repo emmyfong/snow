@@ -13,7 +13,7 @@ func (m *Model) View() []string {
 		return nil
 	}
 	muted := lipgloss.NewStyle().Foreground(m.th.Muted)
-	body := []string{" Global      " + ui.PlainLine(m.st.Global), " Project     " + ui.PlainLine(m.st.Project), " Connection  " + ui.PlainLine(m.st.Connection), ""}
+	body := []string{m.folder("Global", m.st.Global), m.folder("Project", m.st.Project), m.folder("Connection", m.st.Connection), ""}
 	for i := m.first(); i < m.first()+m.listHeight(); i++ {
 		line := ""
 		if len(m.st.Rows) == 0 && i == 0 {
@@ -21,7 +21,7 @@ func (m *Model) View() []string {
 		}
 		if i < len(m.st.Rows) {
 			r := m.st.Rows[i]
-			pointer := " "
+			pointer := strings.Repeat(" ", ansi.StringWidth(m.th.Glyphs.Pointer))
 			if i == m.selected {
 				pointer = m.th.Glyphs.Pointer
 			}
@@ -57,11 +57,7 @@ func (m *Model) View() []string {
 		body = append(body, line)
 	}
 	body = append(body, "")
-	button := ""
-	if len(m.st.Rows) > 0 && m.st.Rows[m.selected].Switch && m.st.Rows[m.selected].Reason == "" && m.width >= 24 {
-		button = " Toggle  Enter"
-	}
-	body = append(body, button)
+	body = append(body, ui.ButtonRow(m.th, m.buttons()))
 	note := m.st.Notice
 	if note == "" {
 		note = "Runtime telemetry: unavailable"
@@ -79,4 +75,14 @@ func (m *Model) View() []string {
 		body = append(body, "")
 	}
 	return strings.Split(ui.Panel(m.th, ui.PanelOptions{Title: "Skills", Width: m.width, Body: strings.Join(body, "\n")}), "\n")
+}
+
+func (m *Model) folder(label, value string) string {
+	prefix := " " + label + strings.Repeat(" ", max(12-ansi.StringWidth(label), 1))
+	value = ui.PlainLine(value)
+	available := max(m.width-2-ansi.StringWidth(prefix), 0)
+	if ansi.StringWidth(value) > available {
+		value = ansi.TruncateLeft(value, ansi.StringWidth(value)-available+3, "...")
+	}
+	return prefix + value
 }

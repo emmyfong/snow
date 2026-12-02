@@ -61,3 +61,45 @@ func TestSkillsPaneKeysAndClicks(t *testing.T) {
 		t.Fatalf("key=%+v click=%+v", key, click)
 	}
 }
+
+func TestCopyButtonSendsCopy(t *testing.T) {
+	for _, status := range []string{"same as global", "differs from global", "project only", "not copied here"} {
+		t.Run(status, func(t *testing.T) {
+			m := New(7, theme.Default())
+			m.SetSize(80, 24)
+			m.SetState(api.SkillsState{Rows: []api.SkillRow{{Name: "demo", Copy: status}}})
+			msg := m.Click(2, m.buttonY())
+			if status != "not copied here" {
+				if msg != nil {
+					t.Fatalf("unexpected action: %+v", msg)
+				}
+				return
+			}
+			a, ok := msg.(*api.SidePaneAction)
+			if !ok || a.Action != "copy" || a.Args["name"] != "demo" {
+				t.Fatalf("copy=%+v", msg)
+			}
+		})
+	}
+}
+
+func TestSkillsPaneOtherStatesGolden(t *testing.T) {
+	for name, st := range map[string]api.SkillsState{"empty": {}, "loading": {Loading: true}, "error": {Notice: "Cannot read the project skills folder."}} {
+		st.Global, st.Project, st.Connection = sample().Global, sample().Project, sample().Connection
+		st.Scope, st.Applies = sample().Scope, sample().Applies
+		t.Run(name, func(t *testing.T) { drawGolden(t, st, [][2]int{{80, 24}, {120, 40}}) })
+	}
+}
+
+func TestSkillsFolderVisible(t *testing.T) {
+	m := New(1, theme.Default())
+	m.SetSize(80, 24)
+	m.SetState(sample())
+	if !strings.Contains(strings.Join(m.View(), "\n"), sample().Global) {
+		t.Fatal("global path missing")
+	}
+	m.SetSize(36, 20)
+	if !strings.Contains(strings.Join(m.View(), "\n"), "...") {
+		t.Fatal("path truncation has no marker")
+	}
+}

@@ -16,14 +16,14 @@ func skillsKind() sideKind { return sideKind{Name: api.PaneSkills, Title: "Skill
 
 type skillsPane struct {
 	state  api.SkillsState
-	jobs   chan string
+	jobs   chan skillJob
 	cancel context.CancelFunc
 	done   chan struct{}
 }
 
 func openSkills(ctx sideContext) (sidePane, error) {
 	run, cancel := context.WithCancel(context.Background())
-	p := &skillsPane{state: api.SkillsState{Loading: true, Scope: "project", Applies: skillsApplies}, jobs: make(chan string, 1), cancel: cancel, done: make(chan struct{})}
+	p := &skillsPane{state: api.SkillsState{Loading: true, Scope: "project", Applies: skillsApplies}, jobs: make(chan skillJob, 1), cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(p.done)
 		read := func() { st := readSkills(ctx); ctx.Apply(func() { p.state = st }) }
@@ -32,22 +32,34 @@ func openSkills(ctx sideContext) (sidePane, error) {
 			select {
 			case <-run.Done():
 				return
-			case <-p.jobs:
-				read()
+			case job := <-p.jobs:
+				st := runSkillJob(ctx, job)
+				ctx.Apply(func() { p.state = st })
 			}
 		}
 	}()
 	return p, nil
 }
 func (p *skillsPane) State() api.SideState { st := p.state; return &st }
-func (p *skillsPane) Act(action string, _ map[string]string) error {
+
+type skillJob struct{ action, name string }
+
+func (p *skillsPane) Act(action string, args map[string]string) error {
 	switch action {
 	case "toggle":
 		p.state.Notice = "Claude Code has no verified skill on/off control. Enabled and observed use are unavailable."
 		return nil
-	case "refresh":
+	case "copy", "refresh":
+		if action == "copy" {
+			if err := skills.ValidName(args["name"]); err != nil {
+				return err
+			}
+		}
+		if p.state.Loading {
+			return fmt.Errorf("skills are still busy")
+		}
 		select {
-		case p.jobs <- action:
+		case p.jobs <- skillJob{action: action, name: args["name"]}:
 			p.state.Loading = true
 		default:
 		}
@@ -132,4 +144,22 @@ func skillState(name string, sources []string, runtime []clauderuntime.Skill) st
 		return "unknown"
 	}
 	return state
+}
+
+func runSkillJob(ctx sideContext, job skillJob) api.SkillsState {
+	notice := ""
+	if job.action == "copy" {
+		global, err := skills.GlobalDir()
+		if err == nil {
+			err = skills.Copy(filepath.Join(global, job.name), skills.ProjectDir(files.OSPath(ctx.Folder, ctx.Distro)), job.name)
+		}
+		if err != nil {
+			notice = err.Error()
+		}
+	}
+	st := readSkills(ctx)
+	if notice != "" {
+		st.Notice = notice
+	}
+	return st
 }

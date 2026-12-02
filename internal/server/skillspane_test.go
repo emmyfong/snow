@@ -2,7 +2,10 @@ package server
 
 import (
 	"github.com/emmyfong/snow/internal/clauderuntime"
+	"github.com/emmyfong/snow/internal/skills"
 	"github.com/emmyfong/snow/pkg/api"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -66,5 +69,25 @@ func TestSkillsPaneProfile(t *testing.T) {
 	l = nextLayout(t, c, func(l *api.Layout) bool { return len(l.Windows) == 2 })
 	if p := shownPanes(l)[0]; p.Profile == source.Profile {
 		t.Fatalf("new window inherited agent: %+v", p)
+	}
+}
+
+func TestCopyActionRefusesExisting(t *testing.T) {
+	ctx := sideContext{Folder: t.TempDir()}
+	project := skills.ProjectDir(ctx.Folder)
+	if err := os.MkdirAll(filepath.Join(project, "demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(project, "demo", "SKILL.md")
+	if err := os.WriteFile(target, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st := runSkillJob(ctx, skillJob{action: "copy", name: "demo"})
+	if st.Notice == "" {
+		t.Fatal("missing existing-skill notice")
+	}
+	data, err := os.ReadFile(target)
+	if err != nil || string(data) != "mine" {
+		t.Fatalf("modified project: %q %v", data, err)
 	}
 }

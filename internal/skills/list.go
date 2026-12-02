@@ -59,7 +59,7 @@ func Rows(global, project string) ([]Row, error) {
 		default:
 			row.Status = NotCopied
 		}
-		if row.Reason == "" && !(row.InGlobal && row.InProject) {
+		if row.Reason == "" && (!row.InGlobal || !row.InProject) {
 			root := project
 			if row.InGlobal {
 				root = global
@@ -83,6 +83,9 @@ func names(dir string) (map[string]bool, error) {
 	out := map[string]bool{}
 	if dir == "" {
 		return out, nil
+	}
+	if err := checkFolderLinks(dir); err != nil {
+		return nil, err
 	}
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
