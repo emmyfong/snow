@@ -5,7 +5,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/emmyfong/snow/internal/transport"
 	"github.com/emmyfong/snow/pkg/api"
@@ -72,7 +71,7 @@ func TestOtherServerBuildIsNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = l.Close() })
-	attached := make(chan struct{})
+	const noSession = "the kept server has no work session"
 	go func() {
 		raw, err := l.Accept()
 		if err != nil {
@@ -85,18 +84,29 @@ func TestOtherServerBuildIsNamed(t *testing.T) {
 			return
 		}
 		msg, _ := conn.Receive()
+		reason := "expected an attach to work"
 		if attach, ok := msg.(*api.Attach); ok && attach.Session == "work" {
-			close(attached)
+			reason = noSession
+		}
+		// A disconnect opens a popup that waits for another key.
+		if err := conn.Send(&api.Error{Code: api.CodeNoSession, Message: reason}); err != nil {
+			return
+		}
+		// Windows can drop the reply if this end closes with unread input.
+		for {
+			if _, err := conn.Receive(); err != nil {
+				return
+			}
 		}
 	}()
 
 	stdin = strings.NewReader("n\n")
 	t.Cleanup(func() { stdin = os.Stdin })
 	var out, errOut bytes.Buffer
-	run([]string{"work"}, &out, &errOut)
-	select {
-	case <-attached:
-	case <-time.After(5 * time.Second):
+	if code := run([]string{"work"}, &out, &errOut); code != 1 {
+		t.Fatalf("exit code %d, want 1; stderr %q", code, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), noSession) {
 		t.Fatalf("the client did not attach to the kept server; stderr %q", errOut.String())
 	}
 }
