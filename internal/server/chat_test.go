@@ -11,6 +11,7 @@ import (
 
 	"github.com/emmyfong/snow/internal/apitest"
 	"github.com/emmyfong/snow/internal/convstore"
+	"github.com/emmyfong/snow/internal/msgstore"
 	"github.com/emmyfong/snow/internal/provider"
 	"github.com/emmyfong/snow/internal/provider/providertest"
 	"github.com/emmyfong/snow/internal/tool"
@@ -35,6 +36,10 @@ func chatOptionsIn(t *testing.T, dir string, replies ...providertest.Reply) (Opt
 	if err != nil {
 		t.Fatal(err)
 	}
+	messages, err := msgstore.Open(filepath.Join(filepath.Dir(dir), "messages.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	fake := providertest.New("fake", replies...)
 	reg := provider.NewRegistry()
 	if err := reg.Register(fake); err != nil {
@@ -42,7 +47,7 @@ func chatOptionsIn(t *testing.T, dir string, replies ...providertest.Reply) (Opt
 	}
 	opts := testOptions()
 	opts.Chat = &ChatOptions{
-		Store: store, Providers: reg, Tools: tool.NewRegistry(),
+		Store: store, Messages: messages, Providers: reg, Tools: tool.NewRegistry(),
 		DefaultModel: chatModel,
 	}
 	return opts, fake, store

@@ -58,6 +58,8 @@ func agentInfo(sess *session, w *window, p *pane, kind string) api.AgentInfo {
 		a.Role, a.PermissionMode, a.ReadOnly = p.role.Title, p.role.PermissionMode, p.role.ReadOnly
 	}
 	if p.chat != nil {
+		a.ID = p.chat.conv.ID()
+		a.Messaging = conversationCapability(p.chat.conv)
 		snap := &p.chat.snap
 		a.Model, a.Cost = snap.Model, snap.Cost
 		if a.State == api.AgentNeedsYou {
@@ -66,6 +68,10 @@ func agentInfo(sess *session, w *window, p *pane, kind string) api.AgentInfo {
 				a.Waits = api.AgentWaitsQuestion
 			}
 		}
+	} else {
+		// A terminal agent has no stable identity and no supported
+		// delivery control.
+		a.Messaging = api.MessageCapability{Reason: terminalMessageReason}
 	}
 	return a
 }
@@ -75,16 +81,44 @@ func agentInfo(sess *session, w *window, p *pane, kind string) api.AgentInfo {
 // panes, or agent states.
 func (st *state) syncAgents() {
 	list := st.agents()
-	if slices.EqualFunc(list, st.agentsSent, sameAgent) {
+	msgs, chains := st.runningMessages()
+	st.syncMessagePeers()
+	if slices.EqualFunc(list, st.agentsSent, sameAgent) &&
+		slices.Equal(msgs, st.messagesSent) && slices.Equal(chains, st.chainsSent) {
 		return
 	}
 	before := st.agentsSent
-	st.agentsSent = list
-	m := &api.AgentList{Agents: list}
+	st.agentsSent, st.messagesSent, st.chainsSent = list, msgs, chains
+	m := &api.AgentList{Agents: list, Messages: msgs, Chains: chains}
 	for c := range st.clients {
 		st.enqueue(c, m)
 	}
 	st.notifyChanges(before, list)
+}
+
+// runningMessages returns the retained messages and chains of the running
+// sessions, oldest first.
+func (st *state) runningMessages() ([]api.AgentMessage, []api.AgentChain) {
+	var msgs []api.AgentMessage
+	for _, m := range st.messages {
+		if _, ok := st.sessions[m.Session]; ok {
+			msgs = append(msgs, m)
+		}
+	}
+	var chains []api.AgentChain
+	for _, c := range st.chains {
+		if _, ok := st.sessions[c.Session]; ok {
+			chains = append(chains, c)
+		}
+	}
+	return msgs, chains
+}
+
+// setMessages takes the message service's log and shows it to the clients
+// when it changed.
+func (st *state) setMessages(msgs []api.AgentMessage, chains []api.AgentChain) {
+	st.messages, st.chains = msgs, chains
+	st.syncAgents()
 }
 
 // sameAgent reports whether a and b say the same.

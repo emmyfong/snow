@@ -7,6 +7,7 @@ import (
 
 	"github.com/emmyfong/snow/internal/agent"
 	"github.com/emmyfong/snow/internal/convstore"
+	"github.com/emmyfong/snow/internal/msgstore"
 	"github.com/emmyfong/snow/internal/provider"
 	"github.com/emmyfong/snow/internal/shell"
 	"github.com/emmyfong/snow/internal/tool"
@@ -59,6 +60,9 @@ type ChatOptions struct {
 	// Shell, when set, is the profile every chat's run tool uses. Unset,
 	// a chat uses the profile of the pane it opened from.
 	Shell *shell.Profile
+	// Messages keeps the durable log of messages between agents. Nil turns
+	// agent messaging off.
+	Messages *msgstore.Store
 
 	// start starts a new conversation. Nil means agent.Start. Tests set it
 	// to hold a start while they watch the model goroutine.

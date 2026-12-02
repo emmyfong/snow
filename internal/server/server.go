@@ -46,6 +46,9 @@ type Server struct {
 	startSaved []store.Info
 	startNotes []string    // notes on saving found at start, for the home page
 	keepDisk   atomic.Bool // Close leaves saved sessions as they are (stop by signal)
+	// messages owns the durable log of messages between agents; nil when
+	// agent messaging is off.
+	messages *messageService
 }
 
 // New starts a server's model goroutine. It does not listen on a socket; see
@@ -69,7 +72,15 @@ func New(opts Options) *Server {
 	s.kinds = kinds
 	s.saver = s.openSaver()
 	s.projects, s.projectSaver = s.openProjects()
+	if opts.Chat != nil && opts.Chat.Messages != nil {
+		s.messages = newMessageService(opts.Chat.Messages, opts.Chat.now, s.log)
+	}
 	go s.loop()
+	if s.messages != nil {
+		s.messages.start(func(msgs []api.AgentMessage, chains []api.AgentChain) {
+			s.post(func(st *state) { st.setMessages(msgs, chains) })
+		})
+	}
 	return s
 }
 
@@ -135,6 +146,9 @@ func (s *Server) Close() {
 	// Wait for panes closed in the background, so no program outlives the
 	// server.
 	s.closing.Wait()
+	if s.messages != nil {
+		s.messages.close()
+	}
 }
 
 // CreateSession starts a session in the user's home folder and returns its

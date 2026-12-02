@@ -37,6 +37,12 @@ const (
 	// that holds pane Target. Before the viewer exists the files pane
 	// selects it.
 	OpOpenFile = "open-file" // path; optional line
+	// OpDeliverMessage delivers the queued agent message named by
+	// ArgMessage, under the user's explicit action.
+	OpDeliverMessage = "deliver-message" // message
+	// OpResumeChain activates the paused message exchange named by
+	// ArgChain again and resets its automatic turn count.
+	OpResumeChain = "resume-chain" // chain
 )
 
 // LayoutPreset is one window arrangement that OpLayout applies.
@@ -81,6 +87,10 @@ const (
 	// ArgHostShell asks a new window to use the shell under its inherited
 	// profile, such as Claude Code or a configured command.
 	ArgHostShell = "host-shell"
+	// ArgMessage names an agent message for OpDeliverMessage.
+	ArgMessage = "message"
+	// ArgChain names a message exchange for OpResumeChain.
+	ArgChain = "chain"
 )
 
 // WorktreeRemove is the ArgWorktree value that removes the worktree.
@@ -207,6 +217,16 @@ func (c *Command) Validate() error {
 			}
 		}
 		return needTarget()
+	case OpDeliverMessage:
+		if c.Args[ArgMessage] == "" {
+			return fmt.Errorf("%w: deliver-message needs a message", ErrInvalidCommand)
+		}
+		return nil
+	case OpResumeChain:
+		if c.Args[ArgChain] == "" {
+			return fmt.Errorf("%w: resume-chain needs a chain", ErrInvalidCommand)
+		}
+		return nil
 	}
 	return fmt.Errorf("%w: unknown op %q", ErrInvalidCommand, c.Op)
 }

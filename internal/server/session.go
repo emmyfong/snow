@@ -36,6 +36,10 @@ type state struct {
 	models                      modelCache      // provider model lists for the picker
 	hint                        string          // the hint the clients last heard
 	agentsSent                  []api.AgentInfo // the agent list the clients last heard
+	// messages and chains are the durable agent messages the service owns;
+	// they arrive by a non-blocking post, never by a read of its store.
+	messages, messagesSent []api.AgentMessage
+	chains, chainsSent     []api.AgentChain
 	// prestarted is offered to the chat pane that the running attach or
 	// command opens. It is set only for the length of that call.
 	prestarted *prestarted
@@ -88,6 +92,9 @@ func newState(s *Server) *state {
 	st := &state{srv: s, sessions: map[string]*session{}, clients: map[*client]struct{}{}, nextPane: 1, savedAt: map[string]uint64{}, saved: s.savedInfos(), notes: s.startNotes, endTimers: map[string]*time.Timer{}, models: newModelCache(), remembered: map[string]string{}}
 	if s.opts.Chat != nil {
 		st.defaultModel, st.defaultEffort = s.opts.Chat.DefaultModel, s.opts.Chat.DefaultEffort
+	}
+	if s.messages != nil {
+		st.messages, st.chains = s.messages.current()
 	}
 	return st
 }

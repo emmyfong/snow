@@ -32,7 +32,10 @@ type Config struct {
 	// get: the variables that hold provider keys. The server fills it, as
 	// the agent does not read keys.
 	HideEnv []string
-	System  string // the system prompt; empty means DefaultSystem
+	// Messages sends peer messages from this conversation. Nil means the
+	// conversation cannot send them.
+	Messages tool.MessageSender
+	System   string // the system prompt; empty means DefaultSystem
 	// Events receives every event, in order, from one goroutine of the
 	// Conversation's own. A slow receiver delays later events, never the
 	// turn. It must not call Close, which waits for that goroutine.
@@ -210,6 +213,27 @@ func (c *Conversation) Agent() ID { return c.agent }
 // Send sends a user message. During a turn it waits in the queue and starts
 // the next turn when the running one ends.
 func (c *Conversation) Send(text string) error { return c.post(sendCmd{text}) }
+
+// SendPeer sends a message from another agent. It starts a turn like Send,
+// and the turn's TurnStarted event names the message ID, so its delivery is
+// acknowledged exactly. Interrupt does not start a queued peer message:
+// DropPeer removes it.
+func (c *Conversation) SendPeer(text, id string) error {
+	if id == "" {
+		return fmt.Errorf("send peer message: %w: no message ID", ErrInvalid)
+	}
+	return c.post(peerCmd{text: text, id: id})
+}
+
+// DropPeer removes a peer message that still waits in the queue, so a stop
+// does not start it later. It reports whether one waited.
+func (c *Conversation) DropPeer(id string) (bool, error) {
+	res := make(chan bool, 1)
+	if err := c.post(dropPeerCmd{id: id, res: res}); err != nil {
+		return false, err
+	}
+	return <-res, nil
+}
 
 // SwitchModel makes the next turn use model ("provider/model") with
 // effort. A running turn keeps its model. The switch is saved in the

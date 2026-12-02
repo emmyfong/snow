@@ -7,6 +7,7 @@ import (
 	"github.com/emmyfong/snow/internal/config"
 	"github.com/emmyfong/snow/internal/convstore"
 	"github.com/emmyfong/snow/internal/credential"
+	"github.com/emmyfong/snow/internal/msgstore"
 	"github.com/emmyfong/snow/internal/server"
 	"github.com/emmyfong/snow/internal/signin"
 	"github.com/emmyfong/snow/internal/tool"
@@ -24,6 +25,14 @@ func chatOptions(cfg config.Config) (*server.ChatOptions, error) {
 		return nil, fmt.Errorf("chat: %w", err)
 	}
 	store, err := convstore.Open(dir)
+	if err != nil {
+		return nil, fmt.Errorf("chat: %w", err)
+	}
+	msgPath, err := msgstore.DefaultPath()
+	if err != nil {
+		return nil, fmt.Errorf("chat: %w", err)
+	}
+	messages, err := msgstore.Open(msgPath)
 	if err != nil {
 		return nil, fmt.Errorf("chat: %w", err)
 	}
@@ -53,7 +62,7 @@ func chatOptions(cfg config.Config) (*server.ChatOptions, error) {
 	return &server.ChatOptions{
 		Store: store, Providers: reg, Tools: tool.Builtin(), HideEnv: hide,
 		DefaultModel: model, DefaultEffort: cfg.Chat.Effort,
-		Auth:    auth,
+		Auth: auth, Messages: messages,
 		Runtime: &server.RuntimeOptions{Root: filepath.Join(credDir, "runtimes"), Keys: keys, SkillProjects: cfg.Chat.ClaudeSkillProjects},
 		ProviderStatuses: func() []api.ProviderModels {
 			statuses := signin.Statuses(ps, keys)

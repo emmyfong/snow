@@ -11,6 +11,11 @@ type conversation interface {
 	Mode() agent.Mode
 	Idle() bool
 	Send(string) error
+	// SendPeer sends a message from another agent; the agent acknowledges
+	// the turn with the message ID. DropPeer removes one that still waits
+	// in the recipient's queue and reports whether one did.
+	SendPeer(text, id string) error
+	DropPeer(id string) (bool, error)
 	Answer(agent.Answer) error
 	Reply(agent.QuestionReply) error
 	Interrupt() error

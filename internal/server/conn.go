@@ -126,6 +126,10 @@ func (s *Server) read(c *client) {
 		case *api.Mouse:
 			s.mouse(c, m)
 		case *api.Command:
+			if isMessageCommand(m) {
+				s.messageCommand(c, m)
+				continue
+			}
 			pre := s.prestartCommand(c, m)
 			s.withPrestarted(pre, func(st *state) { st.command(c, m) })
 		case *api.ScrollbackRequest:
