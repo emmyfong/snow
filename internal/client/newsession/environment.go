@@ -42,13 +42,7 @@ func (m *Model) environmentRows() int {
 	}
 	return 0
 }
-func (m *Model) noticeRows() int {
-	if m.environmentNotice != "" {
-		return 1
-	}
-	return 0
-}
-func (m *Model) startLabelRow() int  { return startLabelRow + m.environmentRows() + m.noticeRows() }
+func (m *Model) startLabelRow() int  { return startLabelRow + m.environmentRows() }
 func (m *Model) startChoiceRow() int { return m.startLabelRow() + 1 }
 func (m *Model) moveField(delta int) {
 	m.focus = field(picker.Move(int(m.focus), delta, 4))

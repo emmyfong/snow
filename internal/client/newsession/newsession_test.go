@@ -174,8 +174,8 @@ func TestStartWithHidesClaudeWhenNotReady(t *testing.T) {
 		m := New("/work")
 		m.SetRuntimes(list)
 		box, _, _ := m.View(theme.Default(), 80, 24)
-		if got := ansi.Strip(box); strings.Contains(got, "Claude Code") {
-			t.Fatalf("unready Claude Code row shown:\n%s", got)
+		if got := ansi.Strip(box); len(m.startItems()) != 1 || !strings.Contains(got, "/login in a chat") {
+			t.Fatalf("unready Claude Code row or sign-in line incorrect:\n%s", got)
 		}
 	}
 }
@@ -205,6 +205,7 @@ func TestNewSessionGolden120x40(t *testing.T) { newSessionGolden(t, 120, 40) }
 
 func newSessionGolden(t *testing.T, cols, rows int) {
 	m := New("/work/api")
+	m.SetRuntimes(nil)
 	box, _, _ := m.View(theme.Default(), cols, rows)
 	golden.RequireEqual(t, box)
 }

@@ -17,7 +17,7 @@ func (m *Model) requestDialogRuntimes() tea.Cmd {
 	m.runtimeListID = "home-new-session-" + strconv.FormatUint(m.runtimeListSeq, 10)
 	choice := m.dialog.Choice()
 	request := &api.RuntimeRequest{RequestID: m.runtimeListID, Agent: api.AgentClaude, Action: api.RuntimeList, Folder: choice.Folder, Profile: choice.Profile}
-	m.dialog.SetRuntimes(nil)
+	m.dialog.ResetRuntimes()
 	return func() tea.Msg { return SendMsg{Msg: request} }
 }
 

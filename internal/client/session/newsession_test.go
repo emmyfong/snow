@@ -419,6 +419,7 @@ func newSessionFromWindowBarGolden(t *testing.T, cols, rows int) {
 			if m.over == nil {
 				t.Fatal("the + control did not open the dialog")
 			}
+			m.Update(&api.RuntimeConnections{Agent: api.AgentClaude, RequestID: m.windowRuntimeRequest})
 			golden.RequireEqual(t, m.View().Content)
 			return
 		}

@@ -16,7 +16,7 @@ func (m *Model) requestWindowRuntimes(pick *newsession.Model) {
 	m.windowRuntimeRequest = "new-window-claude-" + strconv.FormatUint(m.windowRuntimeSeq, 10)
 	m.windowRuntimePending = true
 	m.newWindowRuntimes = nil
-	pick.SetRuntimes(nil)
+	pick.ResetRuntimes()
 	choice := pick.Choice()
 	m.send(&api.RuntimeRequest{RequestID: m.windowRuntimeRequest, Agent: api.AgentClaude, Action: api.RuntimeList, Folder: choice.Folder, Profile: choice.Profile})
 }

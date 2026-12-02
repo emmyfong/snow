@@ -114,6 +114,7 @@ func newSessionOverHomeGolden(t *testing.T, cols, rows int) {
 	m := screen(cols, rows)
 	m.SetFolder("/work/api")
 	m.Update(press(tea.KeyEnter))
+	m.Update(&api.RuntimeConnections{Agent: api.AgentClaude, RequestID: m.runtimeListID})
 	golden.RequireEqual(t, m.View().Content)
 }
 

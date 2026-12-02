@@ -98,6 +98,7 @@ func TestNewSessionEnvironmentGolden120x40(t *testing.T) { environmentGolden(t, 
 func environmentGolden(t *testing.T, cols, rows int) {
 	m := New(`\\wsl.localhost\Ubuntu\home\user\api`)
 	m.SetEnvironments(testEnvironments, 1)
+	m.SetRuntimes(nil)
 	box, _, _ := m.View(theme.Default(), cols, rows)
 	golden.RequireEqual(t, box)
 }

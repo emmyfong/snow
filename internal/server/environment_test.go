@@ -110,7 +110,7 @@ func TestAttachRefusesFolderInOtherEnvironment(t *testing.T) {
 func TestAttachStartsChosenProfile(t *testing.T) {
 	opts := testOptions()
 	base := opts.Spec
-	opts.Spec = func(profile, dir string) (term.Spec, string, error) {
+	opts.Spec = func(profile, _ string) (term.Spec, string, error) {
 		spec, _, err := base(profile, "")
 		return spec, profile, err
 	}
@@ -156,7 +156,7 @@ func TestAttachDefaultEnvironmentReachesFirstPane(t *testing.T) {
 	} {
 		opts := testOptions()
 		base := opts.Spec
-		opts.Spec = func(profile, dir string) (term.Spec, string, error) {
+		opts.Spec = func(profile, _ string) (term.Spec, string, error) {
 			spec, _, err := base(profile, "")
 			if profile == "" {
 				profile = "configured"

@@ -25,7 +25,6 @@ const (
 	startChoiceRow = 4
 	layoutLabelRow = 6
 	layoutFirstRow = 7
-	hintsRow       = 12
 )
 
 const (
@@ -71,6 +70,8 @@ type Model struct {
 	layout            int
 	focus             field
 	runtimes          []api.RuntimeConnection
+	runtimesKnown     bool
+	cols              int
 	rows              int
 	envs              []api.Environment
 	envSel            int
@@ -79,36 +80,6 @@ type Model struct {
 
 // New opens the dialog with folder prefilled.
 func New(folder string) *Model { return &Model{folder: folder} }
-
-// SetRuntimes replaces the connections used to decide whether Claude Code
-// can be offered in this dialog.
-func (m *Model) SetRuntimes(list []api.RuntimeConnection) {
-	m.runtimes = append([]api.RuntimeConnection(nil), list...)
-	if m.start >= len(m.startItems()) {
-		m.start = 0
-	}
-}
-
-// SetSize records the area available to the dialog.
-func (m *Model) SetSize(_ int, rows int) {
-	m.rows = rows
-	if m.start >= len(m.startItems()) {
-		m.start = 0
-	}
-}
-
-func (m *Model) startItems() []ui.ListItem {
-	items := []ui.ListItem{{Cols: []string{startLabel("Shell", m.environment().Distro)}}}
-	if m.rows > 0 && m.rows < 16 {
-		return items
-	}
-	for _, connection := range m.runtimes {
-		if runtimepick.Ready(connection) {
-			return append(items, ui.ListItem{Cols: []string{startLabel("Claude Code", m.environment().Distro)}})
-		}
-	}
-	return items
-}
 
 // Key handles a key press in the dialog.
 func (m *Model) Key(k tea.Key) picker.Result {
@@ -156,6 +127,7 @@ func (m *Model) Paste(text string) {
 
 // Click handles a mouse click on a screen of cols by rows cells.
 func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
+	m.SetSize(cols, rows)
 	box, left, top := m.View(th, cols, rows)
 	w, h := ui.Size(box)
 	if box == "" || x < left || x >= left+w || y < top || y >= top+h {
@@ -168,9 +140,9 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 	switch {
 	case row == folderLabelRow || row == folderInputRow:
 		m.focus = folderField
-	case len(m.envs) > 1 && row >= 3+m.noticeRows() && row < m.startLabelRow()-1:
+	case len(m.envs) > 1 && row >= 3 && row < m.startLabelRow()-1:
 		m.focus = envField
-		if selected := row - 4 - m.noticeRows(); selected >= 0 && selected < len(m.envs) {
+		if selected := row - 4; selected >= 0 && selected < len(m.envs) {
 			m.envSel = selected
 		}
 	case row == m.startLabelRow():
@@ -201,19 +173,25 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 }
 
 func (m *Model) layoutFirstRow() int {
-	return layoutFirstRow + len(m.startItems()) - 1 + m.environmentRows() + m.noticeRows()
+	return layoutFirstRow + m.startRows() - 1 + m.environmentRows()
 }
 
 func (m *Model) layoutLabelRow() int {
-	return layoutLabelRow + len(m.startItems()) - 1 + m.environmentRows() + m.noticeRows()
+	return layoutLabelRow + m.startRows() - 1 + m.environmentRows()
 }
 
 func (m *Model) hintsRow() int {
-	return hintsRow + len(m.startItems()) - 1 + m.environmentRows() + m.noticeRows()
+	return m.layoutFirstRow() + len(layoutRows) + 1
 }
 
 // View draws the dialog centered on a screen of cols by rows cells.
 func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
+	sized := *m
+	sized.SetSize(cols, rows)
+	return sized.view(th, cols, rows)
+}
+
+func (m *Model) view(th theme.Theme, cols, rows int) (box string, x, y int) {
 	w := min(maxDialogWidth, cols-4)
 	if w < minDialogWidth || rows < 14 {
 		return "", 0, 0
@@ -225,14 +203,20 @@ func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
 	}
 	if m.environmentNotice != "" {
 		body = append(body, lipgloss.NewStyle().Foreground(th.Muted).Render(m.environmentNotice))
+	} else {
+		body = append(body, "")
 	}
-	body = append(body, "")
 	if len(m.envs) > 1 {
 		body = append(body, section(th, "Environment", m.focus == envField), ui.List(th, ui.ListOptions{Items: m.environmentItems(), Selected: m.envSel, Width: inner}), "")
 	}
 	body = append(body,
 		section(th, "Start with", m.focus == startField),
 		ui.List(th, ui.ListOptions{Items: m.startItems(), Selected: m.start, Width: inner}),
+	)
+	if line := m.signInLine(); line != "" {
+		body = append(body, lipgloss.NewStyle().Foreground(th.Muted).Render(line))
+	}
+	body = append(body,
 		"",
 		section(th, "Layout", m.focus == layoutField),
 		ui.List(th, ui.ListOptions{Items: layoutRows, Selected: m.layout, Width: inner}),
