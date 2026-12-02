@@ -96,7 +96,7 @@ func Fingerprint(copyDir, globalDir string) ([32]byte, error) {
 	return sha256.Sum256(data), nil
 }
 func readTree(dir string) (map[string]file, error) {
-	if err := checkFolderLinks(dir); err != nil {
+	if err := CheckFolders(filepath.Dir(dir), dir); err != nil {
 		return nil, err
 	}
 	files, reason, err := tree(dir)

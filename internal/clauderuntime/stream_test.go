@@ -225,7 +225,7 @@ func TestStreamHelper(_ *testing.T) {
 		}
 	}
 	switch mode {
-	case "conversation-exit-after-prompt", "conversation-children-background", "conversation-invalid", "conversation", "conversation-fast", "conversation-stop", "conversation-children", "conversation-children-unconfirmed":
+	case "conversation-skills", "conversation-skills-changed", "conversation-exit-after-prompt", "conversation-children-background", "conversation-invalid", "conversation", "conversation-fast", "conversation-stop", "conversation-children", "conversation-children-unconfirmed":
 		runtimetest.Conversation(mode)
 	case "control", "reuse-control":
 		controlHelper(mode == "reuse-control")

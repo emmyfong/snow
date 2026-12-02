@@ -31,6 +31,9 @@ func ReplaceReviewed(copyDir, globalDir, backupRoot string, now time.Time, expec
 	if err != nil {
 		return "", err
 	}
+	if before != expected {
+		return "", errors.New("skill files changed since review; review again")
+	}
 	stage, err := os.MkdirTemp(filepath.Dir(copyDir), "."+filepath.Base(copyDir)+".replace-")
 	if err != nil {
 		return "", fmt.Errorf("stage replacement: %w", err)

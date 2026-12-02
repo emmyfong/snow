@@ -72,6 +72,12 @@ func (w *skillsWorker) run(job skillJob) api.SkillsState {
 	if w.review != nil {
 		st.ReviewName, st.Review = w.review.name, w.review.files
 	}
+	if validationErr := st.Validate(); validationErr != nil {
+		w.review = nil
+		st.ReviewName = ""
+		st.Review = nil
+		err = fmt.Errorf("review is unavailable: %w", validationErr)
+	}
 	if err != nil {
 		st.Notice = err.Error()
 		if notice != "" {

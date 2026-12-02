@@ -1,6 +1,9 @@
 package api
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // PaneSkills lists project and global skills and their reported runtime state.
 const PaneSkills = "skills"
@@ -24,7 +27,7 @@ type SkillFileDiff struct {
 }
 
 // MaxSkillReviewBytes bounds text sent in a review; larger reviews remain unavailable.
-const MaxSkillReviewBytes = 1 << 20
+const MaxSkillReviewBytes = MaxFrameSize - 4096
 
 // SkillsState is the whole skills pane, including unavailable telemetry.
 type SkillsState struct {
@@ -59,6 +62,13 @@ func (s *SkillsState) Validate() error {
 		if r.Name == "" {
 			return fmt.Errorf("%w: skill has no name", ErrInvalidSidePane)
 		}
+	}
+	encoded, err := json.Marshal(s)
+	if err != nil {
+		return fmt.Errorf("%w: encode skill state: %w", ErrInvalidSidePane, err)
+	}
+	if len(encoded) > MaxFrameSize-1024 {
+		return fmt.Errorf("%w: skills state exceeds the protocol frame limit", ErrInvalidSidePane)
 	}
 	return nil
 }

@@ -77,7 +77,7 @@ func checkFolderLinks(dir string) error {
 }
 
 func copyTree(src, dst string) error {
-	if err := checkFolderLinks(src); err != nil {
+	if err := CheckFolders(filepath.Dir(src), src); err != nil {
 		return err
 	}
 	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
@@ -115,4 +115,17 @@ func copyTree(src, dst string) error {
 		}
 		return os.Chmod(target, info.Mode().Perm())
 	})
+}
+
+// CheckFolders refuses symbolic links in skill roots and their scope folders.
+// Missing folders are allowed, as they contain no installed skill.
+func CheckFolders(dirs ...string) error {
+	for _, dir := range dirs {
+		if dir != "" {
+			if err := checkFolderLinks(dir); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

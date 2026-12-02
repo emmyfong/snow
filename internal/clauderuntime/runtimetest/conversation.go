@@ -62,6 +62,10 @@ func (p Peer) Permission(id, tool string, input any) {
 func Conversation(mode string) {
 	p := NewPeer()
 	p.Ack(p.Read())
+	if strings.HasPrefix(mode, "conversation-skills") {
+		skillConversation(p, mode)
+		return
+	}
 	turn := 0
 	for {
 		message := p.Read()

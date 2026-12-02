@@ -109,3 +109,15 @@ func assertEmpty(t *testing.T, dir string) {
 		t.Fatalf("partial copy: %v %v", entries, err)
 	}
 }
+
+func TestCopyRefusesLinkedScope(t *testing.T) {
+	outside, root, dst := t.TempDir(), t.TempDir(), t.TempDir()
+	writeSkill(t, outside, "demo", map[string]string{"SKILL.md": "outside"})
+	if err := os.Symlink(outside, filepath.Join(root, "skills")); err != nil {
+		t.Skip(err)
+	}
+	if err := Copy(filepath.Join(root, "skills", "demo"), dst, "demo"); err == nil {
+		t.Fatal("followed linked skills root")
+	}
+	assertEmpty(t, dst)
+}

@@ -116,7 +116,7 @@ func Skills(connectionDir, projectDir string) ([]Skill, error) {
 
 // readSkillHeader reads description from a SKILL.md front matter. It reads
 // the top of the file only, never the whole skill.
-func readSkillHeader(dir string) (string, error) {
+func readSkillHeader(dir string) (description string, err error) {
 	name := filepath.Join(dir, "SKILL.md")
 	info, err := os.Lstat(name)
 	if err != nil {
@@ -129,10 +129,10 @@ func readSkillHeader(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = f.Close() }()
+	defer func() { err = errors.Join(err, f.Close()) }()
 	scanner := bufio.NewScanner(io.LimitReader(f, maxSkillHeader))
 	scanner.Buffer(make([]byte, 0, 4096), maxSkillHeader)
-	description := ""
+	description = ""
 	inFront := false
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -187,7 +187,7 @@ func Invoke(caps Capabilities, skills []Skill, name string) (string, error) {
 
 // validSkillName reports whether name is one skill folder name.
 func validSkillName(name string) error {
-	if name == "" || name == "." || name == ".." || strings.HasPrefix(name, ".") || strings.ContainsAny(name, `/\`) {
+	if name == "" || name == "." || name == ".." || strings.HasPrefix(name, ".") || strings.ContainsAny(name, "/\\\x00\r\n\t ") {
 		return fmt.Errorf("%w: %q", ErrSkillName, name)
 	}
 	return nil

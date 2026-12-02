@@ -21,20 +21,22 @@ type contentBlock struct {
 }
 
 type runtimeMessage struct {
-	Type            string  `json:"type"`
-	Subtype         string  `json:"subtype"`
-	SessionID       string  `json:"session_id"`
-	ParentToolUseID *string `json:"parent_tool_use_id"`
-	Model           string  `json:"model"`
-	TaskID          string  `json:"task_id"`
-	RunID           string  `json:"run_id"`
-	ParentTaskID    string  `json:"parent_task_id"`
-	TaskType        string  `json:"task_type"`
-	Description     string  `json:"description"`
-	Status          string  `json:"status"`
-	State           string  `json:"state"`
-	Ambient         bool    `json:"ambient"`
-	SpawnDepth      int     `json:"spawn_depth"`
+	Type            string   `json:"type"`
+	Subtype         string   `json:"subtype"`
+	SessionID       string   `json:"session_id"`
+	ParentToolUseID *string  `json:"parent_tool_use_id"`
+	Model           string   `json:"model"`
+	Skills          []string `json:"skills"`
+	SlashCommands   []string `json:"slash_commands"`
+	TaskID          string   `json:"task_id"`
+	RunID           string   `json:"run_id"`
+	ParentTaskID    string   `json:"parent_task_id"`
+	TaskType        string   `json:"task_type"`
+	Description     string   `json:"description"`
+	Status          string   `json:"status"`
+	State           string   `json:"state"`
+	Ambient         bool     `json:"ambient"`
+	SpawnDepth      int      `json:"spawn_depth"`
 	Patch           struct {
 		Status string `json:"status"`
 	} `json:"patch"`
@@ -88,9 +90,18 @@ func (s *conversationState) frame(frame Frame) error {
 	case "system":
 		switch message.Subtype {
 		case "init":
+			if root && message.SessionID != "" {
+				s.skillSession = message.SessionID
+				s.skillNames = append([]string(nil), message.Skills...)
+				s.skillCommands = append([]string(nil), message.SlashCommands...)
+			}
 			// The model Claude reports here is what it resolved the chat's
 			// choice to. The chat keeps its choice, so a later start still
 			// follows Claude's default, and its effort is kept.
+		case "commands_changed":
+			if root {
+				s.skillSession, s.skillNames, s.skillCommands = "", nil, nil
+			}
 		case "session_state_changed":
 			s.sessionState = message.State
 			if message.State != "idle" {

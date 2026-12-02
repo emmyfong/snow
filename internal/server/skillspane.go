@@ -86,7 +86,11 @@ func readSkills(ctx sideContext) api.SkillsState {
 	}
 	connection := ""
 	if ctx.ConnectionID != "" {
-		c, e := clauderuntime.LoadConnection(ctx.ConnectionRoot, ctx.ConnectionID)
+		var c clauderuntime.Connection
+		e := connectionSkillRoot(ctx.ConnectionRoot, ctx.ConnectionID)
+		if e == nil {
+			c, e = clauderuntime.LoadConnection(ctx.ConnectionRoot, ctx.ConnectionID)
+		}
 		if e != nil {
 			st.Notice = e.Error()
 		} else {
@@ -103,7 +107,10 @@ func readSkills(ctx sideContext) api.SkillsState {
 	}
 	var runtime []clauderuntime.Skill
 	if ctx.ConnectionID != "" {
-		runtime, err = clauderuntime.Skills(connection, project)
+		err = skills.CheckFolders(connection, project)
+		if err == nil {
+			runtime, err = clauderuntime.Skills(connection, project)
+		}
 	}
 	if err != nil {
 		st.Notice = err.Error()
@@ -118,6 +125,10 @@ func readSkills(ctx sideContext) api.SkillsState {
 		}
 		state := skillState(row.Name, sources, runtime)
 		st.Rows = append(st.Rows, api.SkillRow{Name: row.Name, Copy: string(row.Status), State: state, Reason: row.Reason})
+	}
+	if err := st.Validate(); err != nil {
+		st.Rows = nil
+		st.Notice = "Skill list unavailable: " + err.Error()
 	}
 	return st
 }
