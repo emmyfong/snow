@@ -36,8 +36,15 @@ func (st *state) agentState(m *api.AgentState) {
 		if p.agent == m.State && p.doing == m.Doing {
 			return
 		}
+		// The layout carries only the state, so a tool-name change resends
+		// just the agent list.
+		stateChanged := p.agent != m.State
 		p.agent, p.doing = m.State, m.Doing
-		st.agentChanged(sess)
+		if stateChanged {
+			st.agentChanged(sess)
+		} else {
+			st.syncAgents()
+		}
 		return
 	}
 }

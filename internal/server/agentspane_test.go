@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -146,4 +147,62 @@ func countAgentTasks(groups []api.AgentTasks) int {
 		count += len(group.Tasks)
 	}
 	return count
+}
+
+// TestAgentsPaneProfile: an agents pane opened from a Claude Code pane keeps
+// that pane's profile, and a new window from it runs the host shell (#391).
+func TestAgentsPaneProfile(t *testing.T) {
+	_, c, source, _ := sidePaneFromNativeAgent(t)
+	c.Send(&api.Command{Op: api.OpOpen, Target: source.ID, Args: map[string]string{api.ArgKind: api.PaneAgents}})
+	l := nextLayout(t, c, func(l *api.Layout) bool {
+		for _, p := range shownPanes(l) {
+			if p.Kind == api.PaneAgents {
+				return true
+			}
+		}
+		return false
+	})
+	var pane api.PaneInfo
+	for _, p := range shownPanes(l) {
+		if p.Kind == api.PaneAgents {
+			pane = p
+		}
+	}
+	if pane.Profile != source.Profile {
+		t.Fatalf("source profile lost: %+v", pane)
+	}
+	c.Send(&api.Command{Op: api.OpNewWindow, Args: map[string]string{api.ArgKind: api.PaneTerminal}})
+	l = nextLayout(t, c, func(l *api.Layout) bool { return len(l.Windows) == 2 })
+	if p := shownPanes(l)[0]; p.Profile != hostShell().Name {
+		t.Fatalf("new window from agents pane has profile %q, want the host shell %q", p.Profile, hostShell().Name)
+	}
+}
+
+// TestBoundedAgentTasksStaysWithinBudget: the estimate of the bounded state
+// must match its encoding, so many small chats never exceed the budget.
+func TestBoundedAgentTasksStaysWithinBudget(t *testing.T) {
+	var groups []api.AgentTasks
+	for pane := 1; pane <= 5000; pane++ {
+		groups = append(groups, api.AgentTasks{Pane: pane, Tasks: []api.RuntimeTask{
+			{ID: fmt.Sprintf("t%d", pane), Run: "r", Description: strings.Repeat("y", 200), State: "running"},
+		}})
+	}
+	tasks, omitted, err := boundedAgentTasks(groups)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(api.AgentsState{Tasks: tasks, OmittedTasks: omitted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(encoded) > agentsStateBudget {
+		t.Fatalf("bounded state is %d bytes, budget %d", len(encoded), agentsStateBudget)
+	}
+	kept := 0
+	for _, g := range tasks {
+		kept += len(g.Tasks)
+	}
+	if kept+omitted != 5000 {
+		t.Fatalf("kept %d and omitted %d tasks, want 5000 in total", kept, omitted)
+	}
 }

@@ -14,8 +14,8 @@ import (
 // ErrInvalidAgentTask means an agents pane task stop is incomplete or stale.
 var ErrInvalidAgentTask = errors.New("server: invalid agent task")
 
-// agentsStateBudget leaves room for the side-pane envelope's base64 encoding
-// and other frame fields.
+// agentsStateBudget is half the protocol frame. It leaves room for the
+// side-pane envelope and other frame fields, far below the frame limit.
 const agentsStateBudget = api.MaxFrameSize / 2
 
 // agentsKind is the session's live list of agents.
@@ -65,22 +65,13 @@ func (p *agentsPane) stopInput(args map[string]string) (api.ChatInput, error) {
 			if task.ID != id {
 				continue
 			}
-			if task.Run != run || task.State == "stopping" || terminalRuntimeTask(task.State) {
+			if task.Run != run || !task.CanStop() {
 				return api.ChatInput{}, fmt.Errorf("%w: task %q is no longer available to stop", ErrInvalidAgentTask, id)
 			}
 			return api.ChatInput{Pane: chatPane, Kind: api.ChatInputStopTask, ID: id, Run: run}, nil
 		}
 	}
 	return api.ChatInput{}, fmt.Errorf("%w: task %q is not in the agents pane", ErrInvalidAgentTask, id)
-}
-
-func terminalRuntimeTask(state string) bool {
-	switch state {
-	case "completed", "failed", "killed", "stopped":
-		return true
-	default:
-		return false
-	}
 }
 
 // stopTask applies a selected task stop to its chat without blocking the
@@ -103,7 +94,7 @@ func (st *state) stopTask(c *client, side *pane, action *api.SidePaneAction) {
 	}
 	found := false
 	for _, task := range chat.chat.snap.Runtime.Tasks {
-		if task.ID == in.ID && task.Run == in.Run && task.State != "stopping" && !terminalRuntimeTask(task.State) {
+		if task.ID == in.ID && task.Run == in.Run && task.CanStop() {
 			found = true
 			break
 		}
@@ -177,7 +168,7 @@ func boundedAgentTasks(groups []api.AgentTasks) ([]api.AgentTasks, int, error) {
 		if err != nil {
 			return nil, 0, fmt.Errorf("marshal agent task group %d: %w", group.Pane, err)
 		}
-		groupSize := len(base) - 2 // replace the empty task array with its items
+		groupSize := len(base) // the brackets of the task array stay in the output
 		if len(out) > 0 {
 			groupSize++ // separator in the top-level tasks array
 		}
@@ -188,9 +179,9 @@ func boundedAgentTasks(groups []api.AgentTasks) ([]api.AgentTasks, int, error) {
 			if err != nil {
 				return nil, 0, fmt.Errorf("marshal runtime task %q: %w", task.ID, err)
 			}
-			delta := len(encoded) - 2 // replace the empty task array
+			delta := len(encoded)
 			if len(included) > 0 {
-				delta = len(encoded) + 1 // task separator and task data
+				delta++ // task separator
 			}
 			if candidateSize+delta+reserve > agentsStateBudget {
 				omitted++

@@ -57,7 +57,10 @@ func TestAgentStateInLayout(t *testing.T) {
 	}
 }
 
-func TestAgentDoingUpdatesAndClears(t *testing.T) {
+// TestAgentDoingServer: a hook report sets the tool name on the Claude Code
+// pane's agent row, a Doing-only change resends only the agent list, and user
+// input or a stop clears it.
+func TestAgentDoingServer(t *testing.T) {
 	s := newTestServer(t)
 	c, first := attachNoPrompt(t, s)
 	at := time.Now()
@@ -68,11 +71,12 @@ func TestAgentDoingUpdatesAndClears(t *testing.T) {
 	if m.Agents[0].Doing != "Bash" {
 		t.Fatalf("Doing = %q, want Bash", m.Agents[0].Doing)
 	}
-	// A hook can report a new tool without changing the agent state.
+	// A hook can report a new tool without changing the agent state. The
+	// layout carries only the state, so only the agent list is resent.
 	s.call(func(st *state) {
 		st.agentState(&api.AgentState{Pane: first, State: api.AgentWorking, Doing: "Read", At: at.Add(time.Second)})
 	})
-	nextAgentList(t, c, func(list *api.AgentList) bool { return len(list.Agents) > 0 && list.Agents[0].Doing == "Read" })
+	nextAgentListOnly(t, c, func(list *api.AgentList) bool { return len(list.Agents) > 0 && list.Agents[0].Doing == "Read" })
 	s.call(func(st *state) { st.userTyped(st.sessions["work"], st.sessions["work"].windows[0].panes[first]) })
 	// User input only clears stale activity when answering a waiting state.
 	s.call(func(st *state) {
@@ -82,6 +86,28 @@ func TestAgentDoingUpdatesAndClears(t *testing.T) {
 		st.userTyped(st.sessions["work"], p)
 	})
 	nextAgentList(t, c, func(list *api.AgentList) bool { return len(list.Agents) > 0 && list.Agents[0].Doing == "" })
+}
+
+// nextAgentListOnly is nextAgentList, and it fails when a layout arrives first.
+func nextAgentListOnly(t *testing.T, c *apitest.Client, match func(*api.AgentList) bool) *api.AgentList {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		m, err := c.Next(time.Until(deadline))
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch m := m.(type) {
+		case *api.Layout:
+			t.Fatal("a Doing-only change resent the layout")
+		case *api.AgentList:
+			if match(m) {
+				return m
+			}
+		}
+	}
+	t.Fatal("timed out waiting for agent list")
+	return nil
 }
 
 func nextAgentList(t *testing.T, c *apitest.Client, match func(*api.AgentList) bool) *api.AgentList {
