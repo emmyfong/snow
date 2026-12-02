@@ -470,3 +470,87 @@ func TestThemeBackgroundValues(t *testing.T) {
 		})
 	}
 }
+
+func TestDescribeTypeMismatchDecoderAliases(t *testing.T) {
+	tests := []struct {
+		name string
+		want string
+	}{
+		{"float", "expected a decimal number, found text"},
+		{"map", "expected a table, found text"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			msg := "incompatible types: TOML value has type string; destination has type " + tt.name
+			if got := describeTypeMismatch(msg); got != tt.want {
+				t.Errorf("describeTypeMismatch(%q) = %q, want %q", msg, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestConfigTypeErrorsUsePlainLanguage(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		key  string
+		msg  string
+	}{
+		{"number instead of text", "[keys]\nprefix = 5\n", "keys.prefix", "expected text, found a number"},
+		{"text instead of integer", "[scrollback]\nlines = \"many\"\n", "scrollback.lines", "expected a whole number, found text"},
+		{"decimal instead of integer", "[scrollback]\nlines = 2.5\n", "scrollback.lines", "expected a whole number, found a decimal number"},
+		{"text instead of boolean", "[sessions]\nsave = \"yes\"\n", "sessions.save", "expected a true or false value, found text"},
+		{"date instead of text", "[keys]\nprefix = 2026-11-30\n", "keys.prefix", "expected text, found a date or time"},
+		{"list instead of text", "[keys]\nprefix = [\"C-b\"]\n", "keys.prefix", "expected text, found a list"},
+		{"text instead of list", "[provider.example]\nmodels = \"one\"\n", "provider.example.models", "expected a list, found text"},
+		{"list item", "[provider.example]\nmodels = [\"one\", 5]\n", "provider.example.models", "expected text, found a number"},
+		{"table instead of text", "[keys]\nprefix = { key = \"C-b\" }\n", "keys.prefix", "expected text, found a table"},
+		{"number instead of provider table", "[provider]\nexample = 5\n", "provider.example", "expected a table, found a number"},
+		{"number instead of settings group", "# config\nkeys = 5\n", "keys", "expected a table, found a number"},
+		{"table array instead of settings group", "# config\n[[keys]]\n", "keys", "expected a table, found a list of tables"},
+		{"quoted binding", "[keys.bind]\n\"|\" = false\n", `keys.bind."|"`, "expected text, found a true or false value"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeConfig(t, tt.body)
+			_, err := Load(path)
+			var ce *Error
+			if !errors.As(err, &ce) {
+				t.Fatalf("Load error = %v, want *config.Error", err)
+			}
+			want := fmt.Sprintf("%s: line 2: key %q: %s", path, tt.key, tt.msg)
+			if err.Error() != want {
+				t.Errorf("Load error = %q, want %q", err, want)
+			}
+			if ce.Path != path || ce.Line != 2 || ce.Key != tt.key {
+				t.Errorf("file %q, line %d, key %q; want %q, line 2, key %q", ce.Path, ce.Line, ce.Key, path, tt.key)
+			}
+			if errors.Unwrap(err) == nil {
+				t.Error("Load error has no wrapped decoder error")
+			}
+		})
+	}
+
+	t.Run("missing line", func(t *testing.T) {
+		cause := errors.New(`toml: (last key "keys.prefix"): incompatible types: TOML value has type int64; destination has type string`)
+		got := typeError(cause)
+		if got.Line != 0 || got.Key != "keys.prefix" || got.Msg != "expected text, found a number" {
+			t.Errorf("typeError returned line %d, key %q, and message %q", got.Line, got.Key, got.Msg)
+		}
+		if !errors.Is(got, cause) {
+			t.Error("typeError did not wrap the cause")
+		}
+	})
+
+	t.Run("unrecognized mismatch", func(t *testing.T) {
+		const detail = "incompatible types: TOML value has type custom.value; destination has type string"
+		cause := errors.New(`toml: line 2 (last key "keys.prefix"): ` + detail)
+		got := typeError(cause)
+		if got.Line != 2 || got.Key != "keys.prefix" || got.Msg != detail {
+			t.Errorf("typeError returned line %d, key %q, and message %q", got.Line, got.Key, got.Msg)
+		}
+		if !errors.Is(got, cause) {
+			t.Error("typeError did not wrap the cause")
+		}
+	})
+}
