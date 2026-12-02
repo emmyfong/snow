@@ -47,6 +47,8 @@ type FilesState struct {
 	Omitted  int    `json:"omitted,omitempty"` // entries left out past the bounds
 	// Error is the last failure, such as a folder that could not be read.
 	Error string `json:"error,omitempty"`
+	// ReadError identifies Error as a folder listing failure.
+	ReadError bool `json:"read_error,omitempty"`
 }
 
 // FilesFolder is one expanded folder's children.

@@ -123,6 +123,8 @@ func (m *Model) messageRows(n int) []string {
 	switch {
 	case !m.loaded:
 		out = append(out, " "+muted.Render("Reading the folder..."))
+	case empty && m.st.Error != "" && !m.st.ReadError:
+		out = append(out, m.errorRow(ui.PlainLine(m.st.Error)))
 	case empty && m.st.Error != "":
 		out = append(out, m.errorRow("Snow cannot read this folder."))
 		reason := ui.WrapText(ui.PlainLine(m.st.Error), m.width-1)

@@ -174,6 +174,7 @@ func (w *filesWorker) run(ctx context.Context, jobs <-chan filesJob) {
 			// action's outcome stays until the next action.
 			if next.Error == "" {
 				next.Error = w.cur.Error
+				next.ReadError = w.cur.ReadError
 			}
 			w.publish(next, false, false)
 		}
@@ -190,6 +191,7 @@ func (w *filesWorker) do(ctx context.Context, j filesJob) {
 	next := w.read(ctx)
 	if err != nil {
 		next.Error = err.Error()
+		next.ReadError = false
 	}
 	w.publish(next, true, true)
 }
@@ -256,6 +258,7 @@ func (w *filesWorker) read(ctx context.Context) api.FilesState {
 		if err != nil {
 			if next.Error == "" {
 				next.Error = err.Error()
+				next.ReadError = true
 			}
 			continue
 		}

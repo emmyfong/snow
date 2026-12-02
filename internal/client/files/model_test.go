@@ -317,8 +317,9 @@ func TestFilesPaneGolden(t *testing.T) {
 				golden.RequireEqual(t, strings.Join(m.View(), "\n"))
 				t.Run("empty_error", func(t *testing.T) {
 					m.SetState(api.FilesState{
-						Folder: "/home/u/proj",
-						Error:  "open /home/u/projects/example/components/very-long-directory-name/output: permission denied",
+						Folder:    "/home/u/proj",
+						ReadError: true,
+						Error:     "open /home/u/projects/example/components/very-long-directory-name/output: permission denied",
 					})
 					golden.RequireEqual(t, strings.Join(m.View(), "\n"))
 				})
@@ -440,7 +441,7 @@ func TestFilesErrorExplainsEmptyFolder(t *testing.T) {
 		{name: "with omissions", width: 36, height: 8, reason: reason, omitted: 3, wantRetry: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m := model(api.FilesState{Folder: "/home/u/proj", Error: tc.reason, Omitted: tc.omitted}, tc.width, tc.height)
+			m := model(api.FilesState{Folder: "/home/u/proj", Error: tc.reason, ReadError: true, Omitted: tc.omitted}, tc.width, tc.height)
 			rows := m.View()
 			if len(rows) != tc.height {
 				t.Fatalf("view has %d rows, want %d", len(rows), tc.height)
