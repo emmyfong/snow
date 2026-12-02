@@ -32,8 +32,10 @@ type sidePane interface {
 
 // sideContext is what a side pane gets when it opens.
 type sideContext struct {
-	Pane   int
-	Folder string // the folder of the pane it opened from, or the session's
+	ConnectionRoot string
+	ConnectionID   string
+	Pane           int
+	Folder         string // the folder of the pane it opened from, or the session's
 	// Profile is the profile of the pane it opened from, for the folder's
 	// distribution and for finding its conversation.
 	Profile string
@@ -87,7 +89,7 @@ type paneKinds struct {
 // sideKinds returns Snow's own side kinds, with each of extra in place of
 // the one of its name, or added after them.
 func sideKinds(extra []sideKind) []sideKind {
-	kinds := []sideKind{gitKind(), filesKind(), viewerKind(), usageKind(), contextKind()}
+	kinds := []sideKind{gitKind(), filesKind(), viewerKind(), usageKind(), contextKind(), skillsKind()}
 	for _, x := range extra {
 		i := slices.IndexFunc(kinds, func(k sideKind) bool { return k.Name == x.Name })
 		if i < 0 {
@@ -155,7 +157,17 @@ func (s *Server) openSide(st *state, id int, kind, profile, folder, conversation
 		conversations = s.opts.Chat.Store
 	}
 	distro, _ := s.profileDistro(profile)
+	connectionRoot, connectionID := "", ""
+	if s.opts.Chat != nil && s.opts.Chat.Runtime != nil {
+		connectionRoot = s.opts.Chat.Runtime.Root
+		for _, sess := range st.sessions {
+			if _, source := sess.findPane(from); source != nil && source.chat != nil && source.chat.snap.Runtime != nil {
+				connectionID = source.chat.snap.Runtime.Connection
+			}
+		}
+	}
 	sp, err := sk.Open(sideContext{
+		ConnectionRoot: connectionRoot, ConnectionID: connectionID,
 		Pane: id, Folder: folder, Profile: profile, Distro: distro, Agent: st.marks.agent,
 		Conversation: conversation, Conversations: conversations,
 		WorktreeInUse: st.worktreeInUse,

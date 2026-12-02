@@ -1,0 +1,97 @@
+// Package skills draws the skills pane from the server's folder comparison.
+package skills
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/emmyfong/snow/internal/client/theme"
+	"github.com/emmyfong/snow/internal/client/ui"
+	"github.com/emmyfong/snow/pkg/api"
+)
+
+// Model is the client half of a skills pane.
+type Model struct {
+	id            int
+	th            theme.Theme
+	width, height int
+	st            api.SkillsState
+	selected      int
+}
+
+// New returns a skills pane for id.
+func New(id int, th theme.Theme) *Model { return &Model{id: id, th: th} }
+
+// SetSize sets the available cell dimensions.
+func (m *Model) SetSize(w, h int) { m.width, m.height = w, h }
+
+// SetTheme changes the pane's colors.
+func (m *Model) SetTheme(th theme.Theme) { m.th = th }
+
+// SetState takes a server snapshot.
+func (m *Model) SetState(st api.SkillsState) {
+	m.st = st
+	m.selected = min(m.selected, max(len(st.Rows)-1, 0))
+}
+
+// Cursor reports that the pane has no text cursor.
+func (*Model) Cursor() (int, int, bool) { return 0, 0, false }
+
+// Paste accepts no text.
+func (*Model) Paste(string) {}
+
+// Animating reports that the pane needs no animation ticks.
+func (*Model) Animating() bool { return false }
+
+// Tick advances no animation.
+func (*Model) Tick() {}
+
+// Scroll selects the next visible skill.
+func (m *Model) Scroll(rows int) { m.selected = max(0, min(m.selected-rows, len(m.st.Rows)-1)) }
+
+// Key selects a row or activates its supported control.
+func (m *Model) Key(k tea.Key) api.Message {
+	switch k.String() {
+	case "up", "k":
+		m.Scroll(1)
+	case "down", "j":
+		m.Scroll(-1)
+	case "enter", "space":
+		return m.activate()
+	case "r":
+		return &api.SidePaneAction{Pane: m.id, Action: "refresh"}
+	}
+	return nil
+}
+
+// Click selects a visible row or activates its control.
+func (m *Model) Click(x, y int) api.Message {
+	if y >= 5 && y < 5+m.listHeight() {
+		i := m.first() + y - 5
+		if i < len(m.st.Rows) {
+			m.selected = i
+		}
+		return nil
+	}
+	if y == m.buttonY() && x >= 1 && x < 18 && m.width >= 24 {
+		return m.activate()
+	}
+	return nil
+}
+func (m *Model) activate() api.Message {
+	if len(m.st.Rows) == 0 {
+		return nil
+	}
+	r := m.st.Rows[m.selected]
+	if r.Reason != "" || !r.Switch {
+		return nil
+	}
+	on := "true"
+	if r.On {
+		on = "false"
+	}
+	return &api.SidePaneAction{Pane: m.id, Action: "toggle", Args: map[string]string{"name": r.Name, "on": on}}
+}
+func (m *Model) listHeight() int {
+	return max(m.height-10-len(ui.WrapText("Scope: "+m.st.Scope+". "+m.st.Applies, max(m.width-4, 1))), 1)
+}
+func (m *Model) first() int   { return max(m.selected-m.listHeight()+1, 0) }
+func (m *Model) buttonY() int { return 6 + m.listHeight() }
