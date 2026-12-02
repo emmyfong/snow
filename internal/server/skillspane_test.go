@@ -1,19 +1,19 @@
 package server
 
 import (
-	"github.com/emmyfong/snow/internal/clauderuntime"
-	"github.com/emmyfong/snow/internal/skills"
-	"github.com/emmyfong/snow/pkg/api"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/emmyfong/snow/internal/skills"
+	"github.com/emmyfong/snow/pkg/api"
 )
 
 func TestSkillControlScope(t *testing.T) {
 	p := &skillsPane{state: api.SkillsState{Scope: "project", Applies: skillsApplies}}
 	st := p.State().(*api.SkillsState)
-	if st.Scope != "project" || !strings.Contains(st.Applies, "existing conversation") {
+	if st.Scope != "project" || !strings.Contains(st.Applies, "next Claude process") || !strings.Contains(st.Applies, "Existing conversation instructions remain") {
 		t.Fatalf("scope: %+v", st)
 	}
 }
@@ -26,23 +26,25 @@ func TestUnsupportedSkillToggle(t *testing.T) {
 		t.Fatalf("state %+v", p.state)
 	}
 }
-func TestSkillStateJoin(t *testing.T) {
-	for _, tt := range []struct {
-		name    string
-		runtime []clauderuntime.Skill
-		want    string
-	}{
-		{"missing", nil, "unknown"},
-		{"match", []clauderuntime.Skill{{Name: "demo", Source: "/project", State: clauderuntime.SkillInstalled}}, "installed"},
-		{"other source", []clauderuntime.Skill{{Name: "demo", Source: "/other", State: clauderuntime.SkillEnabled}}, "unknown"},
-		{"duplicate", []clauderuntime.Skill{{Name: "demo", Source: "/project", State: clauderuntime.SkillInstalled}, {Name: "demo", Source: "/project", State: clauderuntime.SkillInstalled}}, "unknown"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := skillState("demo", []string{"/project"}, tt.runtime); got != tt.want {
-				t.Fatalf("%q want %q", got, tt.want)
-			}
-		})
+func TestSkillDiskCopyDoesNotImplyRuntimeState(t *testing.T) {
+	ctx := sideContext{Folder: t.TempDir()}
+	dir := filepath.Join(skills.ProjectDir(ctx.Folder), "only-in-this-test")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("on disk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state := readSkills(ctx)
+	for _, row := range state.Rows {
+		if row.Name == "only-in-this-test" {
+			if row.State != "unknown" || row.Copy != "project only" {
+				t.Fatalf("disk state: %+v", row)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing disk skill: %+v", state)
 }
 
 func TestSkillsPaneProfile(t *testing.T) {

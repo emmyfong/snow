@@ -1,7 +1,7 @@
 package clauderuntime
 
 import (
-	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
+
+	"go.yaml.in/yaml/v4"
 )
 
 // SkillState is what a runtime reports about a skill.
@@ -43,6 +46,8 @@ func (s SkillState) StateOrUnknown() SkillState {
 // Skill is one skill a runtime reports.
 type Skill struct {
 	Name        string     // the skill folder's name
+	CommandName string     // the runtime command name; empty when it cannot be resolved safely
+	Namespace   string     // explicit plugin namespace, if any
 	Source      string     // the skills folder that holds it
 	Description string     // from the SKILL.md front matter, or ""
 	State       SkillState // what the runtime reports
@@ -93,7 +98,7 @@ func Skills(connectionDir, projectDir string) ([]Skill, error) {
 			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 				continue
 			}
-			description, err := readSkillHeader(filepath.Join(dir, e.Name()))
+			command, description, err := readSkillHeader(filepath.Join(dir, e.Name()))
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
@@ -101,7 +106,7 @@ func Skills(connectionDir, projectDir string) ([]Skill, error) {
 				return nil, fmt.Errorf("read skill %s: %w", e.Name(), err)
 			}
 			skills = append(skills, Skill{
-				Name: e.Name(), Source: dir, Description: description, State: SkillInstalled,
+				Name: e.Name(), CommandName: command, Source: dir, Description: description, State: SkillInstalled,
 			})
 		}
 	}
@@ -114,53 +119,73 @@ func Skills(connectionDir, projectDir string) ([]Skill, error) {
 	return skills, nil
 }
 
-// readSkillHeader reads description from a SKILL.md front matter. It reads
-// the top of the file only, never the whole skill.
-func readSkillHeader(dir string) (description string, err error) {
+// readSkillHeader reads command identity and description from front matter.
+// An unresolved header keeps the folder listed but cannot authorize dispatch.
+func readSkillHeader(dir string) (command, description string, err error) {
 	name := filepath.Join(dir, "SKILL.md")
 	info, err := os.Lstat(name)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("skill header is not a regular file: %s", name)
+		return "", "", fmt.Errorf("skill header is not a regular file: %s", name)
 	}
 	f, err := os.Open(name)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
-	scanner := bufio.NewScanner(io.LimitReader(f, maxSkillHeader))
-	scanner.Buffer(make([]byte, 0, 4096), maxSkillHeader)
-	description = ""
-	inFront := false
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "---" {
-			if inFront {
-				break
-			}
-			inFront = true
-			continue
-		}
-		if !inFront {
+	data, err := io.ReadAll(io.LimitReader(f, maxSkillHeader))
+	if err != nil {
+		return "", "", err
+	}
+	fields, _, err := skillMetadata(data)
+	if err != nil {
+		return "", "", nil
+	}
+	command = skillCommandName(filepath.Base(dir), fields)
+	description, _ = fields["description"].(string)
+	return command, description, nil
+}
+
+func skillMetadata(data []byte) (map[string]any, []byte, error) {
+	first, rest, _ := bytes.Cut(data, []byte("\n"))
+	if string(bytes.TrimSuffix(first, []byte("\r"))) != "---" {
+		return nil, data, nil
+	}
+	for remaining := rest; len(remaining) > 0; {
+		line, next, _ := bytes.Cut(remaining, []byte("\n"))
+		headerSize := len(rest) - len(remaining)
+		if len(first)+headerSize+len(line)+1 > maxSkillHeader {
 			break
 		}
-		key, value, ok := strings.Cut(line, ":")
-		if ok && strings.TrimSpace(key) == "description" {
-			description = strings.Trim(strings.TrimSpace(value), `"'`)
+		if string(bytes.TrimSuffix(line, []byte("\r"))) == "---" {
+			var fields map[string]any
+			if err := yaml.Unmarshal(rest[:headerSize], &fields); err != nil {
+				return nil, nil, fmt.Errorf("read skill front matter: %w", err)
+			}
+			return fields, next, nil
 		}
+		remaining = next
 	}
-	if err := scanner.Err(); err != nil {
-		return "", err
+	return nil, nil, errors.New("skill front matter is unterminated or too large")
+}
+
+func skillCommandName(folder string, fields map[string]any) string {
+	command := folder
+	if value, present := fields["name"]; present {
+		command, _ = value.(string)
 	}
-	return description, nil
+	if validCommandName(command) != nil {
+		return ""
+	}
+	return command
 }
 
 // Invoke returns the command that invokes name in the runtime. It accepts
-// "/skill:name" or "skill:name". It returns ErrSkillUnavailable for a runtime
-// without a verified invocation path or a name that is not in skills, and
-// ErrSkillAmbiguous when two skills share the name.
+// "/skill:name" or "skill:name", using the folder key or runtime command name.
+// It returns ErrSkillUnavailable for an unresolved command and ErrSkillAmbiguous
+// when the selection or its command target identifies more than one source.
 func Invoke(caps Capabilities, skills []Skill, name string) (string, error) {
 	if caps.Version != ReferenceVersion {
 		return "", fmt.Errorf("%w: runtime version %q", ErrSkillUnavailable, caps.Version)
@@ -170,19 +195,46 @@ func Invoke(caps Capabilities, skills []Skill, name string) (string, error) {
 	if err := validSkillName(name); err != nil {
 		return "", err
 	}
-	found := 0
+	var matches []Skill
 	for _, s := range skills {
-		if s.Name == name {
-			found++
+		if s.Name == name || s.CommandName == name {
+			matches = append(matches, s)
 		}
 	}
 	switch {
-	case found == 0:
+	case len(matches) == 0:
 		return "", fmt.Errorf("%w: no skill named %q", ErrSkillUnavailable, name)
-	case found > 1:
-		return "", fmt.Errorf("%w: %d skills named %q", ErrSkillAmbiguous, found, name)
+	case len(matches) > 1:
+		return "", fmt.Errorf("%w: %d skills named %q", ErrSkillAmbiguous, len(matches), name)
 	}
-	return "/" + name, nil
+	skill := matches[0]
+	command := skill.CommandName
+	if validCommandName(command) != nil {
+		return "", fmt.Errorf("%w: skill %q has no valid command name", ErrSkillUnavailable, matches[0].Name)
+	}
+	found := 0
+	for _, s := range skills {
+		if s.CommandName == command && s.Namespace == skill.Namespace {
+			found++
+		}
+	}
+	if found > 1 {
+		return "", fmt.Errorf("%w: %d skills use command %q", ErrSkillAmbiguous, found, command)
+	}
+	if skill.Namespace != "" {
+		command = skill.Namespace + ":" + command
+	}
+	return "/" + command, nil
+}
+
+func validCommandName(name string) error {
+	if err := validSkillName(name); err != nil {
+		return err
+	}
+	if strings.ContainsAny(name, "[](),:<>") || strings.ContainsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return fmt.Errorf("%w: %q", ErrSkillName, name)
+	}
+	return nil
 }
 
 // validSkillName reports whether name is one skill folder name.

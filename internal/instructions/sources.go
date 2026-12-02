@@ -56,10 +56,11 @@ type Source struct {
 
 // Options selects the folder and the runtime's report.
 type Options struct {
-	Folder    string              // the project folder, in the form the user sees
-	ConfigDir string              // the Snow connection's config folder, or ""
-	Resolve   func(string) string // maps a user path to the path Snow reads; nil keeps it
-	Observed  []string            // paths the runtime reported loading, in either form
+	Folder    string                 // the project folder, in the form the user sees
+	ConfigDir string                 // the Snow connection's config folder, or ""
+	Resolve   func(string) string    // maps a user path to the path Snow reads; nil keeps it
+	Join      func(...string) string // joins paths in the runtime's filesystem
+	Observed  []string               // paths the runtime reported loading, in either form
 }
 
 // Sources returns the instruction files for opts, in load order. A missing
@@ -72,6 +73,10 @@ func Sources(opts Options) ([]Source, error) {
 	if resolve == nil {
 		resolve = func(p string) string { return p }
 	}
+	join := opts.Join
+	if join == nil {
+		join = filepath.Join
+	}
 	var sources []Source
 	add := func(path string, scope Scope) {
 		s, ok := readSource(opts.Observed, resolve, path, scope)
@@ -81,13 +86,13 @@ func Sources(opts Options) ([]Source, error) {
 	}
 
 	if opts.ConfigDir != "" {
-		add(filepath.Join(opts.ConfigDir, "CLAUDE.md"), User)
+		add(join(opts.ConfigDir, "CLAUDE.md"), User)
 	}
-	add(filepath.Join(opts.Folder, "CLAUDE.md"), Project)
-	add(filepath.Join(opts.Folder, ".claude", "CLAUDE.md"), Project)
-	add(filepath.Join(opts.Folder, "CLAUDE.local.md"), Project)
+	add(join(opts.Folder, "CLAUDE.md"), Project)
+	add(join(opts.Folder, ".claude", "CLAUDE.md"), Project)
+	add(join(opts.Folder, "CLAUDE.local.md"), Project)
 
-	rules := filepath.Join(opts.Folder, ".claude", "rules")
+	rules := join(opts.Folder, ".claude", "rules")
 	entries, err := os.ReadDir(resolve(rules))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -108,7 +113,7 @@ func Sources(opts Options) ([]Source, error) {
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			add(filepath.Join(rules, name), Project)
+			add(join(rules, name), Project)
 		}
 	}
 

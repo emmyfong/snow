@@ -32,6 +32,8 @@ type RunOptions struct {
 	// empty for Claude's choice.
 	Model, Effort string
 	MCP           map[string]MCPServer
+	// SkillPlugin is the absolute path to Snow's temporary skills-only plugin.
+	SkillPlugin string
 }
 
 // ChatLaunch builds the official SDK's native streaming/control invocation.
@@ -61,6 +63,12 @@ func (p Profile) ChatLaunch(program shell.Profile, folder, key string, options R
 	l.Args = append(l.Args, "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
 		"--include-partial-messages", "--permission-prompt-tool", "stdio", "--permission-mode", "default",
 		"--strict-mcp-config", "--mcp-config", string(mcp))
+	if options.SkillPlugin != "" {
+		if p.Distro != "" || !filepath.IsAbs(options.SkillPlugin) {
+			return shell.Launch{}, fmt.Errorf("%w: a skill plugin needs an absolute native path", ErrProfile)
+		}
+		l.Args = append(l.Args, "--plugin-dir", options.SkillPlugin)
+	}
 	if options.Resume != "" {
 		l.Args = append(l.Args, "--resume="+options.Resume)
 	}

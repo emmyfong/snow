@@ -17,9 +17,6 @@ type ConversationOptions struct {
 	Snapshot api.ChatSnapshot
 	Start    func(context.Context, StartRequest) (*Client, error)
 	Events   func(api.ChatEvent)
-	// SkillCatalog reads the selected connection and project roots. It runs on
-	// the Input caller, never on the conversation actor or server state owner.
-	SkillCatalog func() ([]Skill, error)
 }
 
 // StartRequest is what a new Claude process starts with: the session to
@@ -31,22 +28,20 @@ type StartRequest struct {
 // Conversation owns a Claude chat's queue and controls. Claude owns model
 // history and tool execution; Snow stores only its display and session binding.
 type Conversation struct {
-	id, agent    string
-	skillCatalog func() ([]Skill, error)
-	commands     chan conversationCommand
-	done         chan struct{}
-	final        api.ChatSnapshot // read after done closes
-	finalErr     error            // read after done closes
+	id, agent string
+	commands  chan conversationCommand
+	done      chan struct{}
+	final     api.ChatSnapshot // read after done closes
+	finalErr  error            // read after done closes
 }
 
 type conversationCommand struct {
-	input        api.ChatInput
-	skillCommand string
-	reply        chan error
-	snap         chan api.ChatSnapshot
-	close        bool
-	authPause    bool
-	authResume   bool
+	input      api.ChatInput
+	reply      chan error
+	snap       chan api.ChatSnapshot
+	close      bool
+	authPause  bool
+	authResume bool
 }
 
 // NewConversation starts a paused controller. It launches no runtime or model
@@ -60,7 +55,7 @@ func NewConversation(options ConversationOptions) (*Conversation, error) {
 		return nil, fmt.Errorf("%w: the saved runtime run has no verified end; recovery is not available", ErrControl)
 	}
 	c := &Conversation{id: options.Writer.ID(), agent: "claude-" + rand.Text(),
-		commands: make(chan conversationCommand), done: make(chan struct{}), skillCatalog: options.SkillCatalog}
+		commands: make(chan conversationCommand), done: make(chan struct{})}
 	snapshot := options.Snapshot
 	info := *snapshot.Runtime
 	info.Tasks = nil
@@ -190,7 +185,7 @@ func (s *conversationState) loop() {
 				}
 				s.stop(nil)
 			} else {
-				command.reply <- s.input(command.input, command.skillCommand)
+				command.reply <- s.input(command.input)
 			}
 		case client := <-s.ready:
 			s.skillSession, s.skillNames, s.skillCommands = "", nil, nil

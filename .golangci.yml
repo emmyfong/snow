@@ -82,6 +82,7 @@ linters:
             - github.com/emmyfong/snow/internal/private
             - github.com/emmyfong/snow/internal/convstore
             - github.com/emmyfong/snow/pkg/api
+            - go.yaml.in/yaml/v4$ # Claude skill front matter
         tools-know-only-shell:
           files: ["**/internal/tool/**", "!$test"]
           deny:

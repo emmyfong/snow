@@ -1,36 +1,24 @@
 package server
 
 import (
-	"fmt"
 	"path/filepath"
 
 	"github.com/emmyfong/snow/internal/clauderuntime"
-	"github.com/emmyfong/snow/internal/files"
 	"github.com/emmyfong/snow/internal/skills"
 )
 
-// runtimeSkills runs on the input reader, outside both state-owner goroutines.
-func (s *Server) runtimeSkills(facts runtimeFacts, id string) ([]clauderuntime.Skill, error) {
-	if err := connectionSkillRoot(s.opts.Chat.Runtime.Root, id); err != nil {
-		return nil, err
+func paneClaudeProfile(root, id string) (clauderuntime.Profile, error) {
+	if _, err := clauderuntime.NewProfile(root, id, clauderuntime.Subscription); err != nil {
+		return clauderuntime.Profile{}, err
 	}
-	connection, err := s.runtimeConnection(facts, id)
+	if err := connectionSkillRoot(root, id); err != nil {
+		return clauderuntime.Profile{}, err
+	}
+	conn, err := clauderuntime.LoadConnection(root, id)
 	if err != nil {
-		return nil, err
+		return clauderuntime.Profile{}, err
 	}
-	profile, err := clauderuntime.ProfileFor(s.opts.Chat.Runtime.Root, connection)
-	if err != nil {
-		return nil, err
-	}
-	if profile.Distro != "" {
-		return nil, fmt.Errorf("%w: this WSL connection's skill root cannot be verified from this host", clauderuntime.ErrSkillUnavailable)
-	}
-	connectionDir := clauderuntime.SkillDir(profile)
-	projectDir := skills.ProjectDir(files.OSPath(facts.folder, facts.host.Distro))
-	if err := skills.CheckFolders(connectionDir, projectDir); err != nil {
-		return nil, err
-	}
-	return clauderuntime.Skills(connectionDir, projectDir)
+	return clauderuntime.ProfileFor(root, conn)
 }
 
 func connectionSkillRoot(root, id string) error {

@@ -10,7 +10,7 @@ import (
 	"github.com/emmyfong/snow/pkg/api"
 )
 
-func (s *conversationState) input(input api.ChatInput, skillCommand string) error {
+func (s *conversationState) input(input api.ChatInput) error {
 	if len(s.closing) > 0 || s.saveFailed {
 		return ErrClosed
 	}
@@ -24,7 +24,12 @@ func (s *conversationState) input(input api.ChatInput, skillCommand string) erro
 	if s.stopped != nil || s.snapshot.State == api.ChatStateStopping {
 		return errors.New("the Claude run is stopping. Wait for its acknowledgement")
 	}
-	if skillCommand != "" {
+	if skillInput(input) {
+		skillCommand, err := s.projectSkillCommand(input.Text)
+		if err != nil {
+			return err
+		}
+
 		if err := s.skillAvailable(skillCommand); err != nil {
 			return err
 		}

@@ -71,9 +71,29 @@ func (m *Model) lines() []string {
 		out = append(out, style.Render(" "+ui.PlainLine(m.st.Error)))
 	}
 	out = append(out, m.occupancyLines()...)
+	out = append(out, m.instructionLines()...)
 	out = append(out, m.sourceLines()...)
 	out = append(out, m.readLines()...)
 	out = append(out, m.noteLines()...)
+	return out
+}
+
+func (m *Model) instructionLines() []string {
+	if len(m.st.Instructions) == 0 && m.st.InstructionNotice == "" {
+		return nil
+	}
+	bold := lipgloss.NewStyle().Bold(true)
+	out := []string{"", bold.Render(" Instructions")}
+	for _, source := range m.st.Instructions {
+		text := source.Scope + " · " + source.State + " · " + ui.PlainLine(source.Path)
+		for _, line := range ui.WrapText(text, max(m.Width-2, 1)) {
+			out = append(out, "  "+line)
+		}
+	}
+	muted := lipgloss.NewStyle().Foreground(m.th.Muted)
+	for _, line := range ui.WrapText(ui.PlainLine(m.st.InstructionNotice), max(m.Width-2, 1)) {
+		out = append(out, "  "+muted.Render(line))
+	}
 	return out
 }
 

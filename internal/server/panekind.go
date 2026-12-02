@@ -34,6 +34,7 @@ type sidePane interface {
 type sideContext struct {
 	ConnectionRoot string
 	ConnectionID   string
+	SkillProjects  []string
 	Pane           int
 	Folder         string // the folder of the pane it opened from, or the session's
 	// Profile is the profile of the pane it opened from, for the folder's
@@ -158,8 +159,10 @@ func (s *Server) openSide(st *state, id int, kind, profile, folder, conversation
 	}
 	distro, _ := s.profileDistro(profile)
 	connectionRoot, connectionID := "", ""
+	var skillProjects []string
 	if s.opts.Chat != nil && s.opts.Chat.Runtime != nil {
 		connectionRoot = s.opts.Chat.Runtime.Root
+		skillProjects = s.opts.Chat.Runtime.SkillProjects
 		for _, sess := range st.sessions {
 			if _, source := sess.findPane(from); source != nil && source.chat != nil && source.chat.snap.Runtime != nil {
 				connectionID = source.chat.snap.Runtime.Connection
@@ -167,7 +170,7 @@ func (s *Server) openSide(st *state, id int, kind, profile, folder, conversation
 		}
 	}
 	sp, err := sk.Open(sideContext{
-		ConnectionRoot: connectionRoot, ConnectionID: connectionID,
+		ConnectionRoot: connectionRoot, ConnectionID: connectionID, SkillProjects: skillProjects,
 		Pane: id, Folder: folder, Profile: profile, Distro: distro, Agent: st.marks.agent,
 		Conversation: conversation, Conversations: conversations,
 		WorktreeInUse: st.worktreeInUse,

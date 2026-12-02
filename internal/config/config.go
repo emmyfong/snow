@@ -55,6 +55,9 @@ type Chat struct {
 	// Usage shows the context gauge and the estimated cost in a chat's
 	// top bar. The model always shows.
 	Usage bool `toml:"usage"`
+	// ClaudeSkillProjects lists absolute native project folders allowed to
+	// load project skills in new Claude Code processes.
+	ClaudeSkillProjects []string `toml:"claude_skill_projects"`
 }
 
 // MaxSessionLines is the most lines of each pane a saved session keeps. It
@@ -228,6 +231,11 @@ func (c Config) validate() *Error {
 		return &Error{Key: "sessions.lines", Msg: fmt.Sprintf("must be from 0 to %d, got %d", MaxSessionLines, c.Sessions.Lines)}
 	case c.Chat.Model != "" && !modelName(c.Chat.Model):
 		return &Error{Key: "chat.model", Msg: fmt.Sprintf("must be provider/model, for example anthropic/claude-sonnet-5-5, got %q", c.Chat.Model)}
+	}
+	for _, folder := range c.Chat.ClaudeSkillProjects {
+		if !filepath.IsAbs(folder) {
+			return &Error{Key: "chat.claude_skill_projects", Msg: fmt.Sprintf("must use absolute project folders, got %q", folder)}
+		}
 	}
 	return nil
 }

@@ -11,6 +11,15 @@ func skillInput(input api.ChatInput) bool {
 	return (input.Kind == api.ChatInputMessage || input.Kind == api.ChatInputSendNow) && strings.HasPrefix(input.Text, "/skill:")
 }
 
+func (s *conversationState) projectSkillCommand(text string) (string, error) {
+	if s.worker != nil {
+		if client := s.worker.client.Load(); client != nil {
+			return Invoke(Supported(), client.skills, text)
+		}
+	}
+	return "", fmt.Errorf("%w: start a Claude chat before invoking a project skill", ErrSkillUnavailable)
+}
+
 // skillAvailable uses only the current process's init event. Folder discovery
 // cannot prove that a command is loaded or that users may invoke it.
 func (s *conversationState) skillAvailable(command string) error {

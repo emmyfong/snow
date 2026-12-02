@@ -161,12 +161,6 @@ func (m *Model) reviewLines(width int) []string {
 	}
 	return out
 }
-func (m *Model) updateOverlay(base []string) []string {
-	box := ui.ChoiceBox(m.th, m.updateOptions())
-	w, h := ui.Size(box)
-	x, y := max((m.width-w)/2, 0), max((m.height-h)/2, 0)
-	return strings.Split(ui.Overlay(strings.Join(base, "\n"), box, x, y), "\n")
-}
 func (m *Model) updateClick(x, y int) api.Message {
 	opts := m.updateOptions()
 	w, h := ui.Size(ui.ChoiceBox(m.th, opts))

@@ -7,14 +7,14 @@ import (
 	"github.com/emmyfong/snow/internal/files"
 	"github.com/emmyfong/snow/internal/skills"
 	"github.com/emmyfong/snow/pkg/api"
-	"path/filepath"
 )
 
-const skillsApplies = "Future runtime discovery; changes do not erase existing conversation instructions."
+const skillsApplies = "Changes apply on the next Claude process start. Existing conversation instructions remain."
 
 func skillsKind() sideKind { return sideKind{Name: api.PaneSkills, Title: "Skills", Open: openSkills} }
 
 type skillsPane struct {
+	conv   string
 	state  api.SkillsState
 	jobs   chan skillJob
 	cancel context.CancelFunc
@@ -23,7 +23,7 @@ type skillsPane struct {
 
 func openSkills(ctx sideContext) (sidePane, error) {
 	run, cancel := context.WithCancel(context.Background())
-	p := &skillsPane{state: api.SkillsState{Loading: true, Scope: "project", Applies: skillsApplies}, jobs: make(chan skillJob, 1), cancel: cancel, done: make(chan struct{})}
+	p := &skillsPane{conv: ctx.Conversation, state: api.SkillsState{Loading: true, Scope: "project", Applies: skillsApplies}, jobs: make(chan skillJob, 1), cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(p.done)
 		worker := &skillsWorker{ctx: ctx}
@@ -41,6 +41,10 @@ func openSkills(ctx sideContext) (sidePane, error) {
 	}()
 	return p, nil
 }
+
+// Conversation implements conversationSide for saved sessions.
+func (p *skillsPane) Conversation() string { return p.conv }
+
 func (p *skillsPane) State() api.SideState { st := p.state; return &st }
 
 type skillJob struct{ action, name string }
@@ -84,47 +88,30 @@ func readSkills(ctx sideContext) api.SkillsState {
 		st.Notice = err.Error()
 		return st
 	}
-	connection := ""
-	if ctx.ConnectionID != "" {
-		var c clauderuntime.Connection
-		e := connectionSkillRoot(ctx.ConnectionRoot, ctx.ConnectionID)
-		if e == nil {
-			c, e = clauderuntime.LoadConnection(ctx.ConnectionRoot, ctx.ConnectionID)
-		}
-		if e != nil {
-			st.Notice = e.Error()
-		} else {
-			profile, e := clauderuntime.ProfileFor(ctx.ConnectionRoot, c)
-			if e != nil {
-				st.Notice = e.Error()
-			} else if profile.Distro != "" {
-				st.Connection = clauderuntime.SkillDir(profile) + " (unavailable from this host)"
-			} else {
-				connection = clauderuntime.SkillDir(profile)
-				st.Connection = connection
-			}
-		}
-	}
-	var runtime []clauderuntime.Skill
-	if ctx.ConnectionID != "" {
-		err = skills.CheckFolders(connection, project)
+	id, err := savedSkillConnection(ctx)
+	if err == nil && id != "" {
+		var profile clauderuntime.Profile
+		profile, err = paneClaudeProfile(ctx.ConnectionRoot, id)
 		if err == nil {
-			runtime, err = clauderuntime.Skills(connection, project)
+			st.Connection = clauderuntime.SkillDir(profile)
+			if profile.Distro != "" {
+				st.Connection += " (unavailable from this host)"
+			}
+			switch {
+			case profile.Distro != "" || ctx.Distro != "":
+				st.Applies += " Claude skill loading in WSL is unavailable."
+			case projectSkillsAllowed(ctx.SkillProjects, ctx.Folder, ctx.Distro):
+				st.Applies += " This folder is opted in for native Claude. Live invocation requires runtime confirmation."
+			default:
+				st.Applies += " Enable this folder for native Claude in [chat] claude_skill_projects."
+			}
 		}
 	}
 	if err != nil {
 		st.Notice = err.Error()
 	}
 	for _, row := range rows {
-		var sources []string
-		if row.InGlobal {
-			sources = append(sources, global)
-		}
-		if row.InProject {
-			sources = append(sources, project)
-		}
-		state := skillState(row.Name, sources, runtime)
-		st.Rows = append(st.Rows, api.SkillRow{Name: row.Name, Copy: string(row.Status), State: state, Reason: row.Reason})
+		st.Rows = append(st.Rows, api.SkillRow{Name: row.Name, Copy: string(row.Status), State: "unknown", Reason: row.Reason})
 	}
 	if err := st.Validate(); err != nil {
 		st.Rows = nil
@@ -133,29 +120,18 @@ func readSkills(ctx sideContext) api.SkillsState {
 	return st
 }
 
-func skillState(name string, sources []string, runtime []clauderuntime.Skill) string {
-	state := ""
-	for _, source := range sources {
-		found := 0
-		value := "unknown"
-		for _, s := range runtime {
-			if s.Name == name && filepath.Clean(s.Source) == filepath.Clean(source) {
-				found++
-				value = string(s.State.StateOrUnknown())
-			}
-		}
-		if found != 1 {
-			value = "unknown"
-		}
-		if state != "" && state != value {
-			return "unknown"
-		}
-		state = value
+func savedSkillConnection(ctx sideContext) (string, error) {
+	if ctx.ConnectionID != "" || ctx.Conversation == "" || ctx.Conversations == nil {
+		return ctx.ConnectionID, nil
 	}
-	if state == "" {
-		return "unknown"
+	loaded, err := ctx.Conversations.Load(ctx.Conversation)
+	if err != nil {
+		return "", fmt.Errorf("read the skills pane's conversation: %w", err)
 	}
-	return state
+	if loaded.Meta.Runtime != nil && loaded.Meta.Runtime.Kind == "claude-code" {
+		return loaded.Meta.Runtime.Connection, nil
+	}
+	return "", nil
 }
 
 func runSkillJob(ctx sideContext, job skillJob) api.SkillsState {

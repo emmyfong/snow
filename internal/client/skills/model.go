@@ -15,6 +15,9 @@ type Model struct {
 	width, height     int
 	st                api.SkillsState
 	selected          int
+	action            int
+	noticeOpen        bool
+	noticeTop         int
 	updateName        string
 	phase             updatePhase
 	choice, reviewTop int
@@ -33,9 +36,16 @@ func (m *Model) SetTheme(th theme.Theme) { m.th = th }
 // SetState takes a server snapshot.
 func (m *Model) SetState(st api.SkillsState) {
 	m.generation++
+	if st.Notice != m.st.Notice {
+		m.noticeTop = 0
+	}
+	if st.Notice == "" {
+		m.noticeOpen = false
+	}
 	m.st = st
 	m.takeUpdate(st)
 	m.selected = min(m.selected, max(len(st.Rows)-1, 0))
+	m.action = min(m.action, max(len(m.actions())-1, 0))
 }
 
 // Cursor reports that the pane has no text cursor.
@@ -53,16 +63,25 @@ func (*Model) Tick() {}
 // Scroll selects the next visible skill.
 func (m *Model) Scroll(rows int) {
 	m.generation++
+	if m.noticeOpen {
+		m.scrollNotice(-rows)
+		return
+	}
 	if m.phase == updateReview {
 		m.reviewTop = max(m.reviewTop-rows, 0)
 		return
 	}
 	m.selected = max(0, min(m.selected-rows, len(m.st.Rows)-1))
+	m.action = 0
 }
 
 // Key selects a row or activates its supported control.
 func (m *Model) Key(k tea.Key) api.Message {
 	m.generation++
+	if m.noticeOpen {
+		m.noticeKey(k)
+		return nil
+	}
 	if m.phase != updateClosed {
 		return m.updateKey(k)
 	}
@@ -71,10 +90,16 @@ func (m *Model) Key(k tea.Key) api.Message {
 		m.Scroll(1)
 	case "down", "j":
 		m.Scroll(-1)
+	case "left":
+		m.moveAction(-1)
+	case "right", "tab":
+		m.moveAction(1)
 	case "enter", "space":
 		return m.activate()
 	case "r":
 		return &api.SidePaneAction{Pane: m.id, Action: "refresh"}
+	case "n":
+		m.openNotice()
 	}
 	return nil
 }
@@ -82,29 +107,44 @@ func (m *Model) Key(k tea.Key) api.Message {
 // Click selects a visible row or activates its control.
 func (m *Model) Click(x, y int) api.Message {
 	m.generation++
+	if m.noticeOpen {
+		m.noticeClick(x, y)
+		return nil
+	}
 	if m.phase != updateClosed {
 		return m.updateClick(x, y)
 	}
 	if y >= 5 && y < 5+m.listHeight() {
-		i := m.first() + y - 5
-		if i < len(m.st.Rows) {
+		row := (y - 5) / m.rowLayout().height
+		i := m.first() + row
+		if row < max(m.listHeight()/m.rowLayout().height, 1) && i < len(m.st.Rows) {
+			if m.selected != i {
+				m.action = 0
+			}
 			m.selected = i
 		}
 		return nil
 	}
-	if y == m.buttonY() {
-		for _, sp := range ui.ButtonRowSpans(m.buttons()) {
+	for row, buttons := range m.buttonRows() {
+		if y != m.buttonY()+row {
+			continue
+		}
+		for _, sp := range ui.ButtonRowSpans(buttons) {
 			if x-1 >= sp.X && x-1 < sp.X+sp.W {
-				if sp.Index == len(m.buttons().Choices) {
+				if sp.Index == len(buttons.Choices) {
 					return &api.SidePaneAction{Pane: m.id, Action: "refresh"}
 				}
+				m.action = sp.Index
 				return m.activate()
 			}
 		}
 	}
+	if y >= m.noticeY() && y < m.noticeY()+len(m.noticePreview()) {
+		m.openNotice()
+	}
 	return nil
 }
-func (m *Model) activate() api.Message {
+func (m *Model) actions() []string {
 	if len(m.st.Rows) == 0 {
 		return nil
 	}
@@ -112,17 +152,39 @@ func (m *Model) activate() api.Message {
 	if r.Reason != "" {
 		return nil
 	}
-	if r.Copy == "differs from global" {
+	var actions []string
+	switch r.Copy {
+	case "differs from global":
+		actions = append(actions, "Update")
+	case "not copied here":
+		actions = append(actions, "Copy")
+	}
+	if r.Switch {
+		actions = append(actions, "Toggle")
+	}
+	return actions
+}
+
+func (m *Model) moveAction(delta int) {
+	if count := len(m.actions()); count > 0 {
+		m.action = (m.action + delta + count) % count
+	}
+}
+
+func (m *Model) activate() api.Message {
+	actions := m.actions()
+	if len(actions) == 0 {
+		return nil
+	}
+	r := m.st.Rows[m.selected]
+	switch actions[m.action] {
+	case "Update":
 		m.updateName = r.Name
 		m.phase = updateBox
 		m.choice = 0
 		return nil
-	}
-	if r.Copy == "not copied here" {
+	case "Copy":
 		return &api.SidePaneAction{Pane: m.id, Action: "copy", Args: map[string]string{"name": r.Name}}
-	}
-	if !r.Switch {
-		return nil
 	}
 	on := "true"
 	if r.On {
@@ -131,9 +193,11 @@ func (m *Model) activate() api.Message {
 	return &api.SidePaneAction{Pane: m.id, Action: "toggle", Args: map[string]string{"name": r.Name, "on": on}}
 }
 func (m *Model) listHeight() int {
-	return max(m.height-10-len(ui.WrapText("Scope: "+m.st.Scope+". "+m.st.Applies, max(m.width-4, 1))), 1)
+	return max(m.height-8-len(m.buttonRows())-len(m.noticePreview())-len(ui.WrapText("Scope: "+m.st.Scope+". "+m.st.Applies, max(m.width-4, 1))), m.rowLayout().height)
 }
-func (m *Model) first() int   { return max(m.selected-m.listHeight()+1, 0) }
+func (m *Model) first() int {
+	return max(m.selected-max(m.listHeight()/m.rowLayout().height, 1)+1, 0)
+}
 func (m *Model) buttonY() int { return 6 + m.listHeight() }
 
 func (m *Model) buttons() ui.ButtonRowOptions {
@@ -142,22 +206,23 @@ func (m *Model) buttons() ui.ButtonRowOptions {
 		o.Right = ""
 		return o
 	}
-	if len(m.st.Rows) == 0 {
-		return o
-	}
-	r := m.st.Rows[m.selected]
-	if r.Reason != "" {
-		return o
-	}
-	switch {
-	case r.Copy == "differs from global":
-		o.Choices = []string{"Update"}
-	case r.Copy == "not copied here":
-		o.Choices = []string{"Copy"}
-	case r.Switch:
-		o.Choices = []string{"Toggle"}
+	o.Choices = m.actions()
+	if len(o.Choices) > 1 {
+		o.Choices[m.action] = m.th.Glyphs.Pointer + o.Choices[m.action]
+		if len(ui.ButtonRowSpans(o)) < len(o.Choices)+1 {
+			o.Right = ""
+		}
 	}
 	return o
+}
+
+func (m *Model) buttonRows() []ui.ButtonRowOptions {
+	o := m.buttons()
+	rows := []ui.ButtonRowOptions{o}
+	if m.width >= 24 && o.Right == "" {
+		rows = append(rows, ui.ButtonRowOptions{Width: o.Width, Right: "Refresh"})
+	}
+	return rows
 }
 
 // PrepareClick captures a press. A state or input change cancels its release,

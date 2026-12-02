@@ -32,7 +32,7 @@ func skillConversation(p Peer, mode string) {
 		if writeErr != nil || closeErr != nil {
 			os.Exit(8)
 		}
-		p.Write(map[string]any{"type": "system", "subtype": "init", "session_id": "backend-session", "skills": []string{"demo"}, "slash_commands": []string{"demo"}})
+		p.Write(map[string]any{"type": "system", "subtype": "init", "session_id": "backend-session", "skills": []string{"snow-project:demo"}, "slash_commands": []string{"snow-project:demo"}})
 		if mode == "conversation-skills-changed" {
 			p.Write(map[string]any{"type": "system", "subtype": "commands_changed", "slash_commands": []string{}})
 		}

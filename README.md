@@ -566,6 +566,7 @@ lines = 2000          # output lines saved per pane, 0 to 2000
 model = ""            # "provider/model"; empty: choose before first message
 effort = ""           # for example "high"; empty: the provider's choice
 usage = true          # false hides the context gauge and the cost
+claude_skill_projects = [] # absolute paths to trusted native project folders
 
 [notify]
 needs_you = true      # false: no notification when an agent waits
@@ -587,6 +588,20 @@ turn_end = true       # false: no notification when a turn ends
 # instructions = "Review the diff. Report findings."
 # permission_mode = "plan"              # enforced by Claude Code: read-only
 ```
+
+To load project skills in a native Snow Claude Code connection, add the
+project folder's absolute path to `[chat] claude_skill_projects` and restart
+Snow. Use only folders whose skill instructions you trust. For each new
+Claude process, Snow stages that folder's `.claude/skills` as a temporary
+plugin. It keeps project settings disabled and removes hooks and tool
+pre-approvals from the staged skill metadata. The skills in the project stay
+editable. Loading the updated files requires a new Claude process.
+
+After the first normal turn, use `/skill:<folder-name>` (or the skill's
+frontmatter name) in an idle Claude chat. Snow sends the namespaced command
+when the live runtime advertises it as invocable. Skill loading in WSL is
+unavailable. The Skills pane can still list and copy skills for WSL folders.
+
 
 Actions for `[keys.bind]`: `split-right`, `split-down`, `new-window`,
 `new-claude`, `new-agent`, `new-chat` (no key by default), `open-pane`, `layout-picker`,

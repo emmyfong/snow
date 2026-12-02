@@ -49,6 +49,7 @@ type Client struct {
 	tools  map[string]Permission
 	seen   map[string]bool
 	err    error // read after done closes
+	skills []Skill
 }
 
 // NewClient takes ownership of stream and starts its control-message reader.
@@ -58,6 +59,10 @@ func NewClient(stream *Stream) *Client {
 	go c.read()
 	return c
 }
+
+// SetProjectSkills sets the catalog of the staged plugin before the caller
+// gives the Client to a conversation.
+func (c *Client) SetProjectSkills(skills []Skill) { c.skills = append([]Skill(nil), skills...) }
 
 // Frames contains ordered chat events, permission requests and cancellations.
 // Control responses are consumed here and never appear as assistant text.

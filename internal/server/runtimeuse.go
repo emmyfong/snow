@@ -56,7 +56,6 @@ func (s *Server) createRuntimeConversation(pane int, facts runtimeFacts, connect
 
 func (s *Server) runtimeConversation(pane func() int, facts runtimeFacts, connection clauderuntime.Connection, writer *convstore.Writer, snapshot api.ChatSnapshot) (*claudeConversation, error) {
 	runtime, err := clauderuntime.NewConversation(clauderuntime.ConversationOptions{Writer: writer, Snapshot: snapshot,
-		SkillCatalog: func() ([]clauderuntime.Skill, error) { return s.runtimeSkills(facts, connection.ID) },
 		Start: func(ctx context.Context, request clauderuntime.StartRequest) (*clauderuntime.Client, error) {
 			return s.startRuntime(ctx, connection, facts.host, facts.folder, request, pane())
 		}, Events: func(event api.ChatEvent) {

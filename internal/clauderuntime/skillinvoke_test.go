@@ -40,10 +40,8 @@ func TestRuntimeSkillDispatchEvidence(t *testing.T) {
 func TestRuntimeSkillInvokeOnce(t *testing.T) {
 	receipt := filepath.Join(t.TempDir(), "prompts")
 	t.Setenv("SNOW_TEST_PROMPT_RECEIPT", receipt)
-	h := newConversationHarness(t, "conversation-skills")
-	project := t.TempDir()
-	writeSkill(t, project, "demo", "demo")
-	h.c.skillCatalog = func() ([]Skill, error) { return Skills("", project) }
+	h := newConversationHarness(t, "conversation-skills",
+		Skill{Name: "demo", CommandName: "demo", Namespace: ProjectSkillNamespace})
 	if err := h.c.Input(api.ChatInput{Kind: api.ChatInputMessage, Text: "/skill:demo"}); !errors.Is(err, ErrSkillUnavailable) {
 		t.Fatalf("first turn invocation=%v", err)
 	}
@@ -58,7 +56,7 @@ func TestRuntimeSkillInvokeOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data) != "ordinary request\n/demo\n" {
+	if string(data) != "ordinary request\n/snow-project:demo\n" {
 		t.Fatalf("runtime prompts=%q", data)
 	}
 	found := false
@@ -76,22 +74,16 @@ drain:
 	if !found {
 		t.Fatal("original user invocation was not preserved")
 	}
-	h.c.skillCatalog = func() ([]Skill, error) { return []Skill{{Name: "demo", Source: "a"}, {Name: "demo", Source: "b"}}, nil }
-	if err := h.c.Input(api.ChatInput{Kind: api.ChatInputMessage, Text: "/skill:demo"}); !errors.Is(err, ErrSkillAmbiguous) {
-		t.Fatalf("ambiguous source accepted: %v", err)
-	}
-	h.c.skillCatalog = func() ([]Skill, error) { return nil, ErrSkillUnavailable }
-	if err := h.c.Input(api.ChatInput{Kind: api.ChatInputMessage, Text: "/skill:demo"}); !errors.Is(err, ErrSkillUnavailable) {
-		t.Fatalf("unverified source accepted: %v", err)
+	if err := h.c.Input(api.ChatInput{Kind: api.ChatInputMessage, Text: "/skill:absent"}); !errors.Is(err, ErrSkillUnavailable) {
+		t.Fatalf("unstaged skill accepted: %v", err)
 	}
 	data, err = os.ReadFile(receipt)
-	if err != nil || string(data) != "ordinary request\n/demo\n" {
+	if err != nil || string(data) != "ordinary request\n/snow-project:demo\n" {
 		t.Fatalf("unsupported input sent: %q %v", data, err)
 	}
 	if h.starts.Load() != 1 {
 		t.Fatal("invocation changed the live runtime")
 	}
-	h.c.skillCatalog = func() ([]Skill, error) { return Skills("", project) }
 	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputInterrupt})
 	waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return s.State == api.ChatStateStopped })
 	if err := h.c.Input(api.ChatInput{Kind: api.ChatInputMessage, Text: "/skill:demo"}); !errors.Is(err, ErrSkillUnavailable) && !strings.Contains(err.Error(), "stopping") {
@@ -102,10 +94,8 @@ drain:
 func TestRuntimeSkillCommandChangeInvalidatesEvidence(t *testing.T) {
 	receipt := filepath.Join(t.TempDir(), "prompts")
 	t.Setenv("SNOW_TEST_PROMPT_RECEIPT", receipt)
-	h := newConversationHarness(t, "conversation-skills-changed")
-	project := t.TempDir()
-	writeSkill(t, project, "demo", "demo")
-	h.c.skillCatalog = func() ([]Skill, error) { return Skills("", project) }
+	h := newConversationHarness(t, "conversation-skills-changed",
+		Skill{Name: "demo", CommandName: "demo", Namespace: ProjectSkillNamespace})
 	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "ordinary request"})
 	waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return s.Turn == 1 && !s.Running })
 	if err := h.c.Input(api.ChatInput{Kind: api.ChatInputMessage, Text: "/skill:demo"}); !errors.Is(err, ErrSkillUnavailable) {
