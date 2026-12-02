@@ -153,6 +153,20 @@ func TestConnectionRejectsWrongCredential(t *testing.T) {
 	}
 }
 
+// TestRuntimeSkillConfigDir: a connection reads its skills under its own
+// config folder, never the standalone Claude folder.
+func TestRuntimeSkillConfigDir(t *testing.T) {
+	root := t.TempDir()
+	p, err := NewProfile(root, "work", Subscription)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(root, "connections", "work", "claude", "skills")
+	if got := SkillDir(p); got != want {
+		t.Fatalf("SkillDir = %q, want %q", got, want)
+	}
+}
+
 // TestConnectionKeepsGitBashPath: the Git Bash path that native Windows
 // Claude Code needs passes through; every other Claude variable is hidden.
 func TestConnectionKeepsGitBashPath(t *testing.T) {

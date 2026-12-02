@@ -38,6 +38,9 @@ type ContextState struct {
 	// Sources are the files the conversation's tool calls read or changed,
 	// most read first.
 	Sources []ContextSource `json:"sources,omitempty"`
+	// Instructions describes the files discovered for the selected runtime.
+	Instructions      []ContextInstruction `json:"instructions,omitempty"`
+	InstructionNotice string               `json:"instructionNotice,omitempty"`
 	// Reads are the files read more than once, most repeated first. Each
 	// one compares the tool result text of its reads, not a saved file
 	// version.
@@ -47,6 +50,13 @@ type ContextState struct {
 	Notes   []string `json:"notes,omitempty"`
 	Loading bool     `json:"loading,omitempty"`
 	Error   string   `json:"error,omitempty"`
+}
+
+// ContextInstruction describes an instruction file without sending its contents.
+type ContextInstruction struct {
+	Path  string `json:"path"`
+	Scope string `json:"scope"`
+	State string `json:"state"`
 }
 
 // ContextOccupancy is how full the model's context window was. It is known
@@ -116,6 +126,20 @@ func (st *ContextState) Validate() error {
 	}
 	if len(st.Sources) > MaxContextSources {
 		return fmt.Errorf("%w: %d sources, at most %d", ErrInvalidSidePane, len(st.Sources), MaxContextSources)
+	}
+	if len(st.Instructions) > MaxContextSources || len(st.InstructionNotice) > 4*MaxContextName {
+		return fmt.Errorf("%w: instruction sources exceed the context pane bounds", ErrInvalidSidePane)
+	}
+	for _, source := range st.Instructions {
+		if source.Path == "" || len(source.Path) > 4*MaxContextName ||
+			(source.Scope != "user" && source.Scope != "project") {
+			return fmt.Errorf("%w: invalid instruction source", ErrInvalidSidePane)
+		}
+		switch source.State {
+		case "discovered", "observed", "unavailable":
+		default:
+			return fmt.Errorf("%w: invalid instruction discovery state", ErrInvalidSidePane)
+		}
 	}
 	if len(st.Reads) > MaxContextReads {
 		return fmt.Errorf("%w: %d repeated reads, at most %d", ErrInvalidSidePane, len(st.Reads), MaxContextReads)

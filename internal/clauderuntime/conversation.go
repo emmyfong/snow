@@ -77,30 +77,6 @@ func (c *Conversation) ID() string { return c.id }
 // Agent is this controller generation, which changes on explicit resume.
 func (c *Conversation) Agent() string { return c.agent }
 
-// Input validates a current chat control and queues its I/O without blocking
-// the controller. A later delivery failure is reported as an event, never retried.
-func (c *Conversation) Input(input api.ChatInput) error {
-	if input.Agent != "" && input.Agent != c.agent {
-		return ErrRequest
-	}
-	input.Agent, input.Pane = c.agent, 1
-	if err := input.Validate(); err != nil {
-		return err
-	}
-	reply := make(chan error, 1)
-	select {
-	case c.commands <- conversationCommand{input: input, reply: reply}:
-	case <-c.done:
-		return ErrClosed
-	}
-	select {
-	case err := <-reply:
-		return err
-	case <-c.done:
-		return ErrClosed
-	}
-}
-
 // Snapshot returns control state. The transcript stays in the server and journal
 // so streaming text is not repeatedly concatenated in a second full history.
 func (c *Conversation) Snapshot() api.ChatSnapshot {
@@ -136,32 +112,34 @@ func (c *Conversation) Close() error {
 }
 
 type conversationState struct {
-	conversation     *Conversation
-	options          ConversationOptions
-	snapshot         api.ChatSnapshot
-	recorder         *recorder
-	worker           *runWorker
-	frames           <-chan Frame
-	ready            <-chan *Client
-	results          <-chan operationResult
-	stopQueries      <-chan chan []stopTaskRef
-	stopped          <-chan error
-	closing          []chan error
-	authReplies      []chan error
-	authPaused       bool
-	failure          error
-	saveFailed       bool
-	permissions      []pendingPermission
-	taskRuns         map[string]api.RuntimeTask
-	resultSeen       bool
-	sessionState     string
-	streamed         bool
-	streamedThinking bool
-	mayHaveRun       bool
-	sawText          bool
-	afterStop        string
-	// restart makes the next message start a new Claude, on the same
-	// session, so it takes a model or effort chosen while one was live.
+	conversation              *Conversation
+	options                   ConversationOptions
+	snapshot                  api.ChatSnapshot
+	recorder                  *recorder
+	worker                    *runWorker
+	frames                    <-chan Frame
+	ready                     <-chan *Client
+	results                   <-chan operationResult
+	stopQueries               <-chan chan []stopTaskRef
+	stopped                   <-chan error
+	closing                   []chan error
+	authReplies               []chan error
+	authPaused                bool
+	failure                   error
+	saveFailed                bool
+	permissions               []pendingPermission
+	taskRuns                  map[string]api.RuntimeTask
+	resultSeen                bool
+	sessionState              string
+	streamed                  bool
+	streamedThinking          bool
+	mayHaveRun                bool
+	sawText                   bool
+	afterStop                 string
+	skillSession              string
+	skillNames, skillCommands []string
+	// restart makes the next message start a new Claude on the same session,
+	// so it takes the model or effort chosen while one was live.
 	restart         bool
 	stopUnconfirmed bool
 }
@@ -210,6 +188,7 @@ func (s *conversationState) loop() {
 				command.reply <- s.input(command.input)
 			}
 		case client := <-s.ready:
+			s.skillSession, s.skillNames, s.skillCommands = "", nil, nil
 			s.ready, s.frames = nil, client.Frames()
 			s.mayHaveRun = true
 		case result := <-s.results:
@@ -263,6 +242,7 @@ func (s *conversationState) loop() {
 				continue
 			}
 			s.worker = nil
+			s.skillSession, s.skillNames, s.skillCommands = "", nil, nil
 			if err != nil && s.failure == nil {
 				s.emit(api.ChatEvent{Kind: api.ChatEventError, Error: &api.ChatError{Code: api.ChatErrOther,
 					Message: "Claude did not acknowledge the interrupt; process shutdown was confirmed."}})

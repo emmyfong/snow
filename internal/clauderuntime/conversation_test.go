@@ -24,7 +24,7 @@ type conversationHarness struct {
 	allowStopFailure bool
 }
 
-func newConversationHarness(t *testing.T, mode string) *conversationHarness {
+func newConversationHarness(t *testing.T, mode string, staged ...Skill) *conversationHarness {
 	t.Helper()
 	store, err := convstore.Open(t.TempDir())
 	if err != nil {
@@ -43,7 +43,11 @@ func newConversationHarness(t *testing.T, mode string) *conversationHarness {
 		Start: func(ctx context.Context, request StartRequest) (*Client, error) {
 			h.starts.Add(1)
 			h.last.Store(&request)
-			return Connect(ctx, launch)
+			client, err := Connect(ctx, launch)
+			if err == nil {
+				client.SetProjectSkills(staged)
+			}
+			return client, err
 		}, Events: func(event api.ChatEvent) { h.events <- event },
 	})
 	if err != nil {

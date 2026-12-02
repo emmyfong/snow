@@ -312,3 +312,11 @@ func TestChooseAgentKey(t *testing.T) {
 		t.Fatalf("which-key lists the agent views on %q, want w/i/A", got)
 	}
 }
+
+func TestSkillsPaneHasNoKey(t *testing.T) {
+	for _, binding := range defaults {
+		if strings.Contains(string(binding.action), "skills") {
+			t.Fatalf("skills key: %+v", binding)
+		}
+	}
+}

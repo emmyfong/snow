@@ -18,6 +18,8 @@ import (
 type RuntimeOptions struct {
 	Root string
 	Keys *credential.Store
+	// SkillProjects explicitly enables isolated skill loading in these folders.
+	SkillProjects []string
 	// Program optionally resolves the installed external executable. Tests use
 	// a real subprocess protocol fixture; normal builds use shell.FindClaude.
 	Program func(shell.Profile) (shell.Profile, error)
@@ -104,23 +106,37 @@ func (s *Server) startRuntime(ctx context.Context, connection clauderuntime.Conn
 	if err != nil {
 		return nil, fmt.Errorf("find Snow for runtime tools: %w", err)
 	}
+	plugin, err := stageProjectSkills(options.SkillProjects, folder, connection.Distro)
+	if err != nil {
+		return nil, fmt.Errorf("prepare Claude project skills: %w", err)
+	}
 	env := map[string]string{transport.EnvPane: strconv.Itoa(pane), transport.EnvSocket: s.opts.Socket}
 	launch, err := profile.ChatLaunch(program, folder, key, clauderuntime.RunOptions{Resume: request.Session,
-		Model: request.Model, Effort: request.Effort,
+		Model: request.Model, Effort: request.Effort, SkillPlugin: plugin.dir,
 		MCP: map[string]clauderuntime.MCPServer{"snow": {Command: executable, Args: []string{"mcp"}, Env: env}},
 	})
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, plugin.remove())
 	}
 	launch.Hide = append(launch.Hide, s.opts.Chat.HideEnv...)
 	client, err := profile.Connect(ctx, program, launch)
-	if err == nil {
-		s.send(func(st *state) {
-			if st.runtimeReady == nil {
-				st.runtimeReady = map[string]bool{}
-			}
-			st.runtimeReady[connection.ID] = true
-		})
+	if err != nil {
+		return nil, errors.Join(err, plugin.remove())
 	}
-	return client, err
+	if plugin.dir != "" {
+		client.SetProjectSkills(plugin.catalog)
+		go func() {
+			<-client.Done()
+			if err := plugin.remove(); err != nil {
+				s.log.Warn("remove Claude project skill plugin", "err", err)
+			}
+		}()
+	}
+	s.send(func(st *state) {
+		if st.runtimeReady == nil {
+			st.runtimeReady = map[string]bool{}
+		}
+		st.runtimeReady[connection.ID] = true
+	})
+	return client, nil
 }

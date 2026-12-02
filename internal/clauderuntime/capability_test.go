@@ -10,3 +10,11 @@ func TestCapabilityRecord(t *testing.T) {
 		t.Fatalf("Supported() = %+v, want %+v", got, want)
 	}
 }
+
+// TestRuntimeSkillControls: at ReferenceVersion, no skill on/off control is
+// verified, so SkillToggle stays empty.
+func TestRuntimeSkillControls(t *testing.T) {
+	if got := Supported().SkillToggle; got != "" {
+		t.Fatalf("SkillToggle = %q at %s, want no verified control", got, ReferenceVersion)
+	}
+}

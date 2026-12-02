@@ -54,7 +54,7 @@ func chatOptions(cfg config.Config) (*server.ChatOptions, error) {
 		Store: store, Providers: reg, Tools: tool.Builtin(), HideEnv: hide,
 		DefaultModel: model, DefaultEffort: cfg.Chat.Effort,
 		Auth:    auth,
-		Runtime: &server.RuntimeOptions{Root: filepath.Join(credDir, "runtimes"), Keys: keys},
+		Runtime: &server.RuntimeOptions{Root: filepath.Join(credDir, "runtimes"), Keys: keys, SkillProjects: cfg.Chat.ClaudeSkillProjects},
 		ProviderStatuses: func() []api.ProviderModels {
 			statuses := signin.Statuses(ps, keys)
 			out := make([]api.ProviderModels, len(statuses))

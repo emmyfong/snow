@@ -24,6 +24,17 @@ func (s *conversationState) input(input api.ChatInput) error {
 	if s.stopped != nil || s.snapshot.State == api.ChatStateStopping {
 		return errors.New("the Claude run is stopping. Wait for its acknowledgement")
 	}
+	if skillInput(input) {
+		skillCommand, err := s.projectSkillCommand(input.Text)
+		if err != nil {
+			return err
+		}
+
+		if err := s.skillAvailable(skillCommand); err != nil {
+			return err
+		}
+		return s.beginPrompt(input.Text, skillCommand)
+	}
 	switch input.Kind {
 	case api.ChatInputMessage:
 		if !s.snapshot.Running {
@@ -83,7 +94,9 @@ func (s *conversationState) switchModel(model, effort string) error {
 	return nil
 }
 
-func (s *conversationState) begin(text string) error {
+func (s *conversationState) begin(text string) error { return s.beginPrompt(text, text) }
+
+func (s *conversationState) beginPrompt(text, runtimeText string) error {
 	if s.mayHaveRun && s.snapshot.Runtime.Session == "" {
 		return errors.New("the runtime did not provide a resumable session ID. Start a new conversation")
 	}
@@ -99,7 +112,7 @@ func (s *conversationState) begin(text string) error {
 		s.ready, s.results = s.worker.ready, s.worker.results
 		s.stopQueries = s.worker.stopQueries
 	}
-	if err := s.worker.submit(operation{kind: "prompt", text: text, session: s.snapshot.Runtime.Session,
+	if err := s.worker.submit(operation{kind: "prompt", text: runtimeText, session: s.snapshot.Runtime.Session,
 		model: s.snapshot.Model, effort: s.snapshot.Effort}); err != nil {
 		return err
 	}

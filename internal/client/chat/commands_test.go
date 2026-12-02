@@ -200,3 +200,21 @@ func lightTheme() theme.Theme {
 	th.AgentBG = color.RGBA{R: 0xee, G: 0xee, B: 0xee, A: 0xff}
 	return th
 }
+
+func TestSkillCommandRoutesOnlyClaude(t *testing.T) {
+	for _, runtime := range []bool{false, true} {
+		m := commandChat(t, 80, 24)
+		if runtime {
+			m.snap.Runtime = &api.RuntimeInfo{Kind: "claude-code"}
+		}
+		typeText(m, "/skill:demo")
+		msg := m.runCommand()
+		if runtime {
+			if msg == nil || msg.Kind != api.ChatInputMessage || msg.Text != "/skill:demo" {
+				t.Fatalf("skill input=%+v", msg)
+			}
+		} else if msg != nil {
+			t.Fatalf("direct API command changed: %+v", msg)
+		}
+	}
+}

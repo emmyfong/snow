@@ -72,7 +72,13 @@ func states() map[string]api.ContextState {
 			"Repeated reads compare tool result text, not a saved file version. A file change can justify a second read.",
 		},
 	}
-	return map[string]api.ContextState{"full": full, "partial": partial}
+	instructions := partial
+	instructions.Instructions = []api.ContextInstruction{
+		{Scope: "user", State: "discovered", Path: "/home/u/.snow/runtimes/connections/claude-123/claude/CLAUDE.md"},
+		{Scope: "project", State: "discovered", Path: "/home/u/snow/CLAUDE.md"},
+	}
+	instructions.InstructionNotice = "Discovered files are not loaded by Snow's isolated Claude Code settings."
+	return map[string]api.ContextState{"full": full, "partial": partial, "instructions": instructions}
 }
 
 // TestContextPaneGolden draws each context state at both sizes.

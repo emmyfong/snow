@@ -214,7 +214,13 @@ func (m *Model) runSelected() *api.ChatInput {
 // runCommand runs the typed command by its name, else the highlighted
 // match. An unknown command becomes a note; it is never sent as a message.
 func (m *Model) runCommand() *api.ChatInput {
-	word, rest := command.Split(strings.TrimPrefix(string(m.input), "/"))
+	original := string(m.input)
+	word, rest := command.Split(strings.TrimPrefix(original, "/"))
+	if strings.HasPrefix(word, "skill:") && m.snap.Runtime != nil && m.snap.Runtime.Kind == "claude-code" {
+		m.setInput("")
+		m.cmdOpen = false
+		return m.chatInput(api.ChatInputMessage, original)
+	}
 	if word == "" {
 		m.note = "Type a command after /."
 		return nil

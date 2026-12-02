@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/emmyfong/snow/internal/convstore"
-	"github.com/emmyfong/snow/internal/usage"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -53,9 +52,7 @@ func openContext(ctx sideContext) (sidePane, error) {
 		profile: ctx.Profile,
 		apply:   func(st api.ContextState) { ctx.Apply(func() { p.take(st) }) },
 		build: func(loaded *convstore.Conversation) api.ContextState {
-			st := usage.Context(loaded)
-			st.Folder = ctx.Folder
-			return st
+			return readContextState(ctx, loaded)
 		},
 		noConv: func(st api.ContextState) api.ContextState {
 			st.Folder, st.Conversation, st.Loading, st.Error = ctx.Folder, "", false, ""
