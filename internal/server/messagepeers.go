@@ -43,11 +43,11 @@ func (st *state) messagePeers() *peerSet {
 				}
 				conv := p.chat.conv
 				agent := conv.ID()
-				cap := conversationCapability(conv)
+				capab := conversationCapability(conv)
 				peer := messagePeer{
 					ID: agent, Name: chatName(p), Session: sess.name, Kind: api.AgentKindChat,
-					Folder: p.folder(), Transport: cap.Transport, Version: cap.Version,
-					Receives: cap.Receives, Reason: cap.Reason, Conv: conv,
+					Folder: p.folder(), Transport: capab.Transport, Version: capab.Version,
+					Receives: capab.Receives, Reason: capab.Reason, Conv: conv,
 				}
 				set.byID[agent] = peer
 				set.bySession[sess.name] = append(set.bySession[sess.name], agent)

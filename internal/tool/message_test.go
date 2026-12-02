@@ -23,7 +23,7 @@ func (f *fakeMessages) Send(_ context.Context, from, to, task, text string) (Mes
 	return MessageReceipt{ID: "msg-1", State: "queued"}, nil
 }
 
-func (f *fakeMessages) Peers(_ context.Context, from string) ([]Peer, error) {
+func (f *fakeMessages) Peers(_ context.Context, _ string) ([]Peer, error) {
 	if f.err != nil {
 		return nil, f.err
 	}

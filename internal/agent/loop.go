@@ -11,9 +11,13 @@ import (
 
 // Commands posted to the loop.
 type (
-	sendCmd     struct{ text string }
-	peerCmd     struct{ text, id string }
-	dropPeerCmd struct {
+	sendCmd struct{ text string }
+	peerCmd struct {
+		text, id string
+		res      chan<- error
+	}
+	allowPeersCmd struct{}
+	dropPeerCmd   struct {
 		id  string
 		res chan<- bool
 	}
@@ -64,18 +68,19 @@ type queued struct {
 
 // loopState is what the loop owns. Nothing else touches it.
 type loopState struct {
-	queue   []queued               // messages for the next turns
-	pending *convstore.ModelSwitch // applies when the running turn ends
-	waiting *waitCmd               // the approval the turn waits for
-	asking  *asking                // the open question
-	stopped bool                   // the running turn was interrupted; a question it asks waits for no turn
-	cancel  context.CancelFunc     // of the running turn; nil when idle
-	ended   chan struct{}          // the running turn is over
-	turn    int
-	saves   []save // to write, in order; the first is in flight when saving
-	saving  bool
-	closing bool
-	shown   bool // a QueueChanged event announced the queue
+	queue       []queued               // messages for the next turns
+	pending     *convstore.ModelSwitch // applies when the running turn ends
+	waiting     *waitCmd               // the approval the turn waits for
+	asking      *asking                // the open question
+	stopped     bool                   // the running turn was interrupted; a question it asks waits for no turn
+	refusePeers bool                   // set by an interrupt: peer messages wait until the user sends or the exchange resumes
+	cancel      context.CancelFunc     // of the running turn; nil when idle
+	ended       chan struct{}          // the running turn is over
+	turn        int
+	saves       []save // to write, in order; the first is in flight when saving
+	saving      bool
+	closing     bool
+	shown       bool // a QueueChanged event announced the queue
 }
 
 // loop owns the queue, the approval that waits, and the saves, and starts
@@ -113,6 +118,7 @@ func (c *Conversation) loop() {
 func (c *Conversation) handle(l *loopState, cmd any) {
 	switch cmd := cmd.(type) {
 	case sendCmd:
+		l.refusePeers = false
 		l.queue = append(l.queue, queued{text: cmd.text})
 		if l.cancel != nil || l.holding() {
 			l.shown = true
@@ -120,6 +126,11 @@ func (c *Conversation) handle(l *loopState, cmd any) {
 		}
 		c.next(l)
 	case peerCmd:
+		if l.refusePeers {
+			cmd.res <- ErrPeerRefused
+			return
+		}
+		cmd.res <- nil
 		l.queue = append(l.queue, queued{text: cmd.text, peer: cmd.id})
 		if l.cancel != nil || l.holding() {
 			l.shown = true
@@ -205,7 +216,13 @@ func (c *Conversation) handle(l *loopState, cmd any) {
 		}
 		c.begin(l, queued{}, true)
 		cmd.res <- nil
+	case allowPeersCmd:
+		l.refusePeers = false
+		c.next(l)
 	case interruptCmd:
+		// Queued peer messages wait too, so the turn's end cannot start one
+		// for a run the user stopped. DropPeer removes them later.
+		l.refusePeers = true
 		if l.cancel != nil {
 			l.cancel()
 		}
@@ -261,6 +278,9 @@ func (l *loopState) texts() []string {
 // next starts the next queued turn when nothing holds it back.
 func (c *Conversation) next(l *loopState) {
 	if l.cancel != nil || l.closing || l.holding() || len(l.queue) == 0 {
+		return
+	}
+	if l.refusePeers && l.queue[0].peer != "" {
 		return
 	}
 	q := l.queue[0]

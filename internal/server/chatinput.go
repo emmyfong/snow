@@ -61,16 +61,18 @@ func (s *Server) chatInput(c *client, in *api.ChatInput) {
 	case api.ChatInputReply:
 		err = conv.Reply(agent.QuestionReply{ID: in.ID, Picked: in.Picked, Other: in.Text})
 	case api.ChatInputInterrupt:
-		err = conv.Interrupt()
-		if err == nil && s.messages != nil {
+		// The stop is posted first: the interrupted turn's end must not
+		// start a queued message for this run.
+		if s.messages != nil {
 			s.messages.stop(conv.ID())
 		}
+		err = conv.Interrupt()
 	case api.ChatInputSendNow, api.ChatInputResumeQueue, api.ChatInputStopTask:
 		if runtime, ok := conv.(*claudeConversation); ok {
-			err = runtime.input(*in)
-			if err == nil && in.Kind != api.ChatInputStopTask && s.messages != nil {
+			if in.Kind != api.ChatInputStopTask && s.messages != nil {
 				s.messages.stop(conv.ID())
 			}
+			err = runtime.input(*in)
 		} else {
 			err = errors.New("this control is available only for an external runtime chat")
 		}

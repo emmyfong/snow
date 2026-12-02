@@ -158,7 +158,9 @@ func TestFakeScriptAnswersAfterReplies(t *testing.T) {
 		if got := ev.(*provider.Start).Model; got != want {
 			t.Fatalf("event model = %q, want %q", got, want)
 		}
-		st.Close()
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if len(seen) != 1 || seen[0] != "scripted" {
 		t.Fatalf("script saw %v, want one call for the request after the replies", seen)

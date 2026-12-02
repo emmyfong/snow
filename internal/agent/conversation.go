@@ -50,6 +50,9 @@ var (
 	// ErrInvalid is the cause of a call with a mode, a decision, or a model
 	// name this version does not know.
 	ErrInvalid = errors.New("invalid argument")
+	// ErrPeerRefused means a peer message was not sent: the user interrupted
+	// the run and has not sent it a message since, or resumed the exchange.
+	ErrPeerRefused = errors.New("the user stopped this run; the message waits until the run starts again")
 	// ErrBusy is the cause of a Retry while a turn runs, messages wait, or
 	// a question is open, and of a reply that would start a turn while one
 	// runs.
@@ -222,8 +225,17 @@ func (c *Conversation) SendPeer(text, id string) error {
 	if id == "" {
 		return fmt.Errorf("send peer message: %w: no message ID", ErrInvalid)
 	}
-	return c.post(peerCmd{text: text, id: id})
+	res := make(chan error, 1)
+	if err := c.post(peerCmd{text: text, id: id, res: res}); err != nil {
+		return err
+	}
+	return <-res
 }
+
+// AllowPeers lifts the refusal that an interrupt sets for peer messages. The
+// server calls it when the user resumes the exchange; a user message lifts
+// it too.
+func (c *Conversation) AllowPeers() error { return c.post(allowPeersCmd{}) }
 
 // DropPeer removes a peer message that still waits in the queue, so a stop
 // does not start it later. It reports whether one waited.

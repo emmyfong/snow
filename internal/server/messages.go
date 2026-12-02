@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/emmyfong/snow/internal/agent"
 	"github.com/emmyfong/snow/internal/msgstore"
 	"github.com/emmyfong/snow/internal/tool"
 	"github.com/emmyfong/snow/pkg/api"
@@ -72,6 +73,7 @@ type messageService struct {
 	delivering map[string]string  // recipient ID → message ID the transport took
 	turns      map[string]turnAck // recipient ID → the acknowledged turn it runs
 	authorized map[string]bool    // message IDs the user delivered while the recipient was busy
+	stopping   map[string]bool    // message IDs a stop found in flight; the attempt's result decides
 	retry      *time.Timer        // asks for another delivery attempt when a recipient was busy
 }
 
@@ -100,6 +102,7 @@ type deliveryResult struct {
 	recipient string
 	auto      bool
 	busy      bool
+	refused   bool // the run was stopped; the message waits for the user
 	err       error
 }
 
@@ -141,6 +144,7 @@ func newMessageService(store *msgstore.Store, now func() time.Time, log *slog.Lo
 		events: make(chan turnEvent, 256), results: make(chan deliveryResult, 64),
 		quit: make(chan struct{}), done: make(chan struct{}),
 		delivering: map[string]string{}, turns: map[string]turnAck{}, authorized: map[string]bool{},
+		stopping: map[string]bool{},
 	}
 	if err := store.PauseActive(chainRestartReason, now()); err != nil {
 		log.Warn("pause message chains", "err", err)
@@ -249,13 +253,13 @@ func (m *messageService) Send(ctx context.Context, from, to, task, text string) 
 	case <-ctx.Done():
 		return tool.MessageReceipt{}, ctx.Err()
 	case <-m.quit:
-		return tool.MessageReceipt{}, errors.New("Snow is shutting down")
+		return tool.MessageReceipt{}, errors.New("the server is shutting down")
 	}
 	select {
 	case r := <-res:
 		return tool.MessageReceipt{ID: r.id, State: r.state}, r.err
 	case <-m.quit:
-		return tool.MessageReceipt{}, errors.New("Snow is shutting down")
+		return tool.MessageReceipt{}, errors.New("the server is shutting down")
 	}
 }
 
@@ -268,13 +272,13 @@ func (m *messageService) Peers(ctx context.Context, from string) ([]tool.Peer, e
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-m.quit:
-		return nil, errors.New("Snow is shutting down")
+		return nil, errors.New("the server is shutting down")
 	}
 	select {
 	case r := <-res:
 		return r.peers, r.err
 	case <-m.quit:
-		return nil, errors.New("Snow is shutting down")
+		return nil, errors.New("the server is shutting down")
 	}
 }
 
@@ -292,13 +296,13 @@ func (m *messageService) action(a messageAction) error {
 	select {
 	case m.cmds <- a:
 	case <-m.quit:
-		return errors.New("Snow is shutting down")
+		return errors.New("the server is shutting down")
 	}
 	select {
 	case err := <-a.res:
 		return err
 	case <-m.quit:
-		return errors.New("Snow is shutting down")
+		return errors.New("the server is shutting down")
 	}
 }
 
@@ -454,6 +458,20 @@ func (m *messageService) resumeChain(id string) error {
 	if err := m.store.PutChain(chain); err != nil {
 		return err
 	}
+	// The resumed exchange lifts the refusal for every recipient it still
+	// has to reach, before any delivery starts.
+	allowed := map[string]bool{}
+	for _, msg := range m.store.Messages() {
+		if msg.Chain != chain.ID || msg.State != api.MessageQueued || allowed[msg.Recipient] {
+			continue
+		}
+		allowed[msg.Recipient] = true
+		if p, ok := m.peer(msg.Recipient); ok && p.Conv != nil {
+			if err := p.Conv.AllowPeers(); err != nil {
+				return err
+			}
+		}
+	}
 	for _, msg := range m.store.Messages() {
 		if msg.Chain == chain.ID && msg.State == api.MessageQueued {
 			m.authorized[msg.ID] = true
@@ -477,9 +495,24 @@ func (m *messageService) findMessage(id string) (api.AgentMessage, bool) {
 // pumpAll delivers the queued messages of every active chain that can go
 // now. A paused chain never starts work.
 func (m *messageService) pumpAll() {
+	m.applyPending()
 	for _, chain := range m.store.Chains() {
 		if chain.State == api.ChainActive {
 			m.pump(chain.ID)
+		}
+	}
+}
+
+// applyPending applies the turn and stop events already posted. The loop
+// picks among ready channels at random, so a retry could otherwise start a
+// delivery ahead of a stop the user sent first.
+func (m *messageService) applyPending() {
+	for {
+		select {
+		case e := <-m.events:
+			m.handleTurn(e)
+		default:
+			return
 		}
 	}
 }
@@ -559,8 +592,10 @@ func (m *messageService) deliver(peer messagePeer, msg api.AgentMessage, auto bo
 	}
 	if !peer.Conv.Idle() {
 		result.busy = true
+	} else if err := peer.Conv.SendPeer(deliveryText(msg), msg.ID); errors.Is(err, agent.ErrPeerRefused) {
+		result.refused = true
 	} else {
-		result.err = peer.Conv.SendPeer(deliveryText(msg), msg.ID)
+		result.err = err
 	}
 	select {
 	case m.results <- result:
@@ -572,6 +607,33 @@ func (m *messageService) deliver(peer messagePeer, msg api.AgentMessage, auto bo
 // keeps its recipient in delivering until the turn acknowledges it, so no
 // second message starts before the first one is seen.
 func (m *messageService) finishDelivery(r deliveryResult) {
+	stopped := m.stopping[r.msg.ID]
+	delete(m.stopping, r.msg.ID)
+	if stopped && !r.refused && !r.busy && r.err == nil {
+		// The run took the message before the stop reached it. Snow cannot
+		// confirm that the turn saw it.
+		delete(m.delivering, r.recipient)
+		delete(m.authorized, r.msg.ID)
+		if _, _, err := m.store.Update(r.msg.ID, api.MessageUnknown, messageUncertainNote, m.now()); err != nil {
+			m.log.Warn("save message state", "err", err)
+		}
+		m.changed()
+		return
+	}
+	if r.refused {
+		// The message stays queued, with its reason, until the user resumes
+		// the exchange or sends the run a message.
+		delete(m.delivering, r.recipient)
+		delete(m.authorized, r.msg.ID)
+		if r.auto {
+			m.rollbackTurn(r.msg.Chain)
+		}
+		if _, _, err := m.store.Update(r.msg.ID, api.MessageQueued, agent.ErrPeerRefused.Error(), m.now()); err != nil {
+			m.log.Warn("save message state", "err", err)
+		}
+		m.changed()
+		return
+	}
 	if r.busy || r.err != nil {
 		delete(m.delivering, r.recipient)
 	}
@@ -673,23 +735,31 @@ func (m *messageService) ackTurn(e turnEvent) {
 	m.changed()
 }
 
-// stopAgent pauses the chain a stopped run takes part in and takes back a
-// peer message that still waits in its queue.
+// stopAgent pauses every exchange the stopped run took part in, and takes
+// back a peer message that still waits in its queue. An exchange counts
+// even when no message is in flight: a queued message for the run must not
+// wake it after the user stopped it.
 func (m *messageService) stopAgent(agent string) {
-	chain := ""
+	chains := map[string]bool{}
 	if ack, ok := m.turns[agent]; ok {
-		chain = ack.chain
+		chains[ack.chain] = true
 	}
 	id := m.delivering[agent]
-	if chain == "" && id != "" {
+	if id != "" {
 		if msg, ok := m.findMessage(id); ok {
-			chain = msg.Chain
+			chains[msg.Chain] = true
 		}
 	}
-	if chain == "" {
-		return
+	for _, msg := range m.store.Messages() {
+		if msg.Sender == agent || msg.Recipient == agent {
+			chains[msg.Chain] = true
+		}
 	}
-	m.pause(chain, chainStoppedReason)
+	for chain := range chains {
+		if chain != "" {
+			m.pause(chain, chainStoppedReason)
+		}
+	}
 	if id == "" {
 		return
 	}
@@ -701,13 +771,14 @@ func (m *messageService) stopAgent(agent string) {
 	if err != nil {
 		m.log.Warn("drop peer message", "err", err)
 	}
-	delete(m.delivering, agent)
-	reason := messageUncertainNote
-	state := api.MessageUnknown
-	if dropped {
-		state, reason = api.MessageRejected, messageStoppedNote
+	if !dropped {
+		// The attempt has not reached the run yet, or the run took the
+		// message already. The attempt's result tells which.
+		m.stopping[id] = true
+		return
 	}
-	if _, _, err := m.store.Update(id, state, reason, m.now()); err != nil {
+	delete(m.delivering, agent)
+	if _, _, err := m.store.Update(id, api.MessageRejected, messageStoppedNote, m.now()); err != nil {
 		m.log.Warn("save message state", "err", err)
 	}
 	m.changed()

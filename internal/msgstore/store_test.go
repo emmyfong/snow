@@ -11,14 +11,14 @@ import (
 	"github.com/emmyfong/snow/pkg/api"
 )
 
-func at(min int) time.Time {
-	return time.Date(2026, 11, 21, 9, min, 0, 0, time.UTC)
+func at(minute int) time.Time {
+	return time.Date(2026, 11, 21, 9, minute, 0, 0, time.UTC)
 }
 
-func msg(id string, min int) api.AgentMessage {
+func msg(id string, minute int) api.AgentMessage {
 	return api.AgentMessage{
 		ID: id, Session: "work", Chain: "chn_1", Sender: "conv-a", Recipient: "conv-b",
-		Text: "hello", State: api.MessageQueued, CreatedAt: at(min), UpdatedAt: at(min),
+		Text: "hello", State: api.MessageQueued, CreatedAt: at(minute), UpdatedAt: at(minute),
 	}
 }
 
