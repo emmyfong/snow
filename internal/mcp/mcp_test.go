@@ -122,11 +122,12 @@ func toolText(t *testing.T, m map[string]any) (text string, isError bool) {
 
 // fakePanes is a Snow server that never runs.
 type fakePanes struct {
-	panes *api.Panes
-	read  *api.ReadPane
-	sent  *api.SendKeys
-	wait  *api.WaitFor
-	err   error
+	panes     *api.Panes
+	listDelay time.Duration
+	read      *api.ReadPane
+	sent      *api.SendKeys
+	wait      *api.WaitFor
+	err       error
 	// block makes List, Read, Send, and Wait wait for the context, for
 	// cancellation tests.
 	block bool
@@ -147,6 +148,13 @@ func (f *fakePanes) List(ctx context.Context) (*api.Panes, error) {
 	if f.block {
 		<-ctx.Done()
 		return nil, ctx.Err()
+	}
+	if f.listDelay > 0 {
+		select {
+		case <-time.After(f.listDelay):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 	return f.panes, f.err
 }
@@ -603,10 +611,99 @@ func TestServeEndsAtEOF(t *testing.T) {
 	}
 }
 
+// TestServeAnswersCallsBeforeEOF checks that accepted calls can reply
+// after the client closes its input.
+func TestServeAnswersCallsBeforeEOF(t *testing.T) {
+	in := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_panes"}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_panes"}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_panes"}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_panes"}}
+`)
+	var out bytes.Buffer
+	f := &fakePanes{panes: testPanes(), listDelay: 50 * time.Millisecond}
+	if err := Serve(context.Background(), in, &out, Options{Panes: f}); err != nil {
+		t.Fatalf("Serve: %v", err)
+	}
+
+	want := map[float64]bool{1: true, 2: true, 3: true, 4: true}
+	decoder := json.NewDecoder(&out)
+	for {
+		var reply map[string]any
+		if err := decoder.Decode(&reply); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			t.Fatalf("decode reply: %v", err)
+		}
+		id, _ := reply["id"].(float64)
+		if !want[id] {
+			t.Fatalf("unexpected reply ID: %v", reply["id"])
+		}
+		if message, failed := toolText(t, reply); failed {
+			t.Fatalf("call %v failed: %s", id, message)
+		}
+		delete(want, id)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing replies for IDs: %v", want)
+	}
+}
+
 // failingWriter is a stdout that has gone away.
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+// lateFailingWriter is a stdout that dies a moment after the first write
+// starts, so the server has already seen EOF when the write fails.
+type lateFailingWriter struct{ delay time.Duration }
+
+func (w lateFailingWriter) Write([]byte) (int, error) {
+	time.Sleep(w.delay)
+	return 0, errors.New("broken pipe")
+}
+
+// TestServeEOFWaitStillStops: while the server waits at EOF for calls that
+// never answer, a dead stdout or a cancelled caller still ends it.
+func TestServeEOFWaitStillStops(t *testing.T) {
+	const calls = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_panes"}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_panes"}}
+`
+	const pause = 20 * time.Millisecond
+	for _, tc := range []struct {
+		name    string
+		input   string
+		out     io.Writer
+		cancel  bool
+		wantErr string
+	}{
+		// The ping's reply is the only write; it fails after EOF.
+		{name: "stdout fails", input: calls + `{"jsonrpc":"2.0","id":3,"method":"ping"}` + "\n", out: lateFailingWriter{delay: pause}, wantErr: "stdout"},
+		{name: "caller cancels", input: calls, out: io.Discard, cancel: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+			if tc.cancel {
+				time.AfterFunc(pause, cancel)
+			}
+			done := make(chan error, 1)
+			go func() {
+				done <- Serve(ctx, strings.NewReader(tc.input), tc.out, Options{Panes: &fakePanes{block: true}})
+			}()
+			select {
+			case err := <-done:
+				if tc.wantErr == "" && err != nil {
+					t.Fatalf("Serve = %v, want nil", err)
+				}
+				if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+					t.Fatalf("Serve = %v, want an error with %q", err, tc.wantErr)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("snow mcp kept waiting for calls after EOF")
+			}
+		})
+	}
+}
 
 // TestServeStopsWhenStdoutFails: a stdout that fails stops the server even
 // while the client keeps its input open, so snow mcp does not linger.
