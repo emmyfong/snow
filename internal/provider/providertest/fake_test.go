@@ -136,3 +136,31 @@ func TestStreamHold(t *testing.T) {
 		t.Fatalf("second: %v", ev)
 	}
 }
+
+// TestFakeScriptAnswersAfterReplies: a script answers each call once the
+// static replies run out, and it sees the request it answers.
+func TestFakeScriptAnswersAfterReplies(t *testing.T) {
+	f := New("fake", Reply{Events: []provider.Event{&provider.Start{Model: "static"}}})
+	var seen []string
+	f.SetScript(func(req provider.Request) Reply {
+		seen = append(seen, req.Model)
+		return Reply{Events: []provider.Event{&provider.Start{Model: "scripted"}}}
+	})
+	for _, want := range []string{"static", "scripted"} {
+		st, err := f.Stream(context.Background(), provider.Request{Model: want})
+		if err != nil {
+			t.Fatalf("Stream(%s): %v", want, err)
+		}
+		ev, err := st.Next()
+		if err != nil {
+			t.Fatalf("Next(%s): %v", want, err)
+		}
+		if got := ev.(*provider.Start).Model; got != want {
+			t.Fatalf("event model = %q, want %q", got, want)
+		}
+		st.Close()
+	}
+	if len(seen) != 1 || seen[0] != "scripted" {
+		t.Fatalf("script saw %v, want one call for the request after the replies", seen)
+	}
+}

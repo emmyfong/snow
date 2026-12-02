@@ -36,6 +36,7 @@ type Fake struct {
 
 	mu       sync.Mutex
 	replies  []Reply
+	script   func(provider.Request) Reply
 	requests []provider.Request
 	modelN   int
 }
@@ -50,6 +51,16 @@ func (f *Fake) SetModels(models []provider.Model, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.models, f.modelsErr = models, err
+}
+
+// SetScript sets a function that answers Stream once the static replies
+// run out. It gets each request, so a test can answer by the messages an
+// agent received. It runs with the Fake's lock held: it must not call
+// the Fake's methods.
+func (f *Fake) SetScript(script func(req provider.Request) Reply) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.script = script
 }
 
 // Requests returns the requests Stream received, in order.
@@ -85,11 +96,16 @@ func (f *Fake) Stream(ctx context.Context, req provider.Request) (provider.Strea
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, req)
-	if len(f.replies) == 0 {
+	var r Reply
+	switch {
+	case len(f.replies) > 0:
+		r = f.replies[0]
+		f.replies = f.replies[1:]
+	case f.script != nil:
+		r = f.script(req)
+	default:
 		return nil, ErrNoReply
 	}
-	r := f.replies[0]
-	f.replies = f.replies[1:]
 	if r.StartErr != nil {
 		return nil, r.StartErr
 	}
