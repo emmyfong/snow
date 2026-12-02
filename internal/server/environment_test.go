@@ -98,15 +98,26 @@ func TestEnvironmentsSkipCustomCommands(t *testing.T) {
 }
 
 func TestAttachRefusesFolderInOtherEnvironment(t *testing.T) {
-	for _, folder := range []string{`\\wsl.localhost\Debian\home\u`, `C:\work`} {
+	for _, tt := range []struct {
+		folder string
+		names  []string
+	}{
+		{`\\wsl.localhost\Debian\home\u`, []string{"Debian", "Ubuntu"}},
+		{`C:\work`, []string{"WSL Ubuntu"}},
+	} {
 		s := newTestServer(t)
 		s.launch.distro = func(name string) (string, bool) { return "Ubuntu", name == "Ubuntu" }
 		s.launch.shell = func(name string) (shell.Profile, bool) { return shell.Profile{Name: name}, true }
 		c := connect(t, s, 80, 24)
-		c.Send(&api.Attach{Session: "work", Create: true, Dir: folder, Profile: "Ubuntu"})
+		c.Send(&api.Attach{Session: "work", Create: true, Dir: tt.folder, Profile: "Ubuntu"})
 		e := nextError(t, c)
-		if e.Code != api.CodeAttachFailed || !strings.Contains(e.Message, "WSL Ubuntu") || len(s.Sessions()) != 0 {
+		if e.Code != api.CodeAttachFailed || len(s.Sessions()) != 0 {
 			t.Fatalf("refusal %+v, sessions %+v", e, s.Sessions())
+		}
+		for _, name := range tt.names {
+			if !strings.Contains(e.Message, name) {
+				t.Errorf("refusal of %q does not name %q: %q", tt.folder, name, e.Message)
+			}
 		}
 	}
 }

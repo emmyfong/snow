@@ -8,6 +8,8 @@ import (
 	"github.com/emmyfong/snow/pkg/api"
 )
 
+// environmentList answers an EnvironmentListRequest on the state goroutine,
+// where profileList also reads the profile set.
 func (s *Server) environmentList(c *client, req *api.EnvironmentListRequest) {
 	s.call(func(st *state) {
 		list := s.environments(req.Folder)
@@ -76,6 +78,9 @@ func driveFolder(folder string) bool {
 	return len(folder) >= 3 && ((folder[0] >= 'A' && folder[0] <= 'Z') || (folder[0] >= 'a' && folder[0] <= 'z')) && folder[1] == ':' && (folder[2] == '\\' || folder[2] == '/')
 }
 
+// folderProblem names why folder cannot start in the environment of distro,
+// or returns "" when it can. An empty distro is This machine, which takes
+// any folder, including a WSL folder.
 func folderProblem(folder, distro string) string {
 	if distro == "" {
 		return ""

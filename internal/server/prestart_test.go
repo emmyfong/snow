@@ -12,6 +12,7 @@ import (
 	"github.com/emmyfong/snow/internal/agent"
 	"github.com/emmyfong/snow/internal/apitest"
 	"github.com/emmyfong/snow/internal/convstore"
+	"github.com/emmyfong/snow/internal/shell"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -275,5 +276,27 @@ func TestOpenChatFocusStartsNothing(t *testing.T) {
 	nextLayout(t, c, func(l *api.Layout) bool { return focusedID(l) == chat && len(shownPanes(l)) == 2 })
 	if n := h.calls.Load(); n != starts {
 		t.Fatalf("%d conversation starts after open chat, want %d", n, starts)
+	}
+}
+
+// A refused attach starts no conversation and leaves no stored one behind.
+func TestRefusedAttachPrestartsNothing(t *testing.T) {
+	s, h, store := newHeldServer(t)
+	s.launch.distro = func(name string) (string, bool) { return "Ubuntu", name == "Ubuntu" }
+	s.launch.shell = func(name string) (shell.Profile, bool) { return shell.Profile{Name: name}, true }
+	c := connect(t, s, 80, 24)
+	c.Send(&api.Attach{Session: "work", Create: true, Dir: `\\wsl$\Debian\home\u`, Profile: "Ubuntu"})
+	if e := nextError(t, c); e.Code != api.CodeAttachFailed {
+		t.Fatalf("error %+v, want the attach refused", e)
+	}
+	if n := h.calls.Load(); n != 0 {
+		t.Fatalf("%d conversation starts for a refused attach, want 0", n)
+	}
+	list, err := store.ListAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 0 {
+		t.Fatalf("%d stored conversations after a refused attach, want 0", len(list))
 	}
 }
