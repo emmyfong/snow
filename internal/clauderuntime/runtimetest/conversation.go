@@ -87,12 +87,14 @@ func Conversation(mode string) {
 					time.Sleep(time.Millisecond)
 				}
 			}
-			p.Ack(message)
+			// The mark comes before the ack: an ack lets the server finish the stop,
+			// so the mark must already exist when the stop returns.
 			if request["subtype"] == "interrupt" && mode == "conversation-stop" {
 				if err := os.WriteFile(os.Getenv("SNOW_TEST_INTERRUPT_MARK"), nil, 0o600); err != nil {
 					os.Exit(6)
 				}
 			}
+			p.Ack(message)
 			if request["subtype"] == "stop_task" && mode != "conversation-children-unconfirmed" {
 				p.Write(map[string]any{"type": "system", "subtype": "task_updated", "task_id": request["task_id"],
 					"run_id": "run-1", "patch": map[string]string{"status": "killed"}})
