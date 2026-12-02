@@ -363,7 +363,8 @@ type SessionList struct {
 
 // SessionInfo summarizes one session. NeedsYou counts the agents in it
 // that wait for the user (AgentNeedsYou), for a running session; it is
-// left out when none does.
+// left out when none does. RunningClaudeChats counts the Claude chats in
+// it that are running; quitting Snow stops them, so the quit confirm names them.
 type SessionInfo struct {
 	Name               string    `json:"name"`
 	Windows            int       `json:"windows"`
