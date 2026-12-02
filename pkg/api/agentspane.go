@@ -1,5 +1,10 @@
 package api
 
+import (
+	"encoding/json"
+	"fmt"
+)
+
 // PaneAgents is the agents pane: a live list of the session's agents.
 const PaneAgents = "agents"
 
@@ -31,10 +36,23 @@ type AgentsState struct {
 // Kind implements SideState.
 func (AgentsState) Kind() string { return PaneAgents }
 
-// Validate implements SideState.
+// Validate implements SideState. It rejects a chat pane below 1, a negative
+// omitted count, and a state too large for one protocol frame.
 func (s AgentsState) Validate() error {
 	if s.OmittedTasks < 0 {
-		return ErrInvalidSidePane
+		return fmt.Errorf("%w: negative omitted task count", ErrInvalidSidePane)
+	}
+	for _, g := range s.Tasks {
+		if g.Pane < 1 {
+			return fmt.Errorf("%w: task group has no chat pane", ErrInvalidSidePane)
+		}
+	}
+	encoded, err := json.Marshal(s)
+	if err != nil {
+		return fmt.Errorf("%w: encode agents state: %w", ErrInvalidSidePane, err)
+	}
+	if len(encoded) > MaxFrameSize-1024 {
+		return fmt.Errorf("%w: agents state exceeds the protocol frame limit", ErrInvalidSidePane)
 	}
 	return nil
 }

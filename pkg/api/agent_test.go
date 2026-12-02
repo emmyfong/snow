@@ -142,3 +142,19 @@ func TestAgentCommitValidate(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentStateDoingLimit(t *testing.T) {
+	for _, tt := range []struct {
+		doing string
+		ok    bool
+	}{
+		{strings.Repeat("x", MaxDoing), true},
+		{strings.Repeat("x", MaxDoing+1), false},
+	} {
+		m := AgentState{Pane: 3, State: AgentWorking, Doing: tt.doing}
+		err := m.Validate()
+		if (err == nil) != tt.ok {
+			t.Errorf("Doing of %d bytes: Validate() = %v, want ok %v", len(tt.doing), err, tt.ok)
+		}
+	}
+}
