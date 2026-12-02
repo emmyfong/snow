@@ -12,7 +12,10 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"golang.org/x/term"
+
 	"github.com/emmyfong/snow/internal/client"
+	clientcmd "github.com/emmyfong/snow/internal/client/command"
 	"github.com/emmyfong/snow/internal/client/keys"
 	"github.com/emmyfong/snow/internal/config"
 	"github.com/emmyfong/snow/internal/notify"
@@ -20,6 +23,7 @@ import (
 	"github.com/emmyfong/snow/internal/signin"
 	"github.com/emmyfong/snow/internal/store"
 	"github.com/emmyfong/snow/internal/transport"
+	"github.com/emmyfong/snow/pkg/api"
 )
 
 // version is set at release time with -ldflags "-X main.version=...".
@@ -255,6 +259,14 @@ func attach(name string, stdout, stderr io.Writer) int {
 	}
 	cfg, ok := loadConfig(stderr)
 	if !ok {
+		return 1
+	}
+	if err := (&api.Attach{Session: name}).Validate(); err != nil {
+		_, _ = fmt.Fprintf(stderr, "snow: session name %q: %s\n", name, clientcmd.Reason(err))
+		return 1
+	}
+	if file, ok := stdin.(*os.File); !ok || !term.IsTerminal(int(file.Fd())) {
+		_, _ = fmt.Fprintln(stderr, "snow: Snow needs a terminal. Run it in a terminal window.")
 		return 1
 	}
 	// loadConfig has already found the path; an error here cannot happen.
