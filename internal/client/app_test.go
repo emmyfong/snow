@@ -320,6 +320,27 @@ func TestHomeQuitStopsServerWhenClaudeIsRunning(t *testing.T) {
 	}
 }
 
+func TestHomeQuitCancelSendsNoShutdown(t *testing.T) {
+	var sent []api.Message
+	a := newHomeApp(func(m api.Message) { sent = append(sent, m) }, "v0.1.0", "", theme.Default())
+	a.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	a.Update(&api.SessionList{Sessions: []api.SessionInfo{{Name: "runtime", State: api.StateRunning, RunningClaudeChats: 1}}})
+	sent = nil
+	a.Update(tea.KeyPressMsg(tea.Key{Code: 'c', Mod: tea.ModCtrl}))
+	if view := ansi.Strip(a.View().Content); !strings.Contains(view, "Claude is still running") {
+		t.Fatalf("ctrl+c did not open the quit confirmation: %s", view)
+	}
+	_, cmd := a.Update(tea.KeyPressMsg(tea.Key{Code: 'n', Text: "n"}))
+	if cmd != nil {
+		t.Fatalf("cancel returned command %#v, want none", cmd())
+	}
+	for _, m := range sent {
+		if _, ok := m.(*api.Shutdown); ok {
+			t.Fatal("cancel sent Shutdown, which would stop the Claude run")
+		}
+	}
+}
+
 func TestOldRuntimeListRefusalIsNotTreatedAsAttachFailure(t *testing.T) {
 	a := &app{opening: true}
 	refusal := &api.Error{Code: api.CodeBadCommand, Message: api.ErrInvalidRuntime.Error()}

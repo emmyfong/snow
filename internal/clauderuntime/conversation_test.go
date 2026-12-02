@@ -165,6 +165,40 @@ func TestConversationQuestionsApprovalsAndQueuedTurns(t *testing.T) {
 	}
 }
 
+func TestTaskStateWrittenPerTurn(t *testing.T) {
+	h := newConversationHarness(t, "conversation-fast")
+	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "first request"})
+	waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return s.Turn == 1 && !s.Running && s.State == api.ChatStateIdle })
+	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "second request"})
+	waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return s.Turn == 2 && !s.Running && s.State == api.ChatStateIdle })
+	if err := h.c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := h.store.Load(h.c.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var states []*convstore.TaskState
+	for _, record := range loaded.Records {
+		if state, ok := record.(*convstore.TaskState); ok {
+			states = append(states, state)
+		}
+	}
+	var afterFirst *convstore.TaskState
+	for _, state := range states {
+		if state.Turns == 1 && state.Outcome == string(api.ChatEndDone) {
+			afterFirst = state
+		}
+	}
+	if afterFirst == nil || afterFirst.Intent != "first request" {
+		t.Fatalf("no task state saved after the first turn: %+v", states)
+	}
+	last := loaded.LastTaskState()
+	if last == nil || last.Turns != 2 || last.Outcome != string(api.ChatEndDone) || last.Intent != "first request" {
+		t.Fatalf("last task state = %+v, want two done turns keeping the first request as Intent", last)
+	}
+}
+
 func TestConversationStopKeepsQueuePausedAndInvalidatesRequests(t *testing.T) {
 	h := newConversationHarness(t, "conversation-stop")
 	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "original"})

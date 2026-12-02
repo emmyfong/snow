@@ -88,6 +88,11 @@ func Conversation(mode string) {
 				}
 			}
 			p.Ack(message)
+			if request["subtype"] == "interrupt" && mode == "conversation-stop" {
+				if err := os.WriteFile(os.Getenv("SNOW_TEST_INTERRUPT_MARK"), nil, 0o600); err != nil {
+					os.Exit(6)
+				}
+			}
 			if request["subtype"] == "stop_task" && mode != "conversation-children-unconfirmed" {
 				p.Write(map[string]any{"type": "system", "subtype": "task_updated", "task_id": request["task_id"],
 					"run_id": "run-1", "patch": map[string]string{"status": "killed"}})

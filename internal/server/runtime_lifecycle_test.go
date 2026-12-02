@@ -60,6 +60,8 @@ func TestRuntimeRunSurvivesDetach(t *testing.T) {
 }
 
 func TestRuntimeQuitStopsAndKeepsChat(t *testing.T) {
+	mark := filepath.Join(t.TempDir(), "interrupted")
+	t.Setenv("SNOW_TEST_INTERRUPT_MARK", mark)
 	options, _, store := chatOptions(t)
 	options.Chat.Runtime = runtimeOptions(t, "conversation-stop")
 	server := New(options)
@@ -75,6 +77,9 @@ func TestRuntimeQuitStopsAndKeepsChat(t *testing.T) {
 		t.Fatal("server shutdown did not wait for the chat to stop")
 	}
 	server.Close()
+	if _, err := os.Stat(mark); err != nil {
+		t.Fatalf("quit returned before the runtime received a stop request: %v", err)
+	}
 	loaded, err := store.Load(used.Conversation)
 	if err != nil {
 		t.Fatal(err)
