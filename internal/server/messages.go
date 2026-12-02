@@ -361,8 +361,8 @@ func (m *messageService) send(c sendCmd) sendResult {
 // the turn agent runs now when it is active, else a new paused chain. The
 // message is automatic only inside an active chain.
 func (m *messageService) chainFor(agent, session string) (api.AgentChain, bool) {
-	if ack, ok := m.turns[agent]; ok {
-		if chain, found := m.store.Chain(ack.chain); found && chain.State == api.ChainActive {
+	if chainID := m.turnChain(agent); chainID != "" {
+		if chain, found := m.store.Chain(chainID); found && chain.State == api.ChainActive {
 			return chain, true
 		}
 	}
@@ -377,6 +377,21 @@ func (m *messageService) chainFor(agent, session string) (api.AgentChain, bool) 
 		m.log.Warn("save message chain", "err", err)
 	}
 	return chain, false
+}
+
+// turnChain returns the chain of the turn agent runs now, or "". A delivered
+// message starts that turn, so the chain is known from the delivery before
+// the turn's started event reaches the loop.
+func (m *messageService) turnChain(agent string) string {
+	if ack, ok := m.turns[agent]; ok {
+		return ack.chain
+	}
+	if id := m.delivering[agent]; id != "" {
+		if msg, ok := m.findMessage(id); ok {
+			return msg.Chain
+		}
+	}
+	return ""
 }
 
 func (m *messageService) peer(id string) (messagePeer, bool) {
@@ -529,6 +544,13 @@ func (m *messageService) pump(chainID string) {
 			continue
 		}
 		if !msg.Auto {
+			continue
+		}
+		// The recipient already runs a delivery that is still counted. Its
+		// message stays queued until the turn ends, so the limit must not
+		// be checked again for it: that would pause the chain before the
+		// turn's reply joins it.
+		if m.delivering[msg.Recipient] != "" {
 			continue
 		}
 		chain, ok := m.store.Chain(chainID)
