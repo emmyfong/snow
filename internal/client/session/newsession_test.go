@@ -12,7 +12,7 @@ import (
 
 func TestOpenNewWindowDialog(t *testing.T) {
 	m, r := pickerScreen(t, 80, 24)
-	if cmd := m.openNewWindow(); cmd != nil || m.over == nil {
+	if cmd := m.openNewWindow(); cmd == nil || m.over == nil {
 		t.Fatalf("openNewWindow: overlay %v, command %v; want dialog", m.over != nil, cmd)
 	}
 	readiness := r.sent[0].(*api.RuntimeRequest)
@@ -143,7 +143,7 @@ func TestNewSessionWindowEscape(t *testing.T) {
 	m, r := pickerScreen(t, 80, 24)
 	m.openNewWindow()
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEscape}))
-	if m.over != nil || len(r.sent) != 1 {
+	if m.over != nil || len(r.sent) != 2 {
 		t.Fatalf("Esc left overlay %v and sent %v; want closed without a command", m.over != nil, r.sent)
 	}
 	if request, ok := r.sent[0].(*api.RuntimeRequest); !ok || request.Pane != 0 || request.Agent != api.AgentClaude {
@@ -424,4 +424,44 @@ func newSessionFromWindowBarGolden(t *testing.T, cols, rows int) {
 		}
 	}
 	t.Fatal("window bar has no + control")
+}
+
+func TestOpenNewWindowSendsProfile(t *testing.T) {
+	m, r := pickerScreen(t, 80, 24)
+	m.openNewWindow()
+	req, ok := r.sent[1].(*api.EnvironmentListRequest)
+	if !ok || req.Folder != "/src" {
+		t.Fatalf("environment request %#v", r.sent[1])
+	}
+	oldRuntime := m.windowRuntimeRequest
+	m.Update(&api.EnvironmentList{RequestID: req.RequestID, Options: []api.Environment{{Label: "This machine", Profile: "host"}, {Label: "WSL Ubuntu", Profile: "Ubuntu", Distro: "Ubuntu"}}, Selected: 1})
+	runtime := r.sent[len(r.sent)-1].(*api.RuntimeRequest)
+	if runtime.Profile != "Ubuntu" {
+		t.Fatal(runtime)
+	}
+	m.Update(&api.RuntimeConnections{Agent: api.AgentClaude, RequestID: oldRuntime, Connections: []api.RuntimeConnection{{ID: "stale", Status: api.RuntimeStatusSignedIn, Ready: true}}})
+	pick := m.over.popup.(*newsession.Model)
+	if pick.Choice().Connection != "" {
+		t.Fatal("stale connection selected")
+	}
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	if cmd := lastCommand(t, r); cmd.Args[api.ArgProfile] != "Ubuntu" {
+		t.Fatal(cmd)
+	}
+}
+
+func TestWindowEnvironmentTimeoutIgnoresLateReply(t *testing.T) {
+	m, _ := pickerScreen(t, 80, 24)
+	m.openNewWindow()
+	id := m.windowEnvironmentRequest
+	m.Update(windowEnvironmentTimeoutMsg{id: id})
+	m.Update(&api.EnvironmentList{RequestID: id, Options: []api.Environment{{Profile: "late"}}})
+	pick := m.over.popup.(*newsession.Model)
+	if pick.Choice().Profile != "" {
+		t.Fatal("late environment reply applied")
+	}
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	if m.over != nil {
+		t.Fatal("timeout blocked Enter")
+	}
 }

@@ -95,7 +95,7 @@ func newState(s *Server) *state {
 // createSession starts a session with one window and one pane in dir: a
 // chat when the server runs chats, else a shell. An empty name takes the
 // lowest free number: "0", "1", ...
-func (st *state) createSession(name string, cols, rows int, dir string) (*session, error) {
+func (st *state) createSession(name string, cols, rows int, dir, profile string) (*session, error) {
 	if name == "" {
 		name = st.freeNumber()
 	}
@@ -110,7 +110,7 @@ func (st *state) createSession(name string, cols, rows int, dir string) (*sessio
 	if st.prestarted != nil {
 		project = st.prestarted.project
 	}
-	w, err := st.newWindow(sess, st.firstKind(), "", dir)
+	w, err := st.newWindow(sess, st.firstKind(), profile, dir)
 	if err != nil {
 		return nil, fmt.Errorf("start pane for %s: %w", name, err)
 	}

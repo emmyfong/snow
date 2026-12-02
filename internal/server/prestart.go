@@ -72,7 +72,14 @@ func (s *Server) prestartSession(m *api.Attach, snap *store.Snapshot) *prestarte
 	if exists {
 		return nil
 	}
-	pre := s.prestart("", m.Dir, model, effort)
+	profile := s.attachProfile(m.Profile, m.Dir)
+	if m.Profile != "" {
+		distro, _ := s.profileDistro(profile)
+		if folderProblem(m.Dir, distro) != "" {
+			return nil
+		}
+	}
+	pre := s.prestart(profile, m.Dir, model, effort)
 	if pre.err == nil {
 		pre.project = s.projectLayout(s.projectFolder(pre.chat))
 	}
@@ -141,6 +148,12 @@ func (s *Server) prestartCommand(c *client, cmd *api.Command) *prestarted {
 	})
 	if !ok {
 		return nil
+	}
+	if cmd.Op == api.OpNewWindow && cmd.Args[api.ArgProfile] != "" {
+		distro, _ := s.profileDistro(profile)
+		if folderProblem(dir, distro) != "" {
+			return nil
+		}
 	}
 	return s.prestart(profile, dir, model, effort)
 }

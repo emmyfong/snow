@@ -39,6 +39,7 @@ type field int
 
 const (
 	folderField field = iota
+	envField
 	startField
 	layoutField
 )
@@ -57,6 +58,7 @@ var layoutRows = func() []ui.ListItem {
 // layout means no preset.
 type Choice struct {
 	Folder     string
+	Profile    string
 	Start      string
 	Connection string
 	Layout     string
@@ -64,12 +66,15 @@ type Choice struct {
 
 // Model is one open new-session dialog.
 type Model struct {
-	folder   string
-	start    int
-	layout   int
-	focus    field
-	runtimes []api.RuntimeConnection
-	rows     int
+	folder            string
+	start             int
+	layout            int
+	focus             field
+	runtimes          []api.RuntimeConnection
+	rows              int
+	envs              []api.Environment
+	envSel            int
+	environmentNotice string
 }
 
 // New opens the dialog with folder prefilled.
@@ -113,10 +118,10 @@ func (m *Model) Key(k tea.Key) picker.Result {
 	case k.Code == tea.KeyEnter:
 		return picker.Accepted
 	case k.Code == tea.KeyTab && k.Mod.Contains(tea.ModShift):
-		m.focus = field(picker.Move(int(m.focus), -1, 3))
+		m.moveField(-1)
 		return picker.Open
 	case k.Code == tea.KeyTab:
-		m.focus = field(picker.Move(int(m.focus), 1, 3))
+		m.moveField(1)
 		return picker.Open
 	case k.Code == tea.KeyUp || k.Code == tea.KeyDown:
 		delta := 1
@@ -124,6 +129,8 @@ func (m *Model) Key(k tea.Key) picker.Result {
 			delta = -1
 		}
 		switch m.focus {
+		case envField:
+			m.envSel = picker.Move(m.envSel, delta, len(m.envs))
 		case startField:
 			m.start = picker.Move(m.start, delta, len(m.startItems()))
 		case layoutField:
@@ -161,10 +168,15 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 	switch {
 	case row == folderLabelRow || row == folderInputRow:
 		m.focus = folderField
-	case row == startLabelRow:
+	case len(m.envs) > 1 && row >= 3+m.noticeRows() && row < m.startLabelRow()-1:
+		m.focus = envField
+		if selected := row - 4 - m.noticeRows(); selected >= 0 && selected < len(m.envs) {
+			m.envSel = selected
+		}
+	case row == m.startLabelRow():
 		m.focus = startField
-	case row >= startChoiceRow && row < startChoiceRow+len(m.startItems()):
-		m.focus, m.start = startField, row-startChoiceRow
+	case row >= m.startChoiceRow() && row < m.startChoiceRow()+len(m.startItems()):
+		m.focus, m.start = startField, row-m.startChoiceRow()
 	case row == m.layoutLabelRow():
 		m.focus = layoutField
 	case row >= m.layoutFirstRow() && row < m.layoutFirstRow()+len(layoutRows):
@@ -177,7 +189,7 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 			}
 			switch span.Index {
 			case 0:
-				m.focus = field(picker.Move(int(m.focus), 1, 3))
+				m.moveField(1)
 			case 1:
 				return picker.Accepted
 			case 2:
@@ -188,11 +200,17 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 	return picker.Open
 }
 
-func (m *Model) layoutFirstRow() int { return layoutFirstRow + len(m.startItems()) - 1 }
+func (m *Model) layoutFirstRow() int {
+	return layoutFirstRow + len(m.startItems()) - 1 + m.environmentRows() + m.noticeRows()
+}
 
-func (m *Model) layoutLabelRow() int { return layoutLabelRow + len(m.startItems()) - 1 }
+func (m *Model) layoutLabelRow() int {
+	return layoutLabelRow + len(m.startItems()) - 1 + m.environmentRows() + m.noticeRows()
+}
 
-func (m *Model) hintsRow() int { return hintsRow + len(m.startItems()) - 1 }
+func (m *Model) hintsRow() int {
+	return hintsRow + len(m.startItems()) - 1 + m.environmentRows() + m.noticeRows()
+}
 
 // View draws the dialog centered on a screen of cols by rows cells.
 func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
@@ -204,7 +222,15 @@ func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
 	body := []string{
 		section(th, "Folder", m.focus == folderField),
 		ui.Input(th, ui.InputOptions{Value: m.folder, Width: inner, Focused: m.focus == folderField}),
-		"",
+	}
+	if m.environmentNotice != "" {
+		body = append(body, lipgloss.NewStyle().Foreground(th.Muted).Render(m.environmentNotice))
+	}
+	body = append(body, "")
+	if len(m.envs) > 1 {
+		body = append(body, section(th, "Environment", m.focus == envField), ui.List(th, ui.ListOptions{Items: m.environmentItems(), Selected: m.envSel, Width: inner}), "")
+	}
+	body = append(body,
 		section(th, "Start with", m.focus == startField),
 		ui.List(th, ui.ListOptions{Items: m.startItems(), Selected: m.start, Width: inner}),
 		"",
@@ -212,7 +238,7 @@ func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
 		ui.List(th, ui.ListOptions{Items: layoutRows, Selected: m.layout, Width: inner}),
 		"",
 		ui.KeyHints(th, hints, inner),
-	}
+	)
 	box = ui.Panel(th, ui.PanelOptions{Title: "New session", Body: strings.Join(body, "\n"), Width: w})
 	boxW, boxH := ui.Size(box)
 	if boxW > cols || boxH > rows {
@@ -223,7 +249,7 @@ func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
 
 // Choice returns the folder and selected layout.
 func (m *Model) Choice() Choice {
-	choice := Choice{Folder: m.folder, Start: StartShell}
+	choice := Choice{Folder: m.folder, Profile: m.environment().Profile, Start: StartShell}
 	if m.start == 1 && len(m.startItems()) > 1 {
 		choice.Start = StartClaudeCode
 		for _, connection := range m.runtimes {

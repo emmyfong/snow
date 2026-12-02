@@ -7,6 +7,7 @@ import (
 	"github.com/emmyfong/snow/internal/client/keys"
 	"github.com/emmyfong/snow/internal/client/newsession"
 	"github.com/emmyfong/snow/internal/client/picker"
+	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -126,10 +127,15 @@ func (m *Model) openNewWindow() tea.Cmd {
 	m.send(&api.RuntimeRequest{RequestID: m.windowRuntimeRequest, Agent: api.AgentClaude, Action: api.RuntimeList, Folder: folder, Profile: profile})
 	o := &overlay{
 		popup: pick,
-		key:   pick.Key,
-		click: pick.Click,
+		key: func(k tea.Key) picker.Result {
+			return m.windowDialogInput(pick, func() picker.Result { return pick.Key(k) })
+		},
+		click: func(th theme.Theme, cols, rows, x, y int) picker.Result {
+			return m.windowDialogInput(pick, func() picker.Result { return pick.Click(th, cols, rows, x, y) })
+		},
 		paste: pick.Paste,
 		done: func(result picker.Result) tea.Cmd {
+			m.windowEnvironmentRequest = ""
 			if result != picker.Accepted {
 				return nil
 			}
@@ -146,6 +152,9 @@ func (m *Model) openNewWindow() tea.Cmd {
 			}
 			m.newWindowPending = true
 			args := map[string]string{api.ArgFolder: choice.Folder, api.ArgKind: kind}
+			if choice.Profile != "" {
+				args[api.ArgProfile] = choice.Profile
+			}
 			if choice.Start == newsession.StartShell {
 				args[api.ArgHostShell] = "true"
 			}
@@ -153,7 +162,10 @@ func (m *Model) openNewWindow() tea.Cmd {
 			return nil
 		},
 	}
-	return m.showOverlay(o, "new window")
+	if cmd := m.showOverlay(o, "new window"); cmd != nil {
+		return cmd
+	}
+	return m.windowEnvironments(pick)
 }
 
 func (m *Model) applyPendingWindowLayout(layout *api.Layout) {
