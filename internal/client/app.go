@@ -536,7 +536,9 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case home.QuitMsg:
 		a.result.Running = a.countRunning()
 		if a.countRunningClaudeChats() > 0 {
+			// Shutdown stops every session, so none is still running when Snow exits.
 			a.send(&api.Shutdown{})
+			a.result.Running = 0
 		}
 		return a, tea.Quit
 	case session.DetachMsg:

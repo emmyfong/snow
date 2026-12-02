@@ -18,9 +18,9 @@ func (m *Model) askLeave() tea.Cmd {
 		}
 	}
 	if claudeChats > 0 {
-		question := "Claude is still running in 1 chat. Quit stops the run and keeps its chat saved."
+		question := "Quit closes all sessions. Claude is still running in 1 chat. Quit stops that run and keeps its chat saved."
 		if claudeChats > 1 {
-			question = fmt.Sprintf("Claude is still running in %d chats. Quit stops each run and keeps its chats saved.", claudeChats)
+			question = fmt.Sprintf("Quit closes all sessions. Claude is still running in %d chats. Quit stops each run and keeps its chats saved.", claudeChats)
 		}
 		m.confirm = confirm.New("Quit Snow", question, "Quit")
 		m.leaving = true

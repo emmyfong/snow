@@ -105,7 +105,7 @@ func Run(opts Options) (Result, error) {
 		send = func(m api.Message) { out <- m }
 		defer func() {
 			close(out)
-			<-outDone
+			flushOutbox(outDone, outboxFlushTimeout)
 		}()
 	}
 

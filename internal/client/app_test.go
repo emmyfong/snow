@@ -318,6 +318,9 @@ func TestHomeQuitStopsServerWhenClaudeIsRunning(t *testing.T) {
 	if _, ok := sent[0].(*api.Shutdown); !ok {
 		t.Fatalf("sent %T, want Shutdown", sent[0])
 	}
+	if a.result.Running != 0 {
+		t.Fatalf("exit line would report %d running sessions after Shutdown stopped them all", a.result.Running)
+	}
 }
 
 func TestHomeQuitCancelSendsNoShutdown(t *testing.T) {
@@ -327,7 +330,8 @@ func TestHomeQuitCancelSendsNoShutdown(t *testing.T) {
 	a.Update(&api.SessionList{Sessions: []api.SessionInfo{{Name: "runtime", State: api.StateRunning, RunningClaudeChats: 1}}})
 	sent = nil
 	a.Update(tea.KeyPressMsg(tea.Key{Code: 'c', Mod: tea.ModCtrl}))
-	if view := ansi.Strip(a.View().Content); !strings.Contains(view, "Claude is still running") {
+	boxes := strings.NewReplacer("│", " ", "┌", " ", "┐", " ", "└", " ", "┘", " ", "─", " ")
+	if view := strings.Join(strings.Fields(boxes.Replace(ansi.Strip(a.View().Content))), " "); !strings.Contains(view, "Quit closes all sessions.") {
 		t.Fatalf("ctrl+c did not open the quit confirmation: %s", view)
 	}
 	_, cmd := a.Update(tea.KeyPressMsg(tea.Key{Code: 'n', Text: "n"}))
