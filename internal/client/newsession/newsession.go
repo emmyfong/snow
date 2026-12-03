@@ -140,10 +140,11 @@ func (m *Model) Key(k tea.Key) picker.Result {
 	}
 }
 
-// Paste adds pasted text to the folder while that row is focused.
+// Paste adds pasted text to the folder while that row is focused. Line
+// breaks become spaces so the folder stays on one line.
 func (m *Model) Paste(text string) {
 	if m.focus == folderField {
-		m.folder += text
+		m.folder += ui.PasteLine(text)
 	}
 }
 

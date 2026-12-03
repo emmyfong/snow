@@ -38,16 +38,21 @@ func (m *Model) promptKey(k tea.Key) tea.Cmd {
 		}
 	default:
 		if s, ok := keys.Edit(p.input, k); ok {
-			p.input, p.sel, p.notice = s, 0, ""
-			if p.mode == modeThemes && p.themePick != nil {
-				before := p.themePick.Restore()
-				p.themePick = themepick.New(p.themeMatches(), before)
-				p.sel = p.themePick.Selected()
-				m.previewTheme(p.themePick.Shown())
-			}
+			m.setPromptInput(s)
 		}
 	}
 	return nil
+}
+
+func (m *Model) setPromptInput(text string) {
+	p := m.prompt
+	p.input, p.sel, p.notice = text, 0, ""
+	if p.mode == modeThemes && p.themePick != nil {
+		before := p.themePick.Restore()
+		p.themePick = themepick.New(p.themeMatches(), before)
+		p.sel = p.themePick.Selected()
+		m.previewTheme(p.themePick.Shown())
+	}
 }
 
 // complete puts command c in the input, ready for its argument.

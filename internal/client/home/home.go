@@ -141,9 +141,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		return m.key(msg.Key())
 	case tea.PasteMsg:
-		if m.dialog != nil {
-			m.dialog.Paste(msg.Content)
-		}
+		m.paste(msg.Content)
 	case tea.MouseClickMsg:
 		return m.click(msg)
 	}

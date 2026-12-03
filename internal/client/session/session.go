@@ -21,6 +21,7 @@ import (
 	"github.com/emmyfong/snow/internal/client/runtimepick"
 	"github.com/emmyfong/snow/internal/client/sessionlist"
 	"github.com/emmyfong/snow/internal/client/theme"
+	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -275,16 +276,22 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case tea.MouseMsg:
 		return m.mouseMsg(msg)
 	case tea.PasteMsg:
-		if m.shellStartupPending() {
-			m.queueEarly(api.Input{Paste: msg.Content})
-			return nil
-		}
 		switch c := m.focusedOwn(); {
 		case m.authPick != nil:
 			m.authPick.Paste(msg.Content)
-		case m.over != nil && m.over.paste != nil:
-			m.over.paste(msg.Content)
+		case m.over != nil:
+			if m.over.paste != nil {
+				m.over.paste(msg.Content)
+			}
+		case m.modelPick != nil, m.picker != nil, m.switcher != nil:
+		case m.prompt != nil:
+			m.setPromptInput(m.prompt.input + ui.PasteLine(msg.Content))
+		case m.copy != nil, m.confirm != nil:
+		case m.rename != nil:
+			m.renamePaste(msg.Content)
 		case m.modal():
+		case m.shellStartupPending():
+			m.queueEarly(api.Input{Paste: msg.Content})
 		case m.startupInputBlocked(m.focusedPaneID()):
 			return nil
 		case c != nil:

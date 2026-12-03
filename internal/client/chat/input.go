@@ -115,7 +115,8 @@ func (m *Model) Key(k tea.Key) *api.ChatInput {
 // Paste adds pasted text where the cursor is. Line breaks stay in the
 // message; they do not send it.
 func (m *Model) Paste(text string) {
-	m.insert(strings.ReplaceAll(text, "\r\n", "\n"))
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	m.insert(strings.ReplaceAll(text, "\r", "\n"))
 	m.syncAt()
 }
 

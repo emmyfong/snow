@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/emmyfong/snow/internal/client/keys"
+	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -13,6 +14,14 @@ import (
 type renaming struct {
 	window int
 	text   []rune
+}
+
+func (m *Model) renamePaste(text string) {
+	r := m.rename
+	r.text = append(r.text, []rune(ui.PasteLine(text))...)
+	if len(r.text) > maxWindowName {
+		r.text = r.text[:maxWindowName]
+	}
 }
 
 // maxWindowName bounds a typed name; longer names would only be cut by the
