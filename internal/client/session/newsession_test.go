@@ -328,63 +328,22 @@ func TestFailedClaudeBindingAllowsPasteIntoRecoveryPopup(t *testing.T) {
 	}
 }
 
-func TestNewSessionPlainShellReplacesInitialChat(t *testing.T) {
+func TestNewSessionPlainShellAppliesPresetDirectly(t *testing.T) {
 	m, r := pickerScreen(t, 80, 24)
 	m.SetPendingShell()
 	m.SetPendingLayout(api.LayoutPresets[0].Name)
-	initial := &api.Layout{Session: "api", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{{ID: 7, Kind: api.PaneChat}}}}}
+	initial := &api.Layout{Session: "api", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{{ID: 7, Kind: api.PaneTerminal, Focused: true}}}}}
 	m.Update(initial)
-	split := lastCommand(t, r)
-	if split.Op != api.OpSplit || split.Target != 7 || split.Args[api.ArgKind] != api.PaneTerminal {
-		t.Fatalf("initial shell conversion command %+v", split)
+	command := lastCommand(t, r)
+	if command.Op != api.OpLayout || command.Target != 7 || command.Args[api.ArgName] != api.LayoutPresets[0].Name || m.pendingShell {
+		t.Fatalf("first shell layout command %+v, pending=%v", command, m.pendingShell)
 	}
-	withTerminal := &api.Layout{Session: "api", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{
-		{ID: 7, Kind: api.PaneChat}, {ID: 8, Kind: api.PaneTerminal},
-	}}}}
-	m.Update(withTerminal)
-	closeCmd := lastCommand(t, r)
-	if closeCmd.Op != api.OpClose || closeCmd.Target != 7 {
-		t.Fatalf("temporary chat close command %+v", closeCmd)
+	if len(r.sent) != 1 {
+		t.Fatalf("startup sent %v, want only the selected preset", r.sent)
 	}
-	final := &api.Layout{Session: "api", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{{ID: 8, Kind: api.PaneTerminal}}}}}
-	m.Update(final)
-	layout := lastCommand(t, r)
-	if layout.Op != api.OpLayout || layout.Target != 8 || layout.Args[api.ArgName] != api.LayoutPresets[0].Name || m.pendingShell || m.shellStart != 0 {
-		t.Fatalf("final shell transition command %+v, pending=%v phase=%d", layout, m.pendingShell, m.shellStart)
-	}
-}
-
-func TestNewSessionPlainShellHandlesRestoredPaneOrder(t *testing.T) {
-	m, r := pickerScreen(t, 80, 24)
-	m.SetPendingShell()
-	m.SetPendingLayout(api.LayoutPresets[0].Name)
-	initial := &api.Layout{Session: "api", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{
-		{ID: 5, Kind: api.PaneTerminal}, {ID: 7, Kind: api.PaneChat, Focused: true}, {ID: 8, Kind: api.PaneChat},
-	}}}}
 	m.Update(initial)
-	if split := lastCommand(t, r); split.Op != api.OpSplit || split.Target != 7 {
-		t.Fatalf("restored layout split command %+v, want focused chat 7", split)
-	}
-	withSplit := &api.Layout{Session: "api", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{
-		{ID: 5, Kind: api.PaneTerminal}, {ID: 7, Kind: api.PaneChat}, {ID: 8, Kind: api.PaneChat}, {ID: 9, Kind: api.PaneTerminal},
-	}}}}
-	m.Update(withSplit)
-	if closeCmd := lastCommand(t, r); closeCmd.Op != api.OpClose || closeCmd.Target != 7 {
-		t.Fatalf("restored chat close command %+v", closeCmd)
-	}
-	firstClosed := &api.Layout{Session: "api", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{
-		{ID: 5, Kind: api.PaneTerminal}, {ID: 8, Kind: api.PaneChat}, {ID: 9, Kind: api.PaneTerminal},
-	}}}}
-	m.Update(firstClosed)
-	if closeCmd := lastCommand(t, r); closeCmd.Op != api.OpClose || closeCmd.Target != 8 {
-		t.Fatalf("additional restored chat close command %+v", closeCmd)
-	}
-	final := &api.Layout{Session: "api", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{
-		{ID: 5, Kind: api.PaneTerminal}, {ID: 9, Kind: api.PaneTerminal},
-	}}}}
-	m.Update(final)
-	if layout := lastCommand(t, r); layout.Op != api.OpLayout || layout.Target != 9 || m.pendingShell || m.shellStart != 0 {
-		t.Fatalf("restored shell completion command %+v, pending=%v phase=%d", layout, m.pendingShell, m.shellStart)
+	if len(r.sent) != 1 {
+		t.Fatalf("repeated layout sent %v, want the preset only once", r.sent)
 	}
 }
 

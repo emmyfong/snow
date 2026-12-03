@@ -48,7 +48,19 @@ func frameIn(th theme.Theme, edgeColor color.Color, title string, rows []string,
 	}
 	top = ansi.Truncate(top, w-1, "")
 	top += strings.Repeat(g.Horizontal, max(w-1-ansi.StringWidth(top), 0)) + g.TopRight
-	out := []string{edge.Render(top)}
+	if ansi.Strip(title) != title {
+		// A title's reset also clears an enclosing edge style. Style the
+		// edge runs separately so both sides keep their own foreground.
+		before := g.TopLeft + g.Horizontal + " "
+		after := ""
+		if gap := w - 1 - ansi.StringWidth(before) - ansi.StringWidth(title); gap > 0 {
+			after = " " + strings.Repeat(g.Horizontal, gap-1)
+		}
+		top = edge.Render(before) + title + edge.Render(after+g.TopRight)
+	} else {
+		top = edge.Render(top)
+	}
+	out := []string{top}
 	for _, r := range rows {
 		r = ansi.Truncate(r, inner, "")
 		r += strings.Repeat(" ", inner-ansi.StringWidth(r))

@@ -23,11 +23,10 @@ func TestNoticeIsNotShownAsError(t *testing.T) {
 func TestNoticePreservesPendingShellStart(t *testing.T) {
 	m := New(func(api.Message) {})
 	m.pendingShell = true
-	m.shellStart = 2
 	m.early = []api.Input{{Pane: 1}}
 	m.Update(&api.Error{Code: api.CodeNotice, Message: "folder started in home"})
-	if !m.pendingShell || m.shellStart != 2 || len(m.early) != 1 || m.notice != "folder started in home" {
-		t.Fatalf("notice changed pending shell start: pending=%v phase=%d early=%v notice=%q", m.pendingShell, m.shellStart, m.early, m.notice)
+	if !m.pendingShell || len(m.early) != 1 || m.notice != "folder started in home" {
+		t.Fatalf("notice changed pending shell start: pending=%v early=%v notice=%q", m.pendingShell, m.early, m.notice)
 	}
 }
 

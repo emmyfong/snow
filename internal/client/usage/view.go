@@ -58,13 +58,20 @@ func (m *Model) hints() string {
 // lines builds the body rows: totals, models, turns, then notes.
 func (m *Model) lines() []string {
 	muted := lipgloss.NewStyle().Foreground(m.th.Muted)
+	note := func(text string) []string {
+		rows := ui.WrapText(text, max(m.Width-1, 1))
+		for i, row := range rows {
+			rows[i] = " " + muted.Render(row)
+		}
+		return rows
+	}
 	switch {
 	case !m.loaded:
-		return []string{" " + muted.Render("Reading the conversation...")}
+		return note("Reading the conversation...")
 	case m.st.Conversation == "" && m.st.Error == "":
-		return []string{" " + muted.Render("No conversation yet. Send a message in a chat pane.")}
+		return note("No conversation yet. Send a message in a chat pane.")
 	case m.st.Turns == 0 && m.st.Error == "":
-		return []string{" " + muted.Render("No turns yet. Send a message in the chat.")}
+		return note("No turns yet. Send a message in the chat.")
 	}
 	var out []string
 	if m.st.Error != "" {

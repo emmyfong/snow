@@ -69,6 +69,8 @@ type app struct {
 	lost           bool             // the connection closed; the screen says so until a key
 	cols, rows     int
 
+	sessionStartChoices bool // server can honor explicit first-pane and layout choices
+
 	terminalBackground bool
 	originalForeground color.Color
 	originalBackground color.Color
@@ -217,32 +219,32 @@ func (a *app) setHomeNotice(notice string) {
 	}
 }
 
-// attach asks the server for session, creating it when create is set, and
+// attach sends the session request to the server and
 // then reports where the terminal stands. The server skips a notification
 // for a pane a focused client shows, so it must not wait for a later focus
 // event: many terminals send none until the focus changes.
-func (a *app) attach(session string, create bool, dir string, pane int) {
-	if dir == "" {
-		dir = a.dir
+func (a *app) attach(request api.Attach) {
+	if request.Dir == "" {
+		request.Dir = a.dir
 	}
-	a.send(&api.Attach{Session: session, Create: create, Dir: dir, Pane: pane})
+	a.send(&request)
 	a.send(&api.ClientFocus{Focused: a.focused})
 }
 
-// open attaches to session and shows a new session screen for it. Pane,
+// open sends request and shows a new session screen for it. request.Pane,
 // when set, is a pane of that session to focus, as when the user picks an
 // agent in the needs-you inbox.
-func (a *app) open(session string, create bool, dir, layout string, pane int, runtimeConnection string) {
+func (a *app) open(request api.Attach, layout, runtimeConnection string) {
 	a.back = nil
 	s := a.newSession()
-	if create && layout != "" {
+	if request.Create && layout != "" {
 		s.SetPendingLayout(layout)
 	}
-	if create && runtimeConnection != "" {
+	if request.Create && runtimeConnection != "" {
 		s.SetPendingRuntime(runtimeConnection)
 	}
-	a.attach(session, create, dir, pane)
-	a.opening, a.openName, a.leftName = true, session, a.result.Session
+	a.attach(request)
+	a.opening, a.openName, a.leftName = true, request.Session, a.result.Session
 	a.result.Detached = false
 	a.show(s)
 	if a.sessions != nil {
@@ -260,7 +262,7 @@ func (a *app) open(session string, create bool, dir, layout string, pane int, ru
 // notification for the pane it shows.
 func (a *app) attachStart(session string) {
 	a.back = nil
-	a.attach(session, true, "", 0)
+	a.attach(api.Attach{Session: session, Create: true})
 	a.screen = a.newSession()
 }
 
@@ -438,12 +440,27 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.result.Err = ErrConnectionLost
 		a.lost = true
 		return a, nil
+	case *api.Welcome:
+		a.sessionStartChoices = msg.SessionStartChoices
+		return a, nil
 	case home.OpenMsg:
+		if msg.Create && msg.Runtime != "" && !a.sessionStartChoices {
+			a.setHomeNotice("Restart the Snow server to use these session choices.")
+			return a, nil
+		}
 		connection := ""
 		if msg.Runtime == newsession.StartClaudeCode {
 			connection = msg.Connection
 		}
-		a.open(msg.Session, msg.Create, msg.Dir, msg.Layout, 0, connection)
+		request := api.Attach{Session: msg.Session, Create: msg.Create, Dir: msg.Dir}
+		if msg.Create && msg.Runtime != "" {
+			request.FirstKind = api.PaneChat
+			request.SkipProjectLayout = true
+			if msg.Runtime == newsession.StartShell {
+				request.FirstKind = api.PaneTerminal
+			}
+		}
+		a.open(request, msg.Layout, connection)
 		if msg.Create && msg.Runtime == newsession.StartShell {
 			if s, ok := a.screen.(*session.Model); ok {
 				s.SetPendingShell()
@@ -549,7 +566,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Detach first: if the attach is refused, the client is left
 		// attached to nothing, which matches the home page it then shows.
 		a.send(&api.Detach{})
-		a.open(msg.Session, msg.Create, "", "", msg.Pane, "")
+		a.open(api.Attach{Session: msg.Session, Create: msg.Create, Pane: msg.Pane}, "", "")
 		return a, nil
 	}
 	return a, a.updateScreen(msg)
