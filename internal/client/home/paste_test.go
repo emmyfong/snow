@@ -71,7 +71,11 @@ func TestHomePasteGolden(t *testing.T) {
 	for _, mode := range []string{"name", "commands", "rename"} {
 		for _, size := range [][2]int{{80, 24}, {120, 40}} {
 			t.Run(fmt.Sprintf("%s%dx%d", mode, size[0], size[1]), func(t *testing.T) {
-				m := screen(size[0], size[1], session("api", time.Minute, 1))
+				sessionName := "api"
+				if mode == "name" {
+					sessionName = "pasted 界 session"
+				}
+				m := screen(size[0], size[1], session(sessionName, time.Minute, 1))
 				text := "pasted\r\n界 session"
 				switch mode {
 				case "commands":
