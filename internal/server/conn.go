@@ -71,7 +71,8 @@ func (s *Server) serveConn(raw net.Conn) {
 		// A client that has not attached yet, such as the home page, needs
 		// the sessions to choose from.
 		st.enqueue(c, st.listMessage())
-		st.enqueue(c, &api.AgentList{Agents: st.agents()})
+		msgs, chains := st.runningMessages()
+		st.enqueue(c, &api.AgentList{Agents: st.agents(), Messages: msgs, Chains: chains})
 	}) {
 		_ = raw.Close()
 		return

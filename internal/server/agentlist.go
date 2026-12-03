@@ -101,7 +101,7 @@ func (st *state) syncAgents() {
 func (st *state) runningMessages() ([]api.AgentMessage, []api.AgentChain) {
 	var msgs []api.AgentMessage
 	for _, m := range st.messages {
-		if _, ok := st.sessions[m.Session]; ok {
+		if st.hasSession(m.Session) {
 			m.Text = boardText(m.Text)
 			msgs = append(msgs, m)
 		}
@@ -111,7 +111,7 @@ func (st *state) runningMessages() ([]api.AgentMessage, []api.AgentChain) {
 	}
 	var chains []api.AgentChain
 	for _, c := range st.chains {
-		if _, ok := st.sessions[c.Session]; ok {
+		if st.hasSession(c.Session) {
 			chains = append(chains, c)
 		}
 	}
@@ -140,4 +140,14 @@ func boardText(text string) string {
 		return text
 	}
 	return string(r[:api.MaxBoardText]) + "..."
+}
+
+// hasSession reports whether name is a running session or a saved one. A
+// saved session keeps its message log readable without starting an agent.
+func (st *state) hasSession(name string) bool {
+	if _, ok := st.sessions[name]; ok {
+		return true
+	}
+	_, ok := st.saved[name]
+	return ok
 }

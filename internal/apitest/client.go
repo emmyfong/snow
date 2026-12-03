@@ -314,6 +314,15 @@ func (c *Client) Agents() []api.AgentInfo {
 	return c.agents.Agents
 }
 
+// Messages returns the agent messages of the last agent list, or nil
+// before the first.
+func (c *Client) Messages() []api.AgentMessage {
+	if c.agents == nil {
+		return nil
+	}
+	return c.agents.Messages
+}
+
 // WaitAgents reads messages until ok reports true for the last agent
 // list, and returns that list. It asks ok about the list it already has
 // first, then about each new one in order.

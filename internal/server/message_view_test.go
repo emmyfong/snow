@@ -39,6 +39,12 @@ func TestMessageLogRestart(t *testing.T) {
 	opts2.saveDelay = 20 * time.Millisecond
 	s2 := New(opts2)
 	t.Cleanup(s2.Close)
+	viewer := connect(t, s2, 120, 40)
+	eventually(t, "the restored log on the wire", func() bool {
+		drain(t, viewer, 20*time.Millisecond)
+		got := viewer.Messages()
+		return len(got) == 1 && got[0].ID == queued.ID && got[0].Task == "parser"
+	})
 	msgs, chains := messageLog(t, s2)
 	if len(msgs) != 1 || msgs[0].ID != queued.ID || msgs[0].State != api.MessageQueued || msgs[0].Task != "parser" || msgs[0].Text != "take a look" {
 		t.Fatalf("messages after restart = %+v", msgs)
@@ -64,7 +70,10 @@ func TestReadMessageDoesNotWake(t *testing.T) {
 	waitMessages(t, s, func(msgs []api.AgentMessage) bool { return len(msgs) == 1 })
 
 	viewer := connect(t, s, 120, 40)
-	viewer.WaitAgents(func(agents []api.AgentInfo) bool { return len(agents) > 0 })
+	eventually(t, "the viewer to receive the queued message", func() bool {
+		drain(t, viewer, 20*time.Millisecond)
+		return len(viewer.Messages()) == 1 && viewer.Messages()[0].State == api.MessageQueued
+	})
 	drain(t, c, 300*time.Millisecond)
 	if snap := c.Chat(toPane); snap.Running || len(snap.Entries) != 0 {
 		t.Fatalf("viewing the log started a turn: %+v", snap)
