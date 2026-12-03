@@ -95,7 +95,7 @@ cmd/snow/            the binary; thin wiring only
 internal/<pillar>/   product code, one package per concern:
                      term, layout, shell, transport, server, client,
                      store, config, provider, credential, signin,
-                     convstore, usage, agent, tool, claudecode, clauderuntime,
+                     convstore, msgstore, usage, agent, tool, claudecode, clauderuntime,
                      gateway, notify,
                      mcp, worktree, git, later: skills, gate, editor
 pkg/api/             the only public package: API types for other clients
@@ -110,7 +110,7 @@ pkg/api/             the only public package: API types for other clients
 Import direction. depguard fails CI on a wrong import.
 
 ```
-cmd/snow ──► client ──► pkg/api ◄── server ──► provider, credential, gate, skills, store, convstore, usage, notify, private
+cmd/snow ──► client ──► pkg/api ◄── server ──► provider, credential, gate, skills, store, convstore, msgstore, usage, notify, private
    │           │                       │
    │           │                       ├──► agent ──► provider, convstore, tool ──► shell
    │           │                       │    (the server runs agents; agents never import server,

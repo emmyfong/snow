@@ -34,6 +34,7 @@ func (r reply) calls() []*provider.ToolUse {
 // or with the answer to a question whose turn ended.
 type turnStart struct {
 	text   string
+	peer   string // the peer message that started it; "" for the user's
 	retry  bool
 	answer *convstore.Answer // saved after the message
 }
@@ -54,7 +55,7 @@ func (c *Conversation) runTurn(ctx context.Context, n int, s turnStart) {
 			text = lastUserText(c.history)
 		}
 	}
-	c.emit(&TurnStarted{Turn: n, Text: text})
+	c.emit(&TurnStarted{Turn: n, Text: text, Peer: s.peer})
 	if text != "" {
 		if err := c.w.Append(&convstore.User{At: c.now(), Text: text}); err != nil {
 			// Nothing goes to the provider that could not be saved.

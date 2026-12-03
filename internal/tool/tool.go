@@ -43,6 +43,12 @@ type Env struct {
 	// User is who the ask and tasks tools talk to; nil means nobody,
 	// and those tools fail with ErrNoUser.
 	User User
+	// Sender is the conversation's own agent ID, which Snow sets. The
+	// messaging tools pass it as the sender, never one the model names.
+	Sender string
+	// Messages sends peer messages and lists their recipients; nil means
+	// this conversation cannot send messages.
+	Messages MessageSender
 	// Approved maps a path's logical form to where the approval step
 	// resolved it. A WSL tool opens that target, so a link that changes
 	// after approval cannot redirect the open. An empty target means

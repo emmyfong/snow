@@ -24,6 +24,11 @@ const (
 // changes. Agents are ordered by session name, window index, and pane ID.
 type AgentList struct {
 	Agents []AgentInfo `json:"agents"`
+	// Messages are the retained agent messages of every running session,
+	// oldest first. The board shows the ones of its session.
+	Messages []AgentMessage `json:"messages,omitempty"`
+	// Chains are the message exchange states, for the board's limit view.
+	Chains []AgentChain `json:"chains,omitempty"`
 }
 
 // Type implements Message.
@@ -54,10 +59,14 @@ type AgentInfo struct {
 	WindowName string `json:"windowName"`
 	Pane       int    `json:"pane"`
 	Kind       string `json:"kind"`
-	Profile    string `json:"profile,omitempty"`
-	Folder     string `json:"folder,omitempty"`
-	Worktree   string `json:"worktree,omitempty"`
-	Branch     string `json:"branch,omitempty"` // the worktree's branch
+	// ID is the agent's stable identity across restarts, for a chat the
+	// conversation ID. It is empty for a terminal agent, which has none.
+	ID        string            `json:"id,omitempty"`
+	Messaging MessageCapability `json:"messaging"`
+	Profile   string            `json:"profile,omitempty"`
+	Folder    string            `json:"folder,omitempty"`
+	Worktree  string            `json:"worktree,omitempty"`
+	Branch    string            `json:"branch,omitempty"` // the worktree's branch
 	// Role is the title of the role the agent started with, and
 	// PermissionMode and ReadOnly what its RoleInfo said then.
 	Role           string `json:"role,omitempty"`

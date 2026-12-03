@@ -64,6 +64,8 @@ type Model struct {
 	kinds                []api.PaneKindInfo // what the server can open, for a picker
 	sessions             []api.SessionInfo  // the server's last session list
 	agents               []api.AgentInfo    // the server's last agent list
+	messages             []api.AgentMessage // the server's last agent messages, oldest first
+	chains               []api.AgentChain   // the server's last message exchanges
 	cols, rows           int
 	prefixed             bool    // the prefix key was pressed; the next key is a command
 	prefixKey            tea.Key // the key that started the prefix, for send-prefix

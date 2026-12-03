@@ -25,7 +25,7 @@ func chatEvent(id int, e agent.Event) *api.ChatEvent {
 	out := &api.ChatEvent{Pane: id, Agent: string(e.Agent)}
 	switch b := e.Body.(type) {
 	case *agent.TurnStarted:
-		out.Kind, out.Turn, out.Text = api.ChatEventTurnStarted, b.Turn, b.Text
+		out.Kind, out.Turn, out.Text, out.Peer = api.ChatEventTurnStarted, b.Turn, b.Text, b.Peer
 	case *agent.TurnEnded:
 		out.Kind, out.Turn, out.Reason, out.Error = api.ChatEventTurnEnded, b.Turn, string(b.Reason), chatError(b.Failure)
 	case *agent.TextDelta:
@@ -232,6 +232,16 @@ func (st *state) chatEvent(e *api.ChatEvent) {
 		st.agentChanged(sess)
 	case e.Kind == api.ChatEventUsage, e.Kind == api.ChatEventModel:
 		st.syncAgents() // the list shows the chat's model and cost
+	case e.Kind == api.ChatEventTitle:
+		st.syncAgents() // peers and the board show the new name
+	}
+	if st.srv.messages != nil {
+		switch e.Kind {
+		case api.ChatEventTurnStarted:
+			st.srv.messages.turnStarted(p.chat.conv.ID(), e.Turn, e.Peer, e.Text)
+		case api.ChatEventTurnEnded:
+			st.srv.messages.turnEnded(p.chat.conv.ID(), e.Turn)
+		}
 	}
 	if wasRunning != p.chat.snap.Running {
 		st.homeSessionsChanged()

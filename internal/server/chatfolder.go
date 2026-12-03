@@ -38,7 +38,7 @@ func (s *Server) chatConfigFor(pane func() int, profile, dir string) agent.Confi
 	}
 	return agent.Config{
 		Store: o.Store, Providers: o.Providers, Tools: o.Tools, Folder: s.chatFolder(profile, dir), Shell: sh,
-		HideEnv: o.HideEnv, System: o.System,
+		HideEnv: o.HideEnv, System: o.System, Messages: s.messages,
 		Events: func(e agent.Event) {
 			id := pane()
 			if id == 0 {

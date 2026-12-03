@@ -216,14 +216,17 @@ type ChatEvent struct {
 	// Question is the question for ChatEventQuestion, and holds only the
 	// ID of the question answered for ChatEventAnswered.
 	Question *ChatQuestion `json:"question,omitempty"`
-	Tasks    []ChatTask    `json:"tasks,omitempty"`  // for ChatEventTasks: the whole list; absent means empty
-	State    string        `json:"state,omitempty"`  // for ChatEventState
-	Queue    []string      `json:"queue,omitempty"`  // for ChatEventQueue; absent means empty
-	Paused   bool          `json:"paused,omitempty"` // for ChatEventQueue
-	Usage    *ChatUsage    `json:"usage,omitempty"`  // for ChatEventUsage
-	Model    string        `json:"model,omitempty"`  // for ChatEventModel
-	Effort   string        `json:"effort,omitempty"` // for ChatEventModel
-	Mode     string        `json:"mode,omitempty"`   // for ChatEventMode
+	// Peer is the agent message that started the turn, for
+	// ChatEventTurnStarted. Empty for the user's own turn.
+	Peer   string     `json:"peer,omitempty"`
+	Tasks  []ChatTask `json:"tasks,omitempty"`  // for ChatEventTasks: the whole list; absent means empty
+	State  string     `json:"state,omitempty"`  // for ChatEventState
+	Queue  []string   `json:"queue,omitempty"`  // for ChatEventQueue; absent means empty
+	Paused bool       `json:"paused,omitempty"` // for ChatEventQueue
+	Usage  *ChatUsage `json:"usage,omitempty"`  // for ChatEventUsage
+	Model  string     `json:"model,omitempty"`  // for ChatEventModel
+	Effort string     `json:"effort,omitempty"` // for ChatEventModel
+	Mode   string     `json:"mode,omitempty"`   // for ChatEventMode
 	// Error is why ChatEventTurnEnded failed, or why ChatEventModel or ChatEventMode
 	// could not be saved; the model or mode then stays as it was.
 	Error *ChatError `json:"error,omitempty"`

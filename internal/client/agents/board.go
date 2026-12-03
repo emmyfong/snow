@@ -42,6 +42,9 @@ type Board struct {
 	usage    bool // show the est. cost of chat agents
 	omitted  int  // runtime tasks omitted from the pane state frame
 	now      func() time.Time
+	log      []api.AgentMessage // the session's messages, oldest first (log.go)
+	paused   []api.AgentChain   // the session's paused exchanges (log.go)
+	cmd      *api.Command       // the log action the user chose (log.go)
 }
 
 // NewBoard returns the board of session with no agents yet. Usage shows
@@ -120,10 +123,26 @@ func (b *Board) Choice() (int, bool) { return b.pane, b.index() >= 0 }
 // Key handles one key press: arrows, j and k, PgUp, PgDn, Home, and End
 // move; Enter accepts the selected agent; Esc and q close.
 func (b *Board) Key(k tea.Key) picker.Result {
+	// The log actions apply whether or not runtime tasks are listed, so
+	// they run before the task navigation, which ignores other keys.
+	if k.Text == "r" || k.Text == "d" {
+		return b.logKey(k)
+	}
 	if len(b.tasks) > 0 {
 		return b.taskKey(k)
 	}
 	return b.keyAgent(k)
+}
+
+// logKey runs the log action bound to the key k, if the log offers one.
+func (b *Board) logKey(k tea.Key) picker.Result {
+	for _, a := range b.actions() {
+		if a.key == k.Text {
+			b.cmd = a.cmd
+			return picker.Accepted
+		}
+	}
+	return picker.Open
 }
 
 func (b *Board) keyAgent(k tea.Key) picker.Result {
@@ -158,9 +177,12 @@ func (b *Board) keyAgent(k tea.Key) picker.Result {
 
 // boardLayout is the drawn board and where its rows are.
 type boardLayout struct {
-	box   string
-	top   int   // the window row of the first list row
-	index []int // the agent on each list row
+	box       string
+	top       int   // the window row of the first list row
+	index     []int // the agent on each list row
+	actionRow int   // the window row of the log's buttons, or 0
+	acts      []boardAction
+	spans     []ui.ButtonSpan
 }
 
 func (b *Board) layout(th theme.Theme, cols, rows int) (boardLayout, bool) {
@@ -172,6 +194,13 @@ func (b *Board) layout(th theme.Theme, cols, rows int) (boardLayout, bool) {
 	muted := lipgloss.NewStyle().Foreground(th.Muted)
 	body := []string{" " + b.summary()}
 	body = append(body, "")
+	// The agents keep at least three rows; the message section takes the rest it needs.
+	acts := b.actions()
+	bar := 0
+	if len(acts) > 0 {
+		bar = 1
+	}
+	log := b.logLines(th, inner-1, n-3-bar)
 	var index []int
 	if len(b.agents) == 0 {
 		body = append(body, " "+muted.Render("No agents in this session."))
@@ -179,18 +208,34 @@ func (b *Board) layout(th theme.Theme, cols, rows int) (boardLayout, bool) {
 		items := b.items(th.Glyphs)
 		items = fitAgentStates(th, items, make([]paneRow, len(items)), inner-1, 2)
 		var list string
-		list, index = ui.ListRows(th, ui.ListOptions{Items: items, Selected: b.index(), Width: inner - 1, Height: n})
+		list, index = ui.ListRows(th, ui.ListOptions{Items: items, Selected: b.index(), Width: inner - 1, Height: n - len(log) - bar})
 		for _, l := range strings.Split(list, "\n") {
 			body = append(body, " "+l)
 		}
+	}
+	body = append(body, log...)
+	var actionRow int
+	var spans []ui.ButtonSpan
+	if len(acts) > 0 {
+		labels := make([]string, len(acts))
+		for i, a := range acts {
+			labels[i] = a.label
+		}
+		o := ui.ButtonRowOptions{Width: inner - 1, Choices: labels}
+		actionRow = len(body) + 1
+		body = append(body, " "+ui.ButtonRow(th, o))
+		spans = ui.ButtonRowSpans(o)
 	}
 	for len(body) < n+2 {
 		body = append(body, "")
 	}
 	hints := []ui.Hint{{Key: "enter", Desc: "go to pane"}, {Key: "↑↓", Desc: "select"}, {Key: "esc", Desc: "close"}}
+	for _, a := range acts {
+		hints = append(hints, ui.Hint{Key: a.key, Desc: strings.ToLower(a.label)})
+	}
 	body = append(body, "", " "+ui.KeyHints(th, hints, inner-1))
 	box := ui.Panel(th, ui.PanelOptions{Title: "Agents in " + b.session, Body: strings.Join(body, "\n"), Width: cols})
-	return boardLayout{box: box, top: 3, index: index}, true
+	return boardLayout{box: box, top: 3, index: index, actionRow: actionRow, acts: acts, spans: spans}, true
 }
 
 // summary counts the agents, those that need the user, and, with usage
@@ -282,6 +327,15 @@ func (b *Board) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 	if r := y - l.top; x > 0 && x < cols-1 && r >= 0 && r < len(l.index) {
 		b.pane = b.agents[l.index[r]].Pane
 		return picker.Accepted
+	}
+	if l.actionRow > 0 && y == l.actionRow {
+		// The button row starts two cells in: the frame and the indent.
+		for _, sp := range l.spans {
+			if x >= sp.X+2 && x < sp.X+2+sp.W && sp.Index < len(l.acts) {
+				b.cmd = l.acts[sp.Index].cmd
+				return picker.Accepted
+			}
+		}
 	}
 	return picker.Open
 }

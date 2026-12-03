@@ -27,10 +27,12 @@ type Body interface{ body() }
 
 // TurnStarted opens a turn. Turns count from 1 in each run of the
 // conversation. Text is the user's message that starts it; a retry that
-// sends no new message has none.
+// sends no new message has none. Peer is the ID of the agent message that
+// starts it, when another agent sent it; "" for the user's own turn.
 type TurnStarted struct {
 	Turn int
 	Text string
+	Peer string
 }
 
 // EndReason says how a turn ended.
