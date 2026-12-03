@@ -87,7 +87,7 @@ func openMessages(path string) (*msgstore.Store, error) {
 		return store, nil
 	}
 	if rerr := os.Rename(path, path+".bad"); rerr != nil {
-		return nil, fmt.Errorf("%w; keeping the file failed: %v", err, rerr)
+		return nil, fmt.Errorf("%w; keeping the file aside failed: %w", err, rerr)
 	}
 	slog.Warn("agent message log was unreadable; kept it aside", "path", path+".bad", "err", err)
 	return msgstore.Open(path)
