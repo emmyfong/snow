@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
+	"os"
 	"path/filepath"
 
 	"github.com/emmyfong/snow/internal/config"
@@ -32,7 +34,7 @@ func chatOptions(cfg config.Config) (*server.ChatOptions, error) {
 	if err != nil {
 		return nil, fmt.Errorf("chat: %w", err)
 	}
-	messages, err := msgstore.Open(msgPath)
+	messages, err := openMessages(msgPath)
 	if err != nil {
 		return nil, fmt.Errorf("chat: %w", err)
 	}
@@ -74,4 +76,19 @@ func chatOptions(cfg config.Config) (*server.ChatOptions, error) {
 		},
 		SaveDefault: func(model, effort string) error { return config.SetChatModel(path, model, effort) },
 	}, nil
+}
+
+// openMessages opens the message log at path. A damaged or newer file must
+// not turn off every chat pane: it is kept aside as path.bad, and the log
+// starts empty.
+func openMessages(path string) (*msgstore.Store, error) {
+	store, err := msgstore.Open(path)
+	if err == nil {
+		return store, nil
+	}
+	if rerr := os.Rename(path, path+".bad"); rerr != nil {
+		return nil, fmt.Errorf("%w; keeping the file failed: %v", err, rerr)
+	}
+	slog.Warn("agent message log was unreadable; kept it aside", "path", path+".bad", "err", err)
+	return msgstore.Open(path)
 }
