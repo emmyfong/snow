@@ -173,6 +173,8 @@ func TestTaskRecordNoCredentials(t *testing.T) {
 	r.use(id)
 	chatInputOf(r.c, r.pane, api.ChatInputMessage, func(in *api.ChatInput) { in.Text = "persist task state" })
 	done := r.c.WaitChat(r.pane, func(s *api.ChatSnapshot) bool { return s.Turn == 1 && !s.Running && s.State == api.ChatStateIdle })
+	// Idle can precede the recorder writes. Close drains both journal queues.
+	server.Close()
 	loaded, err := store.Load(done.Conversation)
 	if err != nil {
 		t.Fatal(err)

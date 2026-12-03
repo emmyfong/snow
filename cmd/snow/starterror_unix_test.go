@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/emmyfong/snow/internal/config"
 )
 
 // TestServerStartErrorReachesClient: when the server that snow starts stops
@@ -37,8 +39,8 @@ func TestServerStartErrorReachesClient(t *testing.T) {
 	t.Setenv(asSnow, "1")
 
 	var stdout, stderr bytes.Buffer
-	if code := attach("rtx", &stdout, &stderr); code != 1 {
-		t.Fatalf("attach exit code = %d, want 1; stderr %q", code, stderr.String())
+	if code := connectClient("rtx", config.Defaults(), &stdout, &stderr); code != 1 {
+		t.Fatalf("client exit code = %d, want 1; stderr %q", code, stderr.String())
 	}
 	out := stderr.String()
 	for _, want := range []string{"did not start", "permission denied"} {
