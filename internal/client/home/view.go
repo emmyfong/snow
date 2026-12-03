@@ -138,7 +138,11 @@ func (m *Model) hints() []ui.Hint {
 	if m.start >= 0 && m.showStarters() {
 		return []ui.Hint{{Key: "enter", Desc: "run"}, {Key: "↑↓", Desc: "select"}, {Key: "esc", Desc: "clear"}}
 	}
-	return []ui.Hint{{Key: "enter", Desc: "open or create"}, {Key: "/", Desc: "commands"}, {Key: "↑↓", Desc: "select"}, {Key: "esc", Desc: "leave"}}
+	enter := "open or create"
+	if m.choice().Create {
+		enter = "start Chat"
+	}
+	return []ui.Hint{{Key: "enter", Desc: enter}, {Key: "/", Desc: "commands"}, {Key: "↑↓", Desc: "select"}, {Key: "esc", Desc: "leave"}}
 }
 
 func indent(rows []string, x int) []string {
