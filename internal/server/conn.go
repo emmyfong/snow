@@ -44,7 +44,7 @@ type client struct {
 // serveConn handles one connection until it closes.
 func (s *Server) serveConn(raw net.Conn) {
 	conn := api.NewConn(raw)
-	hello, err := api.ServerHandshake(conn, api.Welcome{ServerVersion: s.opts.Version, Protocol: api.ProtocolVersion})
+	hello, err := api.ServerHandshake(conn, api.Welcome{ServerVersion: s.opts.Version, Protocol: api.ProtocolVersion, SessionStartChoices: true})
 	if errors.Is(err, api.ErrVersionMismatch) {
 		s.log.Info("client on another protocol", "err", err)
 		s.awaitShutdown(conn, raw)

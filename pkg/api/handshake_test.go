@@ -128,3 +128,20 @@ func TestClientHandshakeServerError(t *testing.T) {
 		t.Fatalf("client error = %v, want the server's Error", err)
 	}
 }
+
+func TestHandshakeSessionStartChoices(t *testing.T) {
+	for _, supported := range []bool{false, true} {
+		client, server := pair(t)
+		res := runServer(server, Welcome{ServerVersion: "dev", Protocol: ProtocolVersion, SessionStartChoices: supported})
+		welcome, err := ClientHandshake(client, Hello{ClientVersion: "dev", Protocol: ProtocolVersion, Cols: 80, Rows: 24})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if welcome.SessionStartChoices != supported {
+			t.Errorf("capability %v, want %v", welcome.SessionStartChoices, supported)
+		}
+		if result := <-res; result.err != nil {
+			t.Fatal(result.err)
+		}
+	}
+}

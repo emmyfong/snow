@@ -45,10 +45,6 @@ type Model struct {
 	pendingRuntime       string // the connection to bind to the first chat of a new session
 	pendingRuntimePane   int
 	pendingShell         bool
-	shellStart           int // 0 none, 1 waiting for split, 2 waiting for temporary chat close
-	shellChat            int
-	shellTerminal        int
-	shellBefore          map[int]bool
 	runtimeBinding       string
 	runtimeBindFailed    bool
 	runtimeBindingPane   int
@@ -171,7 +167,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case *api.Layout:
 		m.applyLayout(msg)
-		m.applyStartupShellLayout()
+		m.finishShellStartup()
 		m.applyPendingLayout()
 		m.applyPendingWindowLayout(msg)
 		login := m.openWaitingLogin()
@@ -244,8 +240,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if m.newWindowPending {
 			m.newWindowPending, m.newPreset, m.pendingWindowRuntime = false, "", ""
 		}
-		if m.pendingShell || m.shellStart != 0 {
-			m.pendingShell, m.shellStart, m.shellBefore = false, 0, nil
+		if m.pendingShell {
+			m.pendingShell = false
 			m.early = nil
 			return m.ShowError(msg.Message)
 		}
@@ -314,13 +310,13 @@ func (m *Model) SetPendingRuntime(connection string) {
 	m.early = nil
 }
 
-// SetPendingShell converts the server's default first chat pane to a shell.
+// SetPendingShell buffers input until the new session's first shell arrives.
 func (m *Model) SetPendingShell() {
 	m.pendingShell = true
 }
 
 func (m *Model) applyPendingLayout() {
-	if m.preset == "" || m.pendingShell || m.shellStart != 0 {
+	if m.preset == "" || m.pendingShell {
 		return
 	}
 	w := m.shown()
@@ -430,7 +426,7 @@ func (m *Model) applyLayout(l *api.Layout) {
 	}
 	if m.pendingRuntime != "" {
 		m.early = nil
-	} else if !m.pendingShell && m.shellStart == 0 {
+	} else if !m.pendingShell {
 		m.flushEarly()
 	}
 }

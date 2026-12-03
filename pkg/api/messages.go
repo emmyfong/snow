@@ -196,6 +196,9 @@ type Hello struct {
 type Welcome struct {
 	ServerVersion string `json:"serverVersion"`
 	Protocol      int    `json:"protocol"`
+	// SessionStartChoices reports support for Attach.FirstKind and
+	// Attach.SkipProjectLayout. Older servers omit it.
+	SessionStartChoices bool `json:"sessionStartChoices,omitempty"`
 }
 
 // Attach asks to show a session, creating it when Create is set. An empty
@@ -205,11 +208,17 @@ type Welcome struct {
 // Pane, when set, is a pane of the session to focus, with its window, for
 // example an agent picked in the needs-you inbox; a pane the session does
 // not have is ignored, as an older server ignores the field.
+// FirstKind selects the first pane of a new session: terminal or chat. Empty
+// keeps the server default. SkipProjectLayout bypasses the remembered project
+// layout for a new session. Send these options only when Welcome advertises
+// SessionStartChoices. Neither option changes an existing or saved session.
 type Attach struct {
-	Session string `json:"session"`
-	Create  bool   `json:"create,omitempty"`
-	Dir     string `json:"dir,omitempty"`
-	Pane    int    `json:"pane,omitempty"`
+	Session           string `json:"session"`
+	Create            bool   `json:"create,omitempty"`
+	Dir               string `json:"dir,omitempty"`
+	Pane              int    `json:"pane,omitempty"`
+	FirstKind         string `json:"first_kind,omitempty"`
+	SkipProjectLayout bool   `json:"skip_project_layout,omitempty"`
 }
 
 // Input is one key press or one paste for a pane. Exactly one of Key and

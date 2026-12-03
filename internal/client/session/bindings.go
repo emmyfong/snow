@@ -66,7 +66,7 @@ func (m *Model) dispatch(k tea.Key) tea.Cmd {
 	return nil
 }
 
-func (m *Model) shellStartupPending() bool { return m.pendingShell || m.shellStart != 0 }
+func (m *Model) shellStartupPending() bool { return m.pendingShell }
 
 func (m *Model) startupInputBlocked(pane int) bool {
 	if m.shellStartupPending() {

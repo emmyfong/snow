@@ -56,9 +56,9 @@ func (s *Server) prestart(profile, dir, model, effort string) *prestarted {
 
 // prestartSession starts the first conversation of the session m creates.
 // It returns nil when m creates nothing: the session runs or is saved, or
-// the server has no chats.
+// the first pane is a terminal, or the server has no chats.
 func (s *Server) prestartSession(m *api.Attach, snap *store.Snapshot) *prestarted {
-	if !m.Create || snap != nil || s.opts.Chat == nil || m.Validate() != nil {
+	if !m.Create || snap != nil || s.opts.Chat == nil || m.FirstKind == api.PaneTerminal || m.Validate() != nil {
 		return nil
 	}
 	var exists bool
@@ -73,7 +73,7 @@ func (s *Server) prestartSession(m *api.Attach, snap *store.Snapshot) *prestarte
 		return nil
 	}
 	pre := s.prestart("", m.Dir, model, effort)
-	if pre.err == nil {
+	if pre.err == nil && !m.SkipProjectLayout {
 		pre.project = s.projectLayout(s.projectFolder(pre.chat))
 	}
 	return pre

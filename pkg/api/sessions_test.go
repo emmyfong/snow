@@ -48,6 +48,9 @@ func TestAttachValidate(t *testing.T) {
 		{"too long", Attach{Session: strings.Repeat("a", MaxSessionName+1), Create: true}, false},
 		{"with a pane", Attach{Session: "api", Pane: 3}, true},
 		{"negative pane", Attach{Session: "api", Pane: -1}, false},
+		{"first shell", Attach{Create: true, FirstKind: PaneTerminal, SkipProjectLayout: true}, true},
+		{"first chat", Attach{Create: true, FirstKind: PaneChat}, true},
+		{"first side pane", Attach{Create: true, FirstKind: PaneViewer}, false},
 	}
 	for _, tt := range tests {
 		err := tt.a.Validate()

@@ -120,6 +120,7 @@ func Run(opts Options) (Result, error) {
 		}
 	}
 	a := newHomeApp(send, opts.Version, dir, th, session.WithKeys(table), session.WithChatUsage(cfg.Chat.Usage))
+	a.Update(w)
 	a.setHomeNotice(homeNotice)
 	if mismatch != nil {
 		a.askRestart(mismatch)

@@ -19,8 +19,10 @@ func TestWireFormat(t *testing.T) {
 	}{
 		{&Hello{ClientVersion: "0.1.0", Protocol: 1, Cols: 80, Rows: 24}, `{"clientVersion":"0.1.0","protocol":1,"cols":80,"rows":24}`},
 		{&Welcome{ServerVersion: "0.1.0", Protocol: 1}, `{"serverVersion":"0.1.0","protocol":1}`},
+		{&Welcome{ServerVersion: "new", Protocol: ProtocolVersion, SessionStartChoices: true}, `{"serverVersion":"new","protocol":7,"sessionStartChoices":true}`},
 		{&Attach{Session: "api"}, `{"session":"api"}`},
 		{&Attach{Session: "api", Create: true}, `{"session":"api","create":true}`},
+		{&Attach{Create: true, FirstKind: PaneTerminal, SkipProjectLayout: true}, `{"session":"","create":true,"first_kind":"terminal","skip_project_layout":true}`},
 		{&Input{Pane: 3, Key: &Key{Code: KeyUp}}, `{"pane":3,"key":{"code":"up"}}`},
 		{&Input{Pane: 3, Paste: "hi"}, `{"pane":3,"paste":"hi"}`},
 		{&Mouse{Pane: 1, X: 4, Y: 2, Button: ButtonLeft, Action: ActionPress}, `{"pane":1,"x":4,"y":2,"button":"left","action":"press"}`},
