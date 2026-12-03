@@ -213,16 +213,29 @@ func (st *state) sessionList() []api.SessionInfo {
 	out := st.savedList()
 	for _, sess := range st.sessions {
 		out = append(out, api.SessionInfo{
-			Name:     sess.name,
-			Windows:  len(sess.windows),
-			Attached: attached[sess.name],
-			State:    api.StateRunning,
-			LastUsed: sess.lastUsed,
-			NeedsYou: needsYou(sess),
+			Name:               sess.name,
+			Windows:            len(sess.windows),
+			Attached:           attached[sess.name],
+			State:              api.StateRunning,
+			LastUsed:           sess.lastUsed,
+			NeedsYou:           needsYou(sess),
+			RunningClaudeChats: runningClaudeChats(sess),
 		})
 	}
 	slices.SortFunc(out, func(a, b api.SessionInfo) int { return cmp.Compare(a.Name, b.Name) })
 	return out
+}
+
+func runningClaudeChats(sess *session) int {
+	count := 0
+	for _, w := range sess.windows {
+		for _, p := range w.panes {
+			if p.chat != nil && p.chat.snap.Runtime != nil && p.chat.snap.Runtime.Kind == "claude-code" && p.chat.snap.Running {
+				count++
+			}
+		}
+	}
+	return count
 }
 
 // sessionsChanged sends the session list to every client: the home page
@@ -233,6 +246,18 @@ func (st *state) sessionsChanged() {
 		st.enqueue(c, list)
 	}
 	st.syncAgents()
+}
+
+// homeSessionsChanged refreshes session counts for clients that need them to
+// decide whether quitting Snow will stop a Claude run. Attached clients do
+// not use this count, and should not receive extra traffic during a turn.
+func (st *state) homeSessionsChanged() {
+	list := st.listMessage()
+	for c := range st.clients {
+		if c.session == "" {
+			st.enqueue(c, list)
+		}
+	}
 }
 
 // listMessage is the session list every client gets, and remembers the

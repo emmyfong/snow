@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -136,6 +137,14 @@ func TestConversationQuestionsApprovalsAndQueuedTurns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	task := loaded.LastTaskState()
+	if task == nil || task.Intent != "original" || task.Turns != 2 || task.Outcome != string(api.ChatEndDone) || len(task.Pending) != 0 {
+		t.Fatalf("task state was not saved after the final turn: %+v", task)
+	}
+	runtimeSession := loaded.LastRuntimeSession()
+	if runtimeSession == nil || runtimeSession.Session != "backend-session" {
+		t.Fatalf("opaque runtime session was not saved: %+v", runtimeSession)
+	}
 	snapshot := api.ChatSnapshot{Pane: 1}
 	for _, record := range loaded.Records {
 		if record, ok := record.(*convstore.RuntimeEvent); ok {
@@ -154,6 +163,40 @@ func TestConversationQuestionsApprovalsAndQueuedTurns(t *testing.T) {
 	}
 	if strings.Join(texts, "/") != "hello world/hello world" || snapshot.Runtime.Session != "backend-session" {
 		t.Fatalf("duplicated text or lost session identity: %q, %+v", texts, snapshot.Runtime)
+	}
+}
+
+func TestTaskStateWrittenPerTurn(t *testing.T) {
+	h := newConversationHarness(t, "conversation-fast")
+	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "first request"})
+	waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return s.Turn == 1 && !s.Running && s.State == api.ChatStateIdle })
+	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "second request"})
+	waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return s.Turn == 2 && !s.Running && s.State == api.ChatStateIdle })
+	if err := h.c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := h.store.Load(h.c.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var states []*convstore.TaskState
+	for _, record := range loaded.Records {
+		if state, ok := record.(*convstore.TaskState); ok {
+			states = append(states, state)
+		}
+	}
+	var afterFirst *convstore.TaskState
+	for _, state := range states {
+		if state.Turns == 1 && state.Outcome == string(api.ChatEndDone) {
+			afterFirst = state
+		}
+	}
+	if afterFirst == nil || afterFirst.Intent != "first request" {
+		t.Fatalf("no task state saved after the first turn: %+v", states)
+	}
+	last := loaded.LastTaskState()
+	if last == nil || last.Turns != 2 || last.Outcome != string(api.ChatEndDone) || last.Intent != "first request" {
+		t.Fatalf("last task state = %+v, want two done turns keeping the first request as Intent", last)
 	}
 }
 
@@ -316,5 +359,88 @@ func TestStopParentStopsDescendants(t *testing.T) {
 		if !terminalTask(task.State) {
 			t.Fatalf("owned task not stopped: %+v", task)
 		}
+	}
+}
+
+func TestTaskStateSurvivesReopen(t *testing.T) {
+	h := newConversationHarness(t, "conversation-fast")
+	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "first request"})
+	waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return s.Turn == 1 && !s.Running && s.State == api.ChatStateIdle })
+	if err := h.c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := h.store.Load(h.c.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := h.store.Writer(h.c.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	launch := testLaunch(t, "conversation-fast")
+	reopened, err := NewConversation(ConversationOptions{Writer: w, Task: saved.LastTaskState(),
+		Snapshot: api.ChatSnapshot{Pane: 1, Conversation: h.c.ID(), Model: "claude-code/default", Mode: api.ChatModeAsk,
+			Turn: 1, Runtime: &api.RuntimeInfo{Kind: "claude-code", Connection: "selected", Auth: "subscription", Session: "backend-session"}},
+		Start:  func(ctx context.Context, _ StartRequest) (*Client, error) { return Connect(ctx, launch) },
+		Events: func(api.ChatEvent) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reopened.Close() })
+	sendConversation(t, reopened, api.ChatInput{Kind: api.ChatInputMessage, Text: "second request"})
+	waitConversation(t, reopened, func(s api.ChatSnapshot) bool { return s.Turn == 2 && !s.Running && s.State == api.ChatStateIdle })
+	if err := reopened.Close(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := h.store.Load(h.c.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := loaded.LastTaskState()
+	if last == nil || last.Intent != "first request" || last.Turns != 2 || last.Outcome != string(api.ChatEndDone) {
+		t.Fatalf("task state after reopen = %+v, want the first request kept, two turns, done", last)
+	}
+}
+
+func TestTaskStatePendingFollowsQuestions(t *testing.T) {
+	h := newConversationHarness(t, "conversation")
+	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "original"})
+	question := waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return s.Question != nil })
+	if err := h.c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := h.store.Load(h.c.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := false
+	for _, record := range loaded.Records {
+		if state, ok := record.(*convstore.TaskState); ok && slices.Contains(state.Pending, question.Question.Text) {
+			seen = true
+		}
+	}
+	if !seen {
+		t.Fatalf("open question %q was never saved as pending", question.Question.Text)
+	}
+	if last := loaded.LastTaskState(); last == nil || len(last.Pending) != 0 || last.Outcome != string(api.ChatEndInterrupted) {
+		t.Fatalf("stop left pending questions in the task state: %+v", last)
+	}
+}
+
+func TestRejectedSessionIdentityIsNotSaved(t *testing.T) {
+	h := newConversationHarness(t, "conversation-session-switch")
+	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "one"})
+	waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return s.Turn == 1 && !s.Running && s.State == api.ChatStateIdle })
+	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "two"})
+	waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return !s.Running && s.State == api.ChatStateStopped })
+	if err := h.c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := h.store.Load(h.c.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session := loaded.LastRuntimeSession(); session == nil || session.Session != "backend-session" {
+		t.Fatalf("saved runtime session = %+v, want the accepted backend-session", session)
 	}
 }

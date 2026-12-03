@@ -17,6 +17,8 @@ type ConversationOptions struct {
 	Snapshot api.ChatSnapshot
 	Start    func(context.Context, StartRequest) (*Client, error)
 	Events   func(api.ChatEvent)
+	// Task is the task state saved before a reopen, or nil for a new chat.
+	Task *convstore.TaskState
 }
 
 // StartRequest is what a new Claude process starts with: the session to
@@ -66,7 +68,14 @@ func NewConversation(options ConversationOptions) (*Conversation, error) {
 		snapshot.State = api.ChatStateIdle
 	}
 	state := &conversationState{conversation: c, options: options, snapshot: snapshot,
-		recorder: newRecorder(options.Writer), taskRuns: map[string]api.RuntimeTask{}, mayHaveRun: snapshot.Turn > 0}
+		recorder: newRecorder(options.Writer), taskRuns: map[string]api.RuntimeTask{}, mayHaveRun: snapshot.Turn > 0,
+		pendingQuestions: map[string]string{}}
+	if options.Task != nil {
+		// A reopened chat keeps its first request and turn count; a new message
+		// must not replace them. Questions open in the saved record are closed.
+		state.taskState = *options.Task
+		state.taskState.Pending = nil
+	}
 	go state.loop()
 	return c, nil
 }
@@ -140,8 +149,10 @@ type conversationState struct {
 	skillNames, skillCommands []string
 	// restart makes the next message start a new Claude on the same session,
 	// so it takes the model or effort chosen while one was live.
-	restart         bool
-	stopUnconfirmed bool
+	restart          bool
+	stopUnconfirmed  bool
+	taskState        convstore.TaskState
+	pendingQuestions map[string]string
 }
 
 func (s *conversationState) loop() {
@@ -272,6 +283,7 @@ func (s *conversationState) emit(event api.ChatEvent) {
 		if err := s.recorder.append(event, s.snapshot.Runtime.Session); err != nil {
 			s.saveFailed, s.failure = true, err
 		}
+		s.observeTask(event)
 	}
 	if s.options.Events != nil {
 		s.options.Events(event)

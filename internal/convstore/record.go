@@ -15,20 +15,22 @@ type Type string
 // The record types this package knows. A reader keeps a line of any other
 // type as *Unknown, so later versions can add types.
 const (
-	TypeMeta         Type = "meta"
-	TypeUser         Type = "user"
-	TypeAssistant    Type = "assistant"
-	TypeToolResult   Type = "tool_result"
-	TypeApproval     Type = "approval"
-	TypeModelSwitch  Type = "model_switch"
-	TypeMode         Type = "mode"
-	TypeInterruption Type = "interruption"
-	TypePartial      Type = "partial"
-	TypeRename       Type = "rename"
-	TypeQuestion     Type = "question"
-	TypeAnswer       Type = "answer"
-	TypeTasks        Type = "tasks"
-	TypeDamaged      Type = "damaged" // made by Load, never in a file
+	TypeMeta           Type = "meta"
+	TypeUser           Type = "user"
+	TypeAssistant      Type = "assistant"
+	TypeToolResult     Type = "tool_result"
+	TypeApproval       Type = "approval"
+	TypeModelSwitch    Type = "model_switch"
+	TypeMode           Type = "mode"
+	TypeInterruption   Type = "interruption"
+	TypePartial        Type = "partial"
+	TypeRename         Type = "rename"
+	TypeQuestion       Type = "question"
+	TypeAnswer         Type = "answer"
+	TypeTasks          Type = "tasks"
+	TypeTaskState      Type = "task_state"
+	TypeRuntimeSession Type = "runtime_session"
+	TypeDamaged        Type = "damaged" // made by Load, never in a file
 )
 
 // Record is one line of a conversation file.
