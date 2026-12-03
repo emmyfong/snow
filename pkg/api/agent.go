@@ -15,18 +15,24 @@ const (
 	AgentNeedsYou = "needs-you" // the agent waits for a permission answer or another answer from the user
 )
 
+// MaxDoing is the maximum byte length of an agent's current tool name.
+const MaxDoing = 32
+
 // ErrInvalidAgentState is returned by AgentState.Validate.
 var ErrInvalidAgentState = errors.New("api: invalid agent state")
 
 // AgentState reports what the agent in a terminal pane does, for example
 // from a Claude Code hook through snow hook. State is one of the Agent*
-// values, or empty to clear the pane's state when the agent ends. At is
+// values, or empty to clear the pane's state when the agent ends. Doing is
+// the current tool name, when known; it never includes tool input. At is
 // when the hook ran: a report older than the pane's last one is ignored,
 // because two hooks can race. The server ignores a pane it does not have,
 // and answers nothing.
 type AgentState struct {
-	Pane  int       `json:"pane"`
-	State string    `json:"state"`
+	Pane  int    `json:"pane"`
+	State string `json:"state"`
+	// Doing is only the tool name and is at most MaxDoing bytes.
+	Doing string    `json:"doing,omitempty"`
 	At    time.Time `json:"at"`
 	// Commit is set when the hook was for a tool call that runs git
 	// commit, or nil.
@@ -92,6 +98,9 @@ func (*AgentState) message()      {}
 func (a *AgentState) Validate() error {
 	if a.Pane < 1 {
 		return fmt.Errorf("%w: no pane", ErrInvalidAgentState)
+	}
+	if len(a.Doing) > MaxDoing {
+		return fmt.Errorf("%w: tool name exceeds %d bytes", ErrInvalidAgentState, MaxDoing)
 	}
 	switch a.State {
 	case "", AgentIdle, AgentWorking, AgentNeedsYou:

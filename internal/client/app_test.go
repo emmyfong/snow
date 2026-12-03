@@ -307,6 +307,44 @@ func TestHomeQuitEndsWithoutASession(t *testing.T) {
 	}
 }
 
+func TestHomeQuitStopsServerWhenClaudeIsRunning(t *testing.T) {
+	var sent []api.Message
+	a := newHomeApp(func(m api.Message) { sent = append(sent, m) }, "v0.1.0", "", theme.Default())
+	a.sessions = &api.SessionList{Sessions: []api.SessionInfo{{Name: "runtime", State: api.StateRunning, RunningClaudeChats: 1}}}
+	_, cmd := a.Update(home.QuitMsg{})
+	if cmd == nil || len(sent) != 1 {
+		t.Fatalf("quit command %v sent %#v", cmd, sent)
+	}
+	if _, ok := sent[0].(*api.Shutdown); !ok {
+		t.Fatalf("sent %T, want Shutdown", sent[0])
+	}
+	if a.result.Running != 0 {
+		t.Fatalf("exit line would report %d running sessions after Shutdown stopped them all", a.result.Running)
+	}
+}
+
+func TestHomeQuitCancelSendsNoShutdown(t *testing.T) {
+	var sent []api.Message
+	a := newHomeApp(func(m api.Message) { sent = append(sent, m) }, "v0.1.0", "", theme.Default())
+	a.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	a.Update(&api.SessionList{Sessions: []api.SessionInfo{{Name: "runtime", State: api.StateRunning, RunningClaudeChats: 1}}})
+	sent = nil
+	a.Update(tea.KeyPressMsg(tea.Key{Code: 'c', Mod: tea.ModCtrl}))
+	boxes := strings.NewReplacer("│", " ", "┌", " ", "┐", " ", "└", " ", "┘", " ", "─", " ")
+	if view := strings.Join(strings.Fields(boxes.Replace(ansi.Strip(a.View().Content))), " "); !strings.Contains(view, "Quit closes all sessions.") {
+		t.Fatalf("ctrl+c did not open the quit confirmation: %s", view)
+	}
+	_, cmd := a.Update(tea.KeyPressMsg(tea.Key{Code: 'n', Text: "n"}))
+	if cmd != nil {
+		t.Fatalf("cancel returned command %#v, want none", cmd())
+	}
+	for _, m := range sent {
+		if _, ok := m.(*api.Shutdown); ok {
+			t.Fatal("cancel sent Shutdown, which would stop the Claude run")
+		}
+	}
+}
+
 func TestOldRuntimeListRefusalIsNotTreatedAsAttachFailure(t *testing.T) {
 	a := &app{opening: true}
 	refusal := &api.Error{Code: api.CodeBadCommand, Message: api.ErrInvalidRuntime.Error()}

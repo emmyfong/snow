@@ -137,3 +137,18 @@ func goldenCloseMarkTop(t *testing.T, cols, rows int) {
 
 func TestCloseMarkTopGolden80x24(t *testing.T)  { goldenCloseMarkTop(t, 80, 24) }
 func TestCloseMarkTopGolden120x40(t *testing.T) { goldenCloseMarkTop(t, 120, 40) }
+
+// TestAgentsSidePaneHeaderKeepsSourceProfile: an agents side pane is named by
+// its kind and keeps the profile of the Claude Code pane it opened from (#391).
+func TestAgentsSidePaneHeaderKeepsSourceProfile(t *testing.T) {
+	m := screen(80, 24)
+	pane := api.PaneInfo{ID: 1, Kind: api.PaneAgents, Profile: "Claude Code (Ubuntu)", Folder: "/home/user/repo", Focused: true}
+	m.Update(&api.Layout{Session: "work", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{pane}}}})
+	if got := m.windowPanes()[0].Name; got != api.PaneAgents {
+		t.Fatalf("agents pane header name %q, want %q", got, api.PaneAgents)
+	}
+	m.openPicker("Split", api.Command{Op: api.OpSplit, Args: map[string]string{}})
+	if got := m.picker.Choice(); got != pane.Profile {
+		t.Fatalf("split picker profile %q, want source profile %q", got, pane.Profile)
+	}
+}

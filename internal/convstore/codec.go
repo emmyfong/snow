@@ -39,6 +39,10 @@ func newRecord(t Type) Record {
 		return &Answer{}
 	case TypeTasks:
 		return &Tasks{}
+	case TypeTaskState:
+		return &TaskState{}
+	case TypeRuntimeSession:
+		return &RuntimeSession{}
 	}
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"io"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/emmyfong/snow/internal/transport"
 	"github.com/emmyfong/snow/pkg/api"
@@ -85,6 +86,22 @@ func stateOf(e event) (state string, change bool) {
 		return "", true
 	}
 	return "", false
+}
+
+// doingOf returns only the tool's name while Claude Code runs it.
+func doingOf(e event) string {
+	if e.Name != EventPreToolUse && e.Name != EventPostToolUse {
+		return ""
+	}
+	end := 0
+	for i := range e.Tool {
+		_, size := utf8.DecodeRuneInString(e.Tool[i:])
+		if i+size > api.MaxDoing {
+			break
+		}
+		end = i + size
+	}
+	return e.Tool[:end]
 }
 
 // readEvent reads the top-level keys of one JSON object and keeps the two
@@ -202,7 +219,7 @@ func (h Hook) Run(stdin io.Reader) error {
 		deadline = deadline.Add(commitBudget)
 	}
 	commit := readCommit(in.ev, h.Distro, deadline.Add(-sendMargin))
-	return send(h.Socket, h.Version, &api.AgentState{Pane: pane, State: state, At: at, Commit: commit}, deadline)
+	return send(h.Socket, h.Version, &api.AgentState{Pane: pane, State: state, Doing: doingOf(in.ev), At: at, Commit: commit}, deadline)
 }
 
 // send connects to the server at socket and sends m, giving up at deadline.

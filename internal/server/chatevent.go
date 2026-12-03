@@ -217,7 +217,11 @@ func (st *state) chatEvent(e *api.ChatEvent) {
 		return // an event of a conversation this pane replaced
 	}
 	before := p.agentNow()
+	wasRunning := p.chat.snap.Running
 	p.chat.snap.Apply(e)
+	if e.Kind == api.ChatEventRuntime {
+		st.syncAgentsPane(sess)
+	}
 	if p.chat.kept != "" && len(p.chat.snap.Entries) > 0 {
 		// The chat has a message of its own: the session names it now.
 		p.chat.kept = ""
@@ -238,6 +242,9 @@ func (st *state) chatEvent(e *api.ChatEvent) {
 		case api.ChatEventTurnEnded:
 			st.srv.messages.turnEnded(p.chat.conv.ID(), e.Turn)
 		}
+	}
+	if wasRunning != p.chat.snap.Running {
+		st.homeSessionsChanged()
 	}
 	for c := range st.clients {
 		if c.session != sess.name || !c.chatLive[e.Pane] {

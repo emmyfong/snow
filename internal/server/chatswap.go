@@ -200,8 +200,7 @@ func (s *Server) adoptExpected(c *client, pane int, expected, conv conversation,
 		}
 		old = p.chat.conv
 		before := p.agentNow()
-		p.chat = &chatPane{conv: conv, snap: snap, folder: dir, profile: p.chat.profile}
-		p.dir = dir
+		st.replaceChatSnapshot(st.sessions[c.session], p, conv, snap, dir)
 		// The session file names the pane's conversation.
 		if sess := st.sessions[c.session]; sess != nil {
 			st.save(sess)
@@ -230,4 +229,14 @@ func (s *Server) adoptExpected(c *client, pane int, expected, conv conversation,
 		s.log.Warn("close replaced conversation", "pane", pane, "err", err)
 	}
 	return nil
+}
+
+// replaceChatSnapshot adopts a new conversation and refreshes state derived
+// from the old chat before the next runtime event arrives.
+func (st *state) replaceChatSnapshot(sess *session, p *pane, conv conversation, snap api.ChatSnapshot, dir string) {
+	p.chat = &chatPane{conv: conv, snap: snap, folder: dir, profile: p.chat.profile}
+	p.dir = dir
+	if sess != nil {
+		st.syncAgentsPane(sess)
+	}
 }

@@ -84,11 +84,14 @@ func Run(opts Options) (Result, error) {
 	// would run them concurrently and could reorder fast typing.
 	var send func(api.Message)
 	var out chan api.Message
+	var outDone chan struct{}
 	if protocolMismatch {
 		send = func(api.Message) {}
 	} else {
 		out = make(chan api.Message, outboxSize)
+		outDone = make(chan struct{})
 		go func() {
+			defer close(outDone)
 			for m := range out {
 				if conn.Send(m) != nil {
 					break
@@ -100,7 +103,10 @@ func Run(opts Options) (Result, error) {
 			}
 		}()
 		send = func(m api.Message) { out <- m }
-		defer close(out)
+		defer func() {
+			close(out)
+			flushOutbox(outDone, outboxFlushTimeout)
+		}()
 	}
 
 	dir := opts.Dir

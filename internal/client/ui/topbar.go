@@ -36,6 +36,7 @@ const (
 	TopBarMode      = "mode"
 	TopBarSession   = "session"
 	TopBarTab       = "tab"
+	TopBarTabClose  = "tab-close"
 	TopBarNewWindow = "new-window"
 	TopBarNeedsYou  = "needs-you"
 	TopBarMenu      = "menu"
@@ -45,7 +46,7 @@ const (
 type TopBarSpan struct {
 	Kind  string
 	X, W  int
-	Index int // the window index for a tab span
+	Index int // the window index for a tab or tab-close span
 }
 
 // TopBar draws a chat's top bar in exactly Width cells: the title in bold

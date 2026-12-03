@@ -90,7 +90,7 @@ type paneKinds struct {
 // sideKinds returns Snow's own side kinds, with each of extra in place of
 // the one of its name, or added after them.
 func sideKinds(extra []sideKind) []sideKind {
-	kinds := []sideKind{gitKind(), filesKind(), viewerKind(), usageKind(), contextKind(), skillsKind()}
+	kinds := []sideKind{gitKind(), filesKind(), viewerKind(), usageKind(), contextKind(), skillsKind(), agentsKind()}
 	for _, x := range extra {
 		i := slices.IndexFunc(kinds, func(k sideKind) bool { return k.Name == x.Name })
 		if i < 0 {
@@ -255,6 +255,10 @@ func (st *state) sideAction(c *client, a *api.SidePaneAction) {
 	p := st.paneOf(c, a.Pane)
 	if p == nil || p.side == nil {
 		st.enqueue(c, &api.Error{Code: api.CodeBadCommand, Message: fmt.Sprintf("no side pane %d", a.Pane)})
+		return
+	}
+	if p.sideKind == api.PaneAgents && a.Action == api.AgentsActStopTask {
+		st.stopTask(c, p, a)
 		return
 	}
 	if err := p.side.Act(a.Action, a.Args); err != nil {

@@ -148,6 +148,29 @@ func TestBoardActionKeys(t *testing.T) {
 	}
 }
 
+// TestBoardActionKeysWithTasks: runtime tasks switch the keys to task
+// navigation, which must not swallow the log actions.
+func TestBoardActionKeysWithTasks(t *testing.T) {
+	for _, tc := range []struct {
+		key string
+		op  string
+		arg string
+	}{
+		{"d", api.OpDeliverMessage, api.ArgMessage},
+		{"r", api.OpResumeChain, api.ArgChain},
+	} {
+		b := subtasksBoard()
+		b.SetLog(messagesOf(), limitChains())
+		if r := b.Key(text(tc.key)); r != picker.Accepted {
+			t.Fatalf("%s with tasks = %v, want Accepted", tc.key, r)
+		}
+		cmd, ok := b.Command()
+		if !ok || cmd.Op != tc.op || cmd.Args[tc.arg] == "" {
+			t.Fatalf("%s with tasks sent %+v, want op %s", tc.key, cmd, tc.op)
+		}
+	}
+}
+
 // TestBoardNoActionKeys: with nothing queued and no pause, d and r do
 // nothing: the board stays open and sends no command.
 func TestBoardNoActionKeys(t *testing.T) {

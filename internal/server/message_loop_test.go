@@ -243,10 +243,13 @@ func TestResumeReachesStoppedParticipant(t *testing.T) {
 		stopPane = 2
 	}
 	c.Send(&api.ChatInput{Pane: stopPane, Agent: c.Chat(stopPane).Agent, Kind: api.ChatInputInterrupt})
-	c.WaitChat(stopPane, idle)
-	if err := s.messages.Resume(chains[0].ID); err != nil {
-		t.Fatal(err)
-	}
+	// The resume goes over the same connection as the interrupt. The server
+	// handles them in order, so the stop is applied before the resume. An
+	// idle wait alone can return before the interrupt was handled.
+	c.Send(&api.Command{Op: api.OpResumeChain, Args: map[string]string{api.ArgChain: chains[0].ID}})
+	waitChains(t, s, func(chains []api.AgentChain) bool {
+		return len(chains) == 1 && chains[0].State == api.ChainActive
+	})
 	waitMessages(t, s, func(msgs []api.AgentMessage) bool {
 		n := 0
 		for _, m := range msgs {

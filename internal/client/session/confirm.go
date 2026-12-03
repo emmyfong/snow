@@ -92,8 +92,12 @@ func (m *Model) confirmCloseWindowAt(index int) {
 		if len(w.Panes) != 1 {
 			panes = strconv.Itoa(len(w.Panes)) + " panes"
 		}
+		question := fmt.Sprintf("Close window %d%s and its %s?", w.Index, name, panes)
+		if len(m.layout.Windows) == 1 {
+			question += " This is the last window. Closing it ends the session and removes its saved layout."
+		}
 		m.confirm = &confirmation{
-			popup: confirm.New("Close window", fmt.Sprintf("Close window %d%s and its %s?", w.Index, name, panes), "Close"),
+			popup: confirm.New("Close window", question, "Close"),
 			msg:   &api.Command{Op: api.OpCloseWindow, Target: w.Index},
 		}
 		return

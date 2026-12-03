@@ -72,6 +72,7 @@ func agentInfo(sess *session, w *window, p *pane, kind string) api.AgentInfo {
 		// A terminal agent has no stable identity and no supported
 		// delivery control.
 		a.Messaging = api.MessageCapability{Reason: terminalMessageReason}
+		a.Doing = p.doing
 	}
 	return a
 }

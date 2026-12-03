@@ -18,6 +18,9 @@ func TestAgentStateValidate(t *testing.T) {
 		{AgentState{Pane: 1, State: AgentNeedsYou}, true},
 		{AgentState{Pane: 3, State: AgentWorking}, true},
 		{AgentState{Pane: 3, State: AgentIdle}, true},
+		{AgentState{Pane: 3, State: AgentWorking, Doing: "Bash"}, true},
+		{AgentState{Pane: 3, State: AgentWorking, Doing: strings.Repeat("x", MaxDoing+1)}, false},
+		{AgentState{Pane: 3, State: AgentWorking, Doing: "😀😀😀😀😀😀😀😀😀"}, false},
 		{AgentState{Pane: 3, State: ""}, true}, // clears
 		{AgentState{Pane: 0, State: AgentIdle}, false},
 		{AgentState{Pane: 2, State: "sleeping"}, false},
@@ -31,7 +34,7 @@ func TestAgentStateValidate(t *testing.T) {
 }
 
 func TestAgentStateRoundTrip(t *testing.T) {
-	m := &AgentState{Pane: 7, State: AgentNeedsYou, At: time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)}
+	m := &AgentState{Pane: 7, State: AgentNeedsYou, Doing: "Bash", At: time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)}
 	var buf bytes.Buffer
 	if err := WriteFrame(&buf, m); err != nil {
 		t.Fatal(err)
@@ -136,6 +139,22 @@ func TestAgentCommitValidate(t *testing.T) {
 		}
 		if err != nil && !errors.Is(err, ErrInvalidAgentState) {
 			t.Errorf("%s: %v is not ErrInvalidAgentState", tt.name, err)
+		}
+	}
+}
+
+func TestAgentStateDoingLimit(t *testing.T) {
+	for _, tt := range []struct {
+		doing string
+		ok    bool
+	}{
+		{strings.Repeat("x", MaxDoing), true},
+		{strings.Repeat("x", MaxDoing+1), false},
+	} {
+		m := AgentState{Pane: 3, State: AgentWorking, Doing: tt.doing}
+		err := m.Validate()
+		if (err == nil) != tt.ok {
+			t.Errorf("Doing of %d bytes: Validate() = %v, want ok %v", len(tt.doing), err, tt.ok)
 		}
 	}
 }

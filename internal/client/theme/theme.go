@@ -82,7 +82,7 @@ type Glyphs struct {
 	// Driven follows a window's name while an agent types into one of its
 	// panes. One cell.
 	Driven string
-	// Model, Zoom, and Close mark the focused pane actions. One cell each.
+	// Model, Zoom, and Close mark the focused pane actions and the shown window tab close. One cell each.
 	Model, Zoom, Close string
 }
 

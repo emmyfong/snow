@@ -178,6 +178,10 @@ func (m *messageService) loop() {
 	for {
 		select {
 		case cmd := <-m.cmds:
+			// A stop posted before this command must apply first. Select
+			// picks at random between ready channels, so a resume could
+			// otherwise run before the stop and pause the chain again.
+			m.drainTurns()
 			m.handle(cmd)
 		case set := <-m.syncs:
 			m.peers = set
@@ -187,6 +191,19 @@ func (m *messageService) loop() {
 		case r := <-m.results:
 			m.finishDelivery(r)
 		case <-m.quit:
+			return
+		}
+	}
+}
+
+// drainTurns applies the turn events already queued, without waiting for
+// more.
+func (m *messageService) drainTurns() {
+	for {
+		select {
+		case e := <-m.events:
+			m.handleTurn(e)
+		default:
 			return
 		}
 	}
