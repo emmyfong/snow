@@ -33,11 +33,15 @@ const minBoardWidth, minBoardHeight = 30, boardChrome + 1
 // over the whole window area. It is a popup: the session screen gives it
 // keys and clicks until it closes.
 type Board struct {
-	session string
-	agents  []api.AgentInfo // the session's, by window and pane
-	pane    int             // the selected agent's pane, or 0
-	usage   bool            // show the est. cost of chat agents
-	now     func() time.Time
+	session  string
+	agents   []api.AgentInfo  // the session's, by window and pane
+	tasks    []api.AgentTasks // runtime tasks grouped by chat pane
+	pane     int              // the selected agent's pane, or 0
+	taskPane int
+	taskID   string
+	usage    bool // show the est. cost of chat agents
+	omitted  int  // runtime tasks omitted from the pane state frame
+	now      func() time.Time
 }
 
 // NewBoard returns the board of session with no agents yet. Usage shows
@@ -67,6 +71,43 @@ func (b *Board) SetAgents(all []api.AgentInfo) {
 	}
 }
 
+// SetTasks shows runtime tasks grouped by their chat pane. Selection stays
+// on the same task when it remains in the new list.
+func (b *Board) SetTasks(all []api.AgentTasks, omitted int) {
+	b.tasks = b.tasks[:0]
+	b.omitted = omitted
+	for _, group := range all {
+		if b.chat(group.Pane) {
+			b.tasks = append(b.tasks, api.AgentTasks{Pane: group.Pane, Tasks: append([]api.RuntimeTask(nil), group.Tasks...)})
+		}
+	}
+	if _, _, ok := b.TaskChoice(); !ok {
+		b.taskPane, b.taskID = 0, ""
+	}
+}
+
+func (b *Board) chat(pane int) bool {
+	return slices.ContainsFunc(b.agents, func(a api.AgentInfo) bool { return a.Pane == pane && a.Kind == api.AgentKindChat })
+}
+
+// TaskChoice returns the selected runtime task and its chat pane.
+func (b *Board) TaskChoice() (int, api.RuntimeTask, bool) {
+	if b.taskID == "" {
+		return 0, api.RuntimeTask{}, false
+	}
+	for _, group := range b.tasks {
+		if group.Pane != b.taskPane {
+			continue
+		}
+		for _, task := range group.Tasks {
+			if task.ID == b.taskID {
+				return group.Pane, task, true
+			}
+		}
+	}
+	return 0, api.RuntimeTask{}, false
+}
+
 // index is the selected agent's row, or -1.
 func (b *Board) index() int {
 	return slices.IndexFunc(b.agents, func(a api.AgentInfo) bool { return a.Pane == b.pane })
@@ -79,6 +120,13 @@ func (b *Board) Choice() (int, bool) { return b.pane, b.index() >= 0 }
 // Key handles one key press: arrows, j and k, PgUp, PgDn, Home, and End
 // move; Enter accepts the selected agent; Esc and q close.
 func (b *Board) Key(k tea.Key) picker.Result {
+	if len(b.tasks) > 0 {
+		return b.taskKey(k)
+	}
+	return b.keyAgent(k)
+}
+
+func (b *Board) keyAgent(k tea.Key) picker.Result {
 	n := len(b.agents)
 	i := max(b.index(), 0)
 	switch {
@@ -128,8 +176,10 @@ func (b *Board) layout(th theme.Theme, cols, rows int) (boardLayout, bool) {
 	if len(b.agents) == 0 {
 		body = append(body, " "+muted.Render("No agents in this session."))
 	} else {
+		items := b.items(th.Glyphs)
+		items = fitAgentStates(th, items, make([]paneRow, len(items)), inner-1, 2)
 		var list string
-		list, index = ui.ListRows(th, ui.ListOptions{Items: b.items(th.Glyphs), Selected: b.index(), Width: inner - 1, Height: n})
+		list, index = ui.ListRows(th, ui.ListOptions{Items: items, Selected: b.index(), Width: inner - 1, Height: n})
 		for _, l := range strings.Split(list, "\n") {
 			body = append(body, " "+l)
 		}
@@ -162,6 +212,9 @@ func (b *Board) summary() string {
 	if b.usage && priced {
 		out += ", " + ui.Dollars(cost) + " est."
 	}
+	if b.omitted > 0 {
+		out += ", " + count(b.omitted, "task omitted", "tasks omitted")
+	}
 	return out
 }
 
@@ -175,7 +228,11 @@ func (b *Board) items(g theme.Glyphs) []ui.ListItem {
 	now := b.now()
 	items := make([]ui.ListItem, len(b.agents))
 	for i, a := range b.agents {
-		cols := []string{place(a), kindName(a.Kind), stateText(a.State, g), span(now.Sub(a.Since)), ui.FolderName(projectFolder(a))}
+		state := stateText(a.State, g)
+		if a.Doing != "" {
+			state += ": " + a.Doing
+		}
+		cols := []string{place(a), kindName(a.Kind), state, span(now.Sub(a.Since)), ui.FolderName(projectFolder(a))}
 		// The role and the branch share a cell: columns line up across
 		// rows, and a chat's model would set a separate cell's width. The
 		// role's limits come first, so a cut row still shows them.
@@ -192,7 +249,7 @@ func (b *Board) items(g theme.Glyphs) []ui.ListItem {
 		if a.Kind == api.AgentKindChat {
 			model := a.Model
 			if b.usage && a.Cost > 0 {
-				model += "  " + ui.Dollars(a.Cost)
+				model += "  " + ui.Dollars(a.Cost) + " est."
 			}
 			cols = append(cols, model)
 		}

@@ -218,6 +218,9 @@ func (st *state) chatEvent(e *api.ChatEvent) {
 	}
 	before := p.agentNow()
 	p.chat.snap.Apply(e)
+	if e.Kind == api.ChatEventRuntime {
+		st.syncAgentsPane(sess)
+	}
 	if p.chat.kept != "" && len(p.chat.snap.Entries) > 0 {
 		// The chat has a message of its own: the session names it now.
 		p.chat.kept = ""
