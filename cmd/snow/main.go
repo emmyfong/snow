@@ -253,10 +253,6 @@ func serveFailure(err error, path string) string {
 }
 
 func attach(name string, stdout, stderr io.Writer) int {
-	path, ok := socketPath(stderr)
-	if !ok {
-		return 1
-	}
 	cfg, ok := loadConfig(stderr)
 	if !ok {
 		return 1
@@ -267,6 +263,14 @@ func attach(name string, stdout, stderr io.Writer) int {
 	}
 	if file, ok := stdin.(*os.File); !ok || !term.IsTerminal(int(file.Fd())) {
 		_, _ = fmt.Fprintln(stderr, "snow: Snow needs a terminal. Run it in a terminal window.")
+		return 1
+	}
+	return connectClient(name, cfg, stdout, stderr)
+}
+
+func connectClient(name string, cfg config.Config, stdout, stderr io.Writer) int {
+	path, ok := socketPath(stderr)
+	if !ok {
 		return 1
 	}
 	// loadConfig has already found the path; an error here cannot happen.
