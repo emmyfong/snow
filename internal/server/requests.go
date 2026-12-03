@@ -54,7 +54,7 @@ func (st *state) attach(c *client, m *api.Attach, snap *store.Snapshot, chats ma
 	}
 	if !ok {
 		var err error
-		if sess, err = st.createSession(m.Session, c.cols, c.rows, m.Dir); err != nil {
+		if sess, err = st.createSession(m.Session, c.cols, c.rows, m.Dir, m.FirstKind); err != nil {
 			st.srv.log.Warn("attach failed", "session", m.Session, "err", err)
 			// The client runs as the same user, so the error's paths are
 			// not secret, and they say what to fix.
