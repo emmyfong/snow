@@ -13,6 +13,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/emmyfong/snow/internal/private"
+
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -185,21 +187,9 @@ func (s *Store) Save() error {
 	if err != nil {
 		return fmt.Errorf("encode messages: %w", err)
 	}
-	tmp := s.path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return fmt.Errorf("save messages: %w", err)
-	}
-	if _, err := f.Write(data); err != nil {
-		return errors.Join(fmt.Errorf("save messages: %w", err), f.Close())
-	}
-	if err := f.Sync(); err != nil {
-		return errors.Join(fmt.Errorf("save messages: %w", err), f.Close())
-	}
-	if err := f.Close(); err != nil {
-		return fmt.Errorf("save messages: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	// WriteAtomic retries the rename a Windows scanner can block, and syncs
+	// the directory, as the other Snow stores do.
+	if err := private.WriteAtomic(s.path, private.Bytes(data)); err != nil {
 		return fmt.Errorf("save messages: %w", err)
 	}
 	return nil
