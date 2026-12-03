@@ -60,6 +60,10 @@ func (m *Model) openBoard() tea.Cmd {
 		agents: b.SetAgents,
 		log:    b.SetLog,
 		done: func(r picker.Result) tea.Cmd {
+			if cmd, ok := b.Command(); ok && r == picker.Accepted {
+				m.send(cmd)
+				return nil
+			}
 			if pane, ok := b.Choice(); ok && r == picker.Accepted {
 				m.send(&api.Command{Op: api.OpFocus, Target: pane})
 			}

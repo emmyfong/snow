@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
+	"github.com/emmyfong/snow/internal/client/picker"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -121,5 +122,76 @@ func TestMessageLogPlainChainHasNoPause(t *testing.T) {
 	box, _, _ := b.View(theme.Default(), 120, 40)
 	if s := ansi.Strip(box); strings.Contains(s, "Paused") {
 		t.Fatalf("a plain queued message shows a pause:\n%s", s)
+	}
+}
+
+// TestBoardActionKeys: d delivers the oldest queued message, and r resumes
+// the newest paused exchange. Each key sends its command and closes the board.
+func TestBoardActionKeys(t *testing.T) {
+	b := board(true)
+	b.SetLog(messagesOf(), limitChains())
+	if r := b.Key(text("d")); r != picker.Accepted {
+		t.Fatalf("d = %v, want Accepted", r)
+	}
+	cmd, ok := b.Command()
+	if !ok || cmd.Op != api.OpDeliverMessage || cmd.Args[api.ArgMessage] != "msg_1" {
+		t.Fatalf("d sent %+v, want deliver of msg_1", cmd)
+	}
+	b = board(true)
+	b.SetLog(messagesOf(), limitChains())
+	if r := b.Key(text("r")); r != picker.Accepted {
+		t.Fatalf("r = %v, want Accepted", r)
+	}
+	cmd, ok = b.Command()
+	if !ok || cmd.Op != api.OpResumeChain || cmd.Args[api.ArgChain] != "chn_1" {
+		t.Fatalf("r sent %+v, want resume of chn_1", cmd)
+	}
+}
+
+// TestBoardNoActionKeys: with nothing queued and no pause, d and r do
+// nothing: the board stays open and sends no command.
+func TestBoardNoActionKeys(t *testing.T) {
+	b := board(true)
+	b.SetLog(messagesOf()[1:3], nil)
+	for _, k := range []string{"d", "r"} {
+		if r := b.Key(text(k)); r != picker.Open {
+			t.Fatalf("%s = %v, want Open", k, r)
+		}
+	}
+	if _, ok := b.Command(); ok {
+		t.Fatal("a key with no action sent a command")
+	}
+}
+
+// TestBoardActionClicks: a click on a button sends its command, at the
+// button's cells, in the same row the layout reports.
+func TestBoardActionClicks(t *testing.T) {
+	th := theme.Default()
+	for _, want := range []struct {
+		name string
+		op   string
+	}{{"Deliver", api.OpDeliverMessage}, {"Resume", api.OpResumeChain}} {
+		b := board(true)
+		b.SetLog(messagesOf(), limitChains())
+		l, ok := b.layout(th, 120, 40)
+		if !ok || l.actionRow == 0 {
+			t.Fatal("the board has no button row")
+		}
+		var hit bool
+		for _, sp := range l.spans {
+			if l.acts[sp.Index].label != want.name {
+				continue
+			}
+			hit = true
+			if r := b.Click(th, 120, 40, sp.X+2+1, l.actionRow); r != picker.Accepted {
+				t.Fatalf("click on %s = %v, want Accepted", want.name, r)
+			}
+			if cmd, ok := b.Command(); !ok || cmd.Op != want.op {
+				t.Fatalf("click on %s sent %+v, want %s", want.name, cmd, want.op)
+			}
+		}
+		if !hit {
+			t.Fatalf("no button for %s", want.name)
+		}
 	}
 }

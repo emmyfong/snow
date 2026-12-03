@@ -143,3 +143,31 @@ func pausedText(c api.AgentChain) string {
 	}
 	return out + " (" + strconv.Itoa(c.AutoTurns) + " of " + strconv.Itoa(c.LimitOr()) + " automatic turns)"
 }
+
+// boardAction is an action the board offers for the message log: its key,
+// the label of its button, and the command it sends.
+type boardAction struct {
+	key, label string
+	cmd        *api.Command
+}
+
+// actions lists the log's actions that apply now: Deliver for the oldest
+// queued message, and Resume for the newest paused exchange.
+func (b *Board) actions() []boardAction {
+	var out []boardAction
+	for _, m := range b.log {
+		if m.State == api.MessageQueued {
+			out = append(out, boardAction{"d", "Deliver", &api.Command{Op: api.OpDeliverMessage, Args: map[string]string{api.ArgMessage: m.ID}}})
+			break
+		}
+	}
+	if len(b.paused) > 0 {
+		c := b.paused[len(b.paused)-1]
+		out = append(out, boardAction{"r", "Resume", &api.Command{Op: api.OpResumeChain, Args: map[string]string{api.ArgChain: c.ID}}})
+	}
+	return out
+}
+
+// Command returns the command the user chose on the board, if any. The
+// session sends it when the board closes with Enter-like acceptance.
+func (b *Board) Command() (*api.Command, bool) { return b.cmd, b.cmd != nil }
