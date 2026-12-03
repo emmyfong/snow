@@ -69,7 +69,9 @@ func (s *Server) chatInput(c *client, in *api.ChatInput) {
 		err = conv.Interrupt()
 	case api.ChatInputSendNow, api.ChatInputResumeQueue, api.ChatInputStopTask:
 		if runtime, ok := conv.(*claudeConversation); ok {
-			if in.Kind != api.ChatInputStopTask && s.messages != nil {
+			// Only an immediate send interrupts owned work. Releasing queued
+			// drafts is not a stop, so it must not pause the exchanges.
+			if in.Kind == api.ChatInputSendNow && s.messages != nil {
 				s.messages.stop(conv.ID())
 			}
 			err = runtime.input(*in)
