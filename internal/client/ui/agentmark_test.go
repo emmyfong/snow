@@ -66,8 +66,8 @@ func TestTabSpansWithStates(t *testing.T) {
 		width int
 		want  []string
 	}{
-		{"all fit", 100, []string{" 0 agents ○ ", " 1 planner ◐ ", " 2 builder ● ", " 3 reviewer* ● ", " 4 terminal "}},
-		{"cut short", 40, []string{" 0 agents ○ ", " 1 planner ◐ ", " 2 b…"}},
+		{"all fit", 100, []string{" 0 agents ○ ", " 1 planner ◐ ", " 2 builder ● ", " 3 reviewer* ●", " 4 terminal "}},
+		{"cut short", 40, []string{" 0 agents ○ ", " 1 planner ◐ ", " 2 …"}},
 	}
 	for _, tt := range tests {
 		o := WindowBarOptions{Width: tt.width, Session: "s", Tabs: agentTabs}
@@ -92,7 +92,7 @@ func TestStatusBarNoAgentUnchanged(t *testing.T) {
 	for _, th := range theme.Builtin() {
 		o := WindowBarOptions{Width: 60, Session: "api", Tabs: []Tab{{Index: 0, Name: "dev"}, {Index: 1, Name: "logs", Active: true}}}
 		got := ansi.Strip(WindowBar(th, o))
-		if want := " api " + th.Glyphs.Dropdown + "  0 dev  1 logs* "; !strings.HasPrefix(got, want) {
+		if want := " api " + th.Glyphs.Dropdown + "  0 dev │ 1 logs* " + th.Glyphs.Close + " "; !strings.HasPrefix(got, want) {
 			t.Errorf("%s: bar %q, want it to start %q", th.Name, got, want)
 		}
 	}

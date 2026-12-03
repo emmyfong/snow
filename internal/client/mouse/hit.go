@@ -16,6 +16,7 @@ const (
 	NewWindowButton             // the new-window button in the window bar
 	NeedsYouButton              // the needs-you badge in the window bar
 	MenuButton                  // the menu button in the window bar
+	TabClose                    // the shown window's close mark
 )
 
 // Axis is the direction a border runs.
@@ -34,7 +35,7 @@ type Hit struct {
 	// Pane is the pane ID, and X and Y the cell inside it, for Kind Pane.
 	Pane int
 	X, Y int
-	// Window is the window index, for Kind Tab.
+	// Window is the window index, for Kind Tab and TabClose.
 	Window int
 	// Axis, Before, and After describe a Border. Before is the pane on its
 	// left or top side, After the one on its right or bottom side. A border
