@@ -102,8 +102,12 @@ func (st *state) runningMessages() ([]api.AgentMessage, []api.AgentChain) {
 	var msgs []api.AgentMessage
 	for _, m := range st.messages {
 		if _, ok := st.sessions[m.Session]; ok {
+			m.Text = boardText(m.Text)
 			msgs = append(msgs, m)
 		}
+	}
+	if len(msgs) > api.MaxBoardMessages {
+		msgs = msgs[len(msgs)-api.MaxBoardMessages:]
 	}
 	var chains []api.AgentChain
 	for _, c := range st.chains {
@@ -126,4 +130,14 @@ func sameAgent(a, b api.AgentInfo) bool {
 	sa, sb := a.Since, b.Since
 	a.Since, b.Since = time.Time{}, time.Time{}
 	return a == b && sa.Equal(sb)
+}
+
+// boardText cuts text to api.MaxBoardText characters, so a list of the
+// newest messages stays inside one frame.
+func boardText(text string) string {
+	r := []rune(text)
+	if len(r) <= api.MaxBoardText {
+		return text
+	}
+	return string(r[:api.MaxBoardText]) + "..."
 }

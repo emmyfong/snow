@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,5 +75,30 @@ func TestReadMessageDoesNotWake(t *testing.T) {
 	msgs, _ := messageLog(t, s)
 	if msgs[0].State != api.MessageQueued {
 		t.Fatalf("viewing the log moved the message to %q", msgs[0].State)
+	}
+}
+
+// TestAgentListFitsOneFrame: the agent list carries the messages of every
+// running session. A worst-case log, with text that JSON escapes, must still
+// encode inside one frame, or every client disconnects.
+func TestAgentListFitsOneFrame(t *testing.T) {
+	st := &state{sessions: map[string]*session{"work": {}}}
+	text := strings.Repeat(`"`, api.MaxMessageText)
+	for range api.MaxRetainedMessages {
+		st.messages = append(st.messages, api.AgentMessage{
+			ID: "msg_1", Session: "work", Sender: "a", Recipient: "b",
+			Text: text, Task: strings.Repeat(`"`, api.MaxMessageTask), State: api.MessageQueued,
+		})
+	}
+	msgs, chains := st.runningMessages()
+	if len(msgs) > api.MaxBoardMessages {
+		t.Fatalf("the list carries %d messages, want at most %d", len(msgs), api.MaxBoardMessages)
+	}
+	raw, err := json.Marshal(api.AgentList{Messages: msgs, Chains: chains})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) >= api.MaxFrameSize {
+		t.Fatalf("the agent list is %d bytes, over the %d frame limit", len(raw), api.MaxFrameSize)
 	}
 }

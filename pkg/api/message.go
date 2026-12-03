@@ -42,6 +42,12 @@ const (
 	MaxRetainedMessages = 200
 	MaxRetainedChains   = 50
 	MaxChainTurns       = 8
+	// MaxBoardMessages is how many of the newest messages an agent list
+	// carries. The board shows fewer; the rest stay in the saved log.
+	MaxBoardMessages = 50
+	// MaxBoardText is how many characters of a message's text an agent list
+	// carries. The board shows one line of it.
+	MaxBoardText = 500
 )
 
 // AgentMessage is one attributable message between agents. Sender and
