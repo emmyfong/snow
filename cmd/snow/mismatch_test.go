@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/emmyfong/snow/internal/config"
 	"github.com/emmyfong/snow/internal/transport"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -42,7 +43,7 @@ func TestOldServerIsNamed(t *testing.T) {
 	stdin = strings.NewReader("n\n")
 	t.Cleanup(func() { stdin = os.Stdin })
 	var out, errOut bytes.Buffer
-	if code := run([]string{"work"}, &out, &errOut); code != 1 {
+	if code := connectClient("work", config.Defaults(), &out, &errOut); code != 1 {
 		t.Fatalf("exit code %d, want 1; stderr %q", code, errOut.String())
 	}
 	if !strings.Contains(errOut.String(), "api: client") || !strings.Contains(errOut.String(), "cannot talk to server") {
@@ -103,7 +104,7 @@ func TestOtherServerBuildIsNamed(t *testing.T) {
 	stdin = strings.NewReader("n\n")
 	t.Cleanup(func() { stdin = os.Stdin })
 	var out, errOut bytes.Buffer
-	if code := run([]string{"work"}, &out, &errOut); code != 1 {
+	if code := connectClient("work", config.Defaults(), &out, &errOut); code != 1 {
 		t.Fatalf("exit code %d, want 1; stderr %q", code, errOut.String())
 	}
 	if !strings.Contains(errOut.String(), noSession) {
