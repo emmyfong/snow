@@ -25,7 +25,9 @@ func (b *Board) SetLog(msgs []api.AgentMessage, chains []api.AgentChain) {
 	}
 	b.paused = b.paused[:0]
 	for _, c := range chains {
-		if c.Session == b.session && c.State == api.ChainPaused {
+		// A chain a plain message opened has no reason and no turns. It is
+		// not a pause the user must act on.
+		if c.Session == b.session && c.State == api.ChainPaused && (c.Reason != "" || c.AutoTurns > 0) {
 			b.paused = append(b.paused, c)
 		}
 	}
@@ -67,11 +69,11 @@ func messageItem(m api.AgentMessage) ui.ListItem {
 	if m.State == api.MessageRejected {
 		state = ""
 	}
-	if m.Reason != "" {
+	if reason := ui.PlainLine(m.Reason); reason != "" {
 		if state != "" {
 			state += ": "
 		}
-		state += m.Reason
+		state += reason
 	}
 	text := m.Text
 	if m.Task != "" {
@@ -80,7 +82,7 @@ func messageItem(m api.AgentMessage) ui.ListItem {
 	item := ui.ListItem{Cols: []string{
 		agentName(m.SenderName, m.Sender),
 		"to " + agentName(m.RecipientName, m.Recipient),
-		strings.Join(strings.Fields(text), " "),
+		ui.PlainLine(text),
 		state,
 	}}
 	if m.State == api.MessageRejected {
@@ -91,10 +93,10 @@ func messageItem(m api.AgentMessage) ui.ListItem {
 
 // agentName is the agent's name, or its ID when it has none.
 func agentName(name, id string) string {
-	if name != "" {
+	if name = ui.PlainLine(name); name != "" {
 		return name
 	}
-	return id
+	return ui.PlainLine(id)
 }
 
 // stateLabel names a message state in words the board shows.

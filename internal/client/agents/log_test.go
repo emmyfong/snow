@@ -89,3 +89,37 @@ func TestMessageLogRows(t *testing.T) {
 		t.Errorf("board shows another session's message or exchange:\n%s", s)
 	}
 }
+
+// TestMessageLogStripsEscapes: model text cannot write escape sequences to
+// the user's terminal. The raw board must not carry the payload's clear
+// screen or clipboard sequence, and the words still show.
+func TestMessageLogStripsEscapes(t *testing.T) {
+	msgs := messagesOf()[:1]
+	msgs[0].Text = "hi \x1b[2J\x1b]52;c;ZXZpbA==\x07 there"
+	msgs[0].Task = ""
+	b := board(true)
+	b.SetLog(msgs, nil)
+	box, _, _ := b.View(theme.Default(), 120, 40)
+	for _, bad := range []string{"\x1b[2J", "\x1b]52", "\x07"} {
+		if strings.Contains(box, bad) {
+			t.Fatalf("board carries the payload %q", bad)
+		}
+	}
+	plain := ansi.Strip(box)
+	if !strings.Contains(plain, "hi") || !strings.Contains(plain, "there") {
+		t.Fatalf("board lost the words:\n%s", plain)
+	}
+}
+
+// TestMessageLogPlainChainHasNoPause: a message sent outside an exchange
+// creates a paused chain with no reason and no turns. The board does not
+// call that a pause.
+func TestMessageLogPlainChainHasNoPause(t *testing.T) {
+	plain := []api.AgentChain{{ID: "chn_2", Session: "work", State: api.ChainPaused, Limit: api.MaxChainTurns, CreatedAt: base, UpdatedAt: base}}
+	b := board(true)
+	b.SetLog(messagesOf()[:1], plain)
+	box, _, _ := b.View(theme.Default(), 120, 40)
+	if s := ansi.Strip(box); strings.Contains(s, "Paused") {
+		t.Fatalf("a plain queued message shows a pause:\n%s", s)
+	}
+}
