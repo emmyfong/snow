@@ -33,7 +33,7 @@ func limitChains() []api.AgentChain {
 
 // limitReason is the reason the server gives when an exchange reaches its
 // automatic turn limit.
-const limitReason = "automatic turn limit reached"
+const limitReason = api.ChainReasonLimit
 
 // goldenBoard draws the board of three agents with the given message log at
 // each size and theme of the agents golden tests.

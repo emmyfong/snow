@@ -44,6 +44,8 @@ const (
 	MaxChainTurns       = 8
 	// MaxBoardMessages is how many of the newest messages an agent list
 	// carries. The board shows fewer; the rest stay in the saved log.
+	// ChainReasonLimit is the reason a chain pauses at its automatic turn limit.
+	ChainReasonLimit = "automatic turn limit reached"
 	MaxBoardMessages = 50
 	// MaxBoardText is how many characters of a message's text an agent list
 	// carries. The board shows one line of it.
@@ -98,9 +100,9 @@ type MessageCapability struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-// Done reports whether a message reached a state that Snow will not change
+// Rejected reports whether a message reached a state that Snow will not change
 // without a new user action.
-func (m AgentMessage) Done() bool {
+func (m AgentMessage) Rejected() bool {
 	return m.State == MessageRejected
 }
 

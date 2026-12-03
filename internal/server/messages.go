@@ -17,7 +17,7 @@ const busyRetry = 100 * time.Millisecond
 // Why Snow pauses a chain. The board shows the reason.
 const (
 	chainStoppedReason   = "stopped by the user"
-	chainLimitReason     = "automatic turn limit reached"
+	chainLimitReason     = api.ChainReasonLimit
 	chainRestartReason   = "Snow restarted"
 	messageStoppedNote   = "the user stopped the exchange before the message started"
 	messageUncertainNote = "the user stopped the exchange before the recipient acknowledged the message"

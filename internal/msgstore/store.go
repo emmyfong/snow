@@ -96,7 +96,7 @@ func (s *Store) Update(id, state, reason string, at time.Time) (api.AgentMessage
 		return api.AgentMessage{}, false, nil
 	}
 	m := &s.messages[i]
-	if m.Done() && state != api.MessageRejected {
+	if m.Rejected() && state != api.MessageRejected {
 		return *m, true, nil
 	}
 	if rank(state) < rank(m.State) && state != api.MessageRejected && state != api.MessageUnknown {
