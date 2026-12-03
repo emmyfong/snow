@@ -204,3 +204,83 @@ func TestAgentMessageManualStop(t *testing.T) {
 		t.Fatalf("queued = %d, want 2: %+v", got, msgs)
 	}
 }
+
+// TestResumeReachesStoppedParticipant: the user stops an agent that sent
+// messages in an exchange but has nothing queued. Resume lifts the refusal
+// for every participant, so a reply the exchange sends to that agent is
+// delivered, not refused.
+func TestResumeReachesStoppedParticipant(t *testing.T) {
+	opts, fake, _ := chatOptions(t)
+	opts.Chat.Tools = tool.Builtin()
+	s := New(opts)
+	t.Cleanup(s.Close)
+	c := connect(t, s, 100, 30)
+	pane1, _, from, to := twoChats(t, c)
+	waitPeers(t, s, from)
+	fake.SetScript(pingPong(from, to, 0, nil))
+	receipt, err := s.messages.Send(context.Background(), from, to, "", "ping")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.messages.Deliver(receipt.ID); err != nil {
+		t.Fatal(err)
+	}
+	chains := waitChains(t, s, func(chains []api.AgentChain) bool {
+		return len(chains) == 1 && chains[0].State == api.ChainPaused && chains[0].Reason == chainLimitReason
+	})
+
+	// The sender of the waiting message stops, then the user resumes.
+	msgs, _ := messageLog(t, s)
+	sender := msgs[len(msgs)-1].Sender
+	before := 0
+	for _, m := range msgs {
+		if m.Recipient == sender && m.State == api.MessageAcknowledged {
+			before++
+		}
+	}
+	stopPane := pane1
+	if c.Chat(pane1).Conversation != sender {
+		stopPane = 2
+	}
+	c.Send(&api.ChatInput{Pane: stopPane, Agent: c.Chat(stopPane).Agent, Kind: api.ChatInputInterrupt})
+	c.WaitChat(stopPane, idle)
+	if err := s.messages.Resume(chains[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	waitMessages(t, s, func(msgs []api.AgentMessage) bool {
+		n := 0
+		for _, m := range msgs {
+			if m.Recipient == sender && m.State == api.MessageAcknowledged {
+				n++
+			}
+		}
+		return n > before
+	})
+}
+
+// TestDeliverToStoppedAgentLeavesChainPaused: the user delivers a message to
+// an agent they stopped. The agent refuses it, so the exchange must not stay
+// active, or the chain would run with nothing to wake it.
+func TestDeliverToStoppedAgentLeavesChainPaused(t *testing.T) {
+	opts, _, _ := chatOptions(t)
+	opts.Chat.Tools = tool.Builtin()
+	s := New(opts)
+	t.Cleanup(s.Close)
+	c := connect(t, s, 100, 30)
+	_, toPane, from, to := twoChats(t, c)
+	waitPeers(t, s, from)
+	c.Send(&api.ChatInput{Pane: toPane, Agent: c.Chat(toPane).Agent, Kind: api.ChatInputInterrupt})
+	c.WaitChat(toPane, idle)
+	receipt, err := s.messages.Send(context.Background(), from, to, "", "look at this")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.messages.Deliver(receipt.ID)
+	drain(t, c, 300*time.Millisecond)
+	_, chains := messageLog(t, s)
+	for _, ch := range chains {
+		if ch.State == api.ChainActive {
+			t.Fatalf("a refused delivery left the exchange active: %+v", ch)
+		}
+	}
+}
