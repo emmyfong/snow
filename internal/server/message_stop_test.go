@@ -90,3 +90,66 @@ func TestPumpAppliesStopBeforeDelivery(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 }
+
+// TestStopMarksUnacknowledgedDeliveryUnknown: the user stops a run whose
+// delivered message was already handed over and cannot be taken back. The
+// message becomes unknown, and the recipient no longer counts as delivering.
+func TestStopMarksUnacknowledgedDeliveryUnknown(t *testing.T) {
+	b := &stopRecipient{dropOK: false, sent: make(chan string, 8)}
+	m, store, msg := stopService(t, b)
+	if _, _, err := store.Update(msg.ID, api.MessageDelivered, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	m.delivering["B"] = msg.ID
+	m.stopAgent("B")
+	if got := stateOf(store, msg.ID); got != api.MessageUnknown {
+		t.Fatalf("message = %q, want %q", got, api.MessageUnknown)
+	}
+	if _, ok := m.delivering["B"]; ok {
+		t.Fatal("the stopped run still counts as delivering")
+	}
+}
+
+// TestStopRollsBackDroppedAutoTurn: a dropped automatic message never ran,
+// so its automatic turn goes back to the exchange.
+func TestStopRollsBackDroppedAutoTurn(t *testing.T) {
+	b := &stopRecipient{dropOK: true, sent: make(chan string, 8)}
+	m, store, msg := stopService(t, b)
+	chain, ok := store.Chain("chn_t")
+	if !ok {
+		t.Fatal("no chain")
+	}
+	chain.AutoTurns = 1
+	if err := store.PutChain(chain); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.Update(msg.ID, api.MessageDelivered, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	m.delivering["B"] = msg.ID
+	m.stopAgent("B")
+	if got, _ := store.Chain("chn_t"); got.AutoTurns != 0 {
+		t.Fatalf("automatic turns after a dropped turn = %d, want 0", got.AutoTurns)
+	}
+}
+
+// TestStopEventIsNotDropped: a full event queue must not lose a user's stop.
+// The stop reaches the loop once the queue has room.
+func TestStopEventIsNotDropped(t *testing.T) {
+	m, _, _ := stopService(t, &stopRecipient{sent: make(chan string, 8)})
+	for range cap(m.events) {
+		m.events <- turnEvent{kind: "pump"}
+	}
+	m.stop("B")
+	for range cap(m.events) {
+		<-m.events
+	}
+	select {
+	case e := <-m.events:
+		if e.kind != "stop" || e.agent != "B" {
+			t.Fatalf("event = %+v, want the stop of B", e)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stop was dropped")
+	}
+}

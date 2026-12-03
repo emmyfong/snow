@@ -236,7 +236,14 @@ func (m *messageService) event(e turnEvent) {
 	case m.events <- e:
 	case <-m.quit:
 	default:
-		m.log.Warn("drop message event", "kind", e.kind, "agent", e.agent)
+		// The loop is behind. This goroutine must not block, and a stop
+		// must not be lost, so the event waits for room in its own goroutine.
+		go func() {
+			select {
+			case m.events <- e:
+			case <-m.quit:
+			}
+		}()
 	}
 }
 

@@ -82,13 +82,26 @@ func (m *messageService) stopAgent(agent string) {
 	if err != nil {
 		m.log.Warn("drop peer message", "err", err)
 	}
+	msg, _ := m.findMessage(id)
 	if !dropped {
-		// The attempt has not reached the run yet, or the run took the
-		// message already. The attempt's result tells which.
+		if msg.State == api.MessageDelivered {
+			// The run took the message and cannot give it back. Its result
+			// is already in, so no later attempt result will settle it.
+			delete(m.delivering, agent)
+			if _, _, err := m.store.Update(id, api.MessageUnknown, messageUncertainNote, m.now()); err != nil {
+				m.log.Warn("save message state", "err", err)
+			}
+			m.changed()
+			return
+		}
+		// The attempt has not reached the run yet. Its result tells which.
 		m.stopping[id] = true
 		return
 	}
 	delete(m.delivering, agent)
+	if msg.Auto {
+		m.rollbackTurn(msg.Chain)
+	}
 	if _, _, err := m.store.Update(id, api.MessageRejected, messageStoppedNote, m.now()); err != nil {
 		m.log.Warn("save message state", "err", err)
 	}
