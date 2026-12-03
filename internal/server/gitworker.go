@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	pathpkg "path"
 	"reflect"
 	"strings"
 	"time"
 
+	"github.com/emmyfong/snow/internal/files"
 	"github.com/emmyfong/snow/internal/git"
 	"github.com/emmyfong/snow/internal/worktree"
 	"github.com/emmyfong/snow/pkg/api"
@@ -178,7 +180,17 @@ func (w *gitWorker) read(ctx context.Context) api.GitState {
 	st, err := w.repo.Status(c)
 	switch {
 	case errors.Is(err, git.ErrNotRepo):
-		next.NotRepo = true
+		// Git also classifies an inaccessible working folder as NotRepo.
+		// Keep the filesystem reason instead of suggesting git init there.
+		info, folderErr := os.Stat(files.OSPath(w.repo.Path, w.repo.Distro))
+		switch {
+		case folderErr != nil:
+			next.Error = folderErr.Error()
+		case !info.IsDir():
+			next.Error = fmt.Sprintf("%s is not a folder", w.repo.Path)
+		default:
+			next.NotRepo = true
+		}
 		return next
 	case err != nil:
 		next.Error = err.Error()
