@@ -18,9 +18,9 @@ import (
 
 // ownedWSLFixture simulates wsl.exe's argv and distro home using real sh
 // processes. The Claude executable is Snow's model-free protocol fixture.
-func ownedWSLFixture(t *testing.T, refuseReceipt bool) (Profile, shell.Profile) {
+func ownedWSLFixture(t *testing.T, home string, refuseReceipt bool) (Profile, shell.Profile) {
 	t.Helper()
-	home, bin := t.TempDir(), t.TempDir()
+	bin := t.TempDir()
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -51,11 +51,20 @@ exec "$@"
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		runs := wslFixtureRuns(t, home, profile.ID)
+		for _, run := range runs {
+			run.stop(t)
+		}
+		for _, run := range runs {
+			run.waitStopped(t)
+		}
+	})
 	return profile, shell.Profile{Path: bridge, Args: []string{"-d", "Test"}, Distro: "Test"}
 }
 
 func TestWSLOwnedStreamCleanup(t *testing.T) {
-	profile, program := ownedWSLFixture(t, false)
+	profile, program := ownedWSLFixture(t, t.TempDir(), false)
 	launch, err := profile.ChatLaunch(program, "", "", RunOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -192,17 +201,33 @@ func TestWSLOwnedNaturalRuntimeExitStopsInheritedOutputChild(t *testing.T) {
 }
 
 func TestWSLOwnedCleanupFailureIsNotHiddenByClosedStream(t *testing.T) {
-	profile, program := ownedWSLFixture(t, true)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	_, err := profile.Models(ctx, program, "")
-	if !errors.Is(err, ErrStop) {
-		t.Fatalf("model probe hid unverified Linux cleanup: %v", err)
+	home := t.TempDir()
+	var runs []wslFixtureRun
+	t.Cleanup(func() {
+		for _, run := range runs {
+			run.stop(t)
+		}
+	})
+	t.Run("refused receipt", func(t *testing.T) {
+		profile, program := ownedWSLFixture(t, home, true)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, err := profile.Models(ctx, program, "")
+		runs = wslFixtureRuns(t, home, profile.ID)
+		if !errors.Is(err, ErrStop) {
+			t.Fatalf("model probe hid unverified Linux cleanup: %v", err)
+		}
+		if len(runs) == 0 {
+			t.Fatal("fixture did not record a process group")
+		}
+	})
+	for _, run := range runs {
+		run.waitStopped(t)
 	}
 }
 
 func TestWSLOwnedNaturalClosePreservesCleanupFailure(t *testing.T) {
-	profile, program := ownedWSLFixture(t, true)
+	profile, program := ownedWSLFixture(t, t.TempDir(), true)
 	launch, err := profile.ChatLaunch(program, "", "", RunOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -248,7 +273,7 @@ func TestWSLOwnedMissingUtilityStartsNoRuntime(t *testing.T) {
 }
 
 func TestWSLOwnedLaunchIdentity(t *testing.T) {
-	profile, program := ownedWSLFixture(t, false)
+	profile, program := ownedWSLFixture(t, t.TempDir(), false)
 	launch, err := profile.ChatLaunch(program, "", "", RunOptions{})
 	if err != nil {
 		t.Fatal(err)
