@@ -19,9 +19,13 @@
 //     had not attached got it. Version 7 adds chat panes: PaneInfo.Kind,
 //     and ChatSnapshot, ChatEvent, and ChatInput. An older client would
 //     draw a chat pane as an empty terminal.
-//   - The frame header, Hello, Welcome, Error, and Shutdown never change
-//     shape, so peers of any version can always detect a mismatch, and a
-//     newer client can always ask an older server to stop.
+//   - The frame header and required fields of Hello, Welcome, Error, and
+//     Shutdown never change shape, so peers of any version can always detect
+//     a mismatch, and a newer client can always ask an older server to stop.
+//     Welcome can add optional capabilities. A client sends Attach.FirstKind
+//     and Attach.SkipProjectLayout only when Welcome.SessionStartChoices is
+//     true. Without it, explicit session choices must be refused before Attach.
+//     Ordinary session creation and attachment remain available.
 //   - Message types never change number once released.
 //   - Arrays are never null; an empty array is [].
 //   - A ChatEvent kind a receiver does not know is ignored, so adding an

@@ -69,6 +69,8 @@ type app struct {
 	lost           bool             // the connection closed; the screen says so until a key
 	cols, rows     int
 
+	sessionStartChoices bool // server can honor explicit first-pane and layout choices
+
 	terminalBackground bool
 	originalForeground color.Color
 	originalBackground color.Color
@@ -438,7 +440,14 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.result.Err = ErrConnectionLost
 		a.lost = true
 		return a, nil
+	case *api.Welcome:
+		a.sessionStartChoices = msg.SessionStartChoices
+		return a, nil
 	case home.OpenMsg:
+		if msg.Create && msg.Runtime != "" && !a.sessionStartChoices {
+			a.setHomeNotice("Restart the Snow server to use these session choices.")
+			return a, nil
+		}
 		connection := ""
 		if msg.Runtime == newsession.StartClaudeCode {
 			connection = msg.Connection

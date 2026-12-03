@@ -196,6 +196,9 @@ type Hello struct {
 type Welcome struct {
 	ServerVersion string `json:"serverVersion"`
 	Protocol      int    `json:"protocol"`
+	// SessionStartChoices reports support for Attach.FirstKind and
+	// Attach.SkipProjectLayout. Older servers omit it.
+	SessionStartChoices bool `json:"sessionStartChoices,omitempty"`
 }
 
 // Attach asks to show a session, creating it when Create is set. An empty
@@ -207,7 +210,8 @@ type Welcome struct {
 // not have is ignored, as an older server ignores the field.
 // FirstKind selects the first pane of a new session: terminal or chat. Empty
 // keeps the server default. SkipProjectLayout bypasses the remembered project
-// layout for a new session. Neither option changes an existing or saved session.
+// layout for a new session. Send these options only when Welcome advertises
+// SessionStartChoices. Neither option changes an existing or saved session.
 type Attach struct {
 	Session           string `json:"session"`
 	Create            bool   `json:"create,omitempty"`

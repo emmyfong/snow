@@ -15,6 +15,7 @@ func TestDialogAttachCarriesSessionChoices(t *testing.T) {
 			t.Run(start+"/"+preset, func(t *testing.T) {
 				var sent []api.Message
 				a := newHomeApp(func(message api.Message) { sent = append(sent, message) }, "test", "/work", theme.Default())
+				a.Update(sessionChoiceWelcome(t, true))
 				a.Update(home.OpenMsg{Create: true, Runtime: start, Connection: "ready", Layout: preset})
 				var attach *api.Attach
 				for _, message := range sent {

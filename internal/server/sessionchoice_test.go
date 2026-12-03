@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"reflect"
@@ -142,5 +143,18 @@ func TestSessionChoicesDoNotChangeRunningSession(t *testing.T) {
 	l := nextLayout(t, c, func(*api.Layout) bool { return true })
 	if panes := shownPanes(l); len(panes) != 1 || panes[0].ID != chat || panes[0].Kind != api.PaneChat {
 		t.Fatalf("reattach changed running panes: %+v", panes)
+	}
+}
+
+func TestWelcomeAdvertisesSessionStartChoices(t *testing.T) {
+	s := newTestServer(t)
+	c := connect(t, s, 80, 24)
+	message, err := api.ReadFrame(bytes.NewReader(c.Received()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	welcome, ok := message.(*api.Welcome)
+	if !ok || !welcome.SessionStartChoices || welcome.Protocol != api.ProtocolVersion {
+		t.Fatalf("handshake %+v, want session start choices on protocol %d", message, api.ProtocolVersion)
 	}
 }
