@@ -27,6 +27,9 @@ type ListOptions struct {
 	Selected int // index of the highlighted row; out of range means none
 	Width    int
 	Height   int // rows shown; 0 shows them all
+	// Clip is drawn at the end of a row that is cut to fit, for example "…".
+	// Empty cuts without a mark.
+	Clip string
 }
 
 // listGap separates the columns of a List.
@@ -100,7 +103,7 @@ func ListRows(th theme.Theme, o ListOptions) (view string, rows []int) {
 		if alert != "" {
 			room-- // a cell between the columns and the alert
 		}
-		row = ansi.Truncate(row, room, "")
+		row = ansi.Truncate(row, room, o.Clip)
 		row += strings.Repeat(" ", o.Width-ansi.StringWidth(alert)-ansi.StringWidth(row))
 		if i == o.Selected {
 			row = selected.Render(row)
