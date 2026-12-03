@@ -54,7 +54,7 @@ func (m *Model) header() string {
 			return left + strings.Repeat(" ", gap) + right
 		}
 	}
-	return left
+	return ansi.Truncate(left, m.width, "…")
 }
 
 // bodyRows returns the tree rows the body shows.
@@ -153,7 +153,7 @@ func (m *Model) omittedRow() string {
 // errorRow draws a line in the error colors.
 func (m *Model) errorRow(text string) string {
 	style := lipgloss.NewStyle().Foreground(m.th.ErrorFG).Background(m.th.Error)
-	return style.Render(ansi.Truncate(" "+text, m.width, ""))
+	return style.Render(ansi.Truncate(" "+text, m.width, "…"))
 }
 
 // hints are the keys the pane offers on its bottom row.
