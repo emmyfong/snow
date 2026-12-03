@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/emmyfong/snow/pkg/api"
 )
 
 // fakeMessages records what send_message and list_agents pass on.
@@ -36,8 +38,8 @@ func TestSendMessageRejectsBadInput(t *testing.T) {
 	}{
 		{"no recipient", `{"text":"hi"}`, "no recipient"},
 		{"blank text", `{"recipient":"a","text":"   "}`, "the message is empty"},
-		{"long text", `{"recipient":"a","text":"` + strings.Repeat("x", messageMaxText+1) + `"}`, "characters"},
-		{"long task", `{"recipient":"a","text":"hi","task":"` + strings.Repeat("x", messageMaxTask+1) + `"}`, "the task is over"},
+		{"long text", `{"recipient":"a","text":"` + strings.Repeat("x", api.MaxMessageText+1) + `"}`, "characters"},
+		{"long task", `{"recipient":"a","text":"hi","task":"` + strings.Repeat("x", api.MaxMessageTask+1) + `"}`, "the task is over"},
 		{"nul byte", `{"recipient":"a","text":"a\u0000b"}`, "NUL"},
 		{"sender from model", `{"recipient":"a","text":"hi","sender":"agent-x"}`, "bad input"},
 	}

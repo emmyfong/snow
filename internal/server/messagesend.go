@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/emmyfong/snow/internal/msgstore"
 	"github.com/emmyfong/snow/internal/tool"
@@ -89,7 +90,13 @@ func (m *messageService) handle(cmd any) {
 func (m *messageService) send(c sendCmd) sendResult {
 	from, ok := m.peer(c.from)
 	if !ok {
-		return sendResult{err: errors.New("this conversation cannot message other agents")}
+		return sendResult{err: fmt.Errorf("%w: this conversation cannot message other agents", tool.ErrNoMessages)}
+	}
+	if utf8.RuneCountInString(c.text) > api.MaxMessageText {
+		return sendResult{err: fmt.Errorf("%w: the message is over %d characters", tool.ErrBadMessage, api.MaxMessageText)}
+	}
+	if utf8.RuneCountInString(c.task) > api.MaxMessageTask {
+		return sendResult{err: fmt.Errorf("%w: the task is over %d characters", tool.ErrBadMessage, api.MaxMessageTask)}
 	}
 	if c.from == c.to {
 		return sendResult{err: errors.New("a message needs another agent. Use list_agents to find one")}

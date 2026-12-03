@@ -3,6 +3,7 @@ package server
 import (
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,5 +152,15 @@ func TestStopEventIsNotDropped(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("the stop was dropped")
+	}
+}
+
+// TestSendRefusesOverLongText: the service enforces the message size limit
+// for every sender, not only the send_message tool.
+func TestSendRefusesOverLongText(t *testing.T) {
+	m, _, _ := stopService(t, &stopRecipient{sent: make(chan string, 8)})
+	long := strings.Repeat("x", api.MaxMessageText+1)
+	if r := m.send(sendCmd{from: "A", to: "B", text: long}); r.err == nil {
+		t.Fatal("a message over the size limit was stored")
 	}
 }

@@ -7,14 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
-)
 
-// Limits of the send_message tool. Keep messageMaxText in step with
-// api.MaxMessageText, which bounds what the store keeps, and messageMaxTask
-// with api.MaxMessageTask.
-const (
-	messageMaxText = 4096
-	messageMaxTask = 200
+	"github.com/emmyfong/snow/pkg/api"
 )
 
 // ErrBadMessage is the cause of an error for a message Snow cannot send.
@@ -88,10 +82,10 @@ func (sendMessageTool) Run(ctx context.Context, env Env, raw json.RawMessage) (s
 		return "", fmt.Errorf("%w: no recipient; use list_agents to find one", ErrBadMessage)
 	case text == "":
 		return "", fmt.Errorf("%w: the message is empty", ErrBadMessage)
-	case utf8.RuneCountInString(text) > messageMaxText:
-		return "", fmt.Errorf("%w: the message is over %d characters", ErrBadMessage, messageMaxText)
-	case utf8.RuneCountInString(task) > messageMaxTask:
-		return "", fmt.Errorf("%w: the task is over %d characters", ErrBadMessage, messageMaxTask)
+	case utf8.RuneCountInString(text) > api.MaxMessageText:
+		return "", fmt.Errorf("%w: the message is over %d characters", ErrBadMessage, api.MaxMessageText)
+	case utf8.RuneCountInString(task) > api.MaxMessageTask:
+		return "", fmt.Errorf("%w: the task is over %d characters", ErrBadMessage, api.MaxMessageTask)
 	case strings.ContainsRune(text, 0):
 		return "", fmt.Errorf("%w: the message holds a NUL byte", ErrBadMessage)
 	}
