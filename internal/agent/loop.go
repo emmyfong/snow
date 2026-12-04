@@ -11,7 +11,16 @@ import (
 
 // Commands posted to the loop.
 type (
-	sendCmd   struct{ text string }
+	sendCmd struct{ text string }
+	peerCmd struct {
+		text, id string
+		res      chan<- error
+	}
+	allowPeersCmd struct{}
+	dropPeerCmd   struct {
+		id  string
+		res chan<- bool
+	}
 	switchCmd struct{ sw *convstore.ModelSwitch }
 	modeCmd   struct{ mode Mode }
 	renameCmd struct{ title string }
@@ -50,20 +59,28 @@ type save struct {
 	done       func(err error) // runs on the loop's goroutine
 }
 
+// queued is one turn that waits to start: the user's message, or a message
+// from another agent, which names its message ID.
+type queued struct {
+	text string
+	peer string // the peer message's ID; "" for a user message
+}
+
 // loopState is what the loop owns. Nothing else touches it.
 type loopState struct {
-	queue   []string               // messages for the next turns
-	pending *convstore.ModelSwitch // applies when the running turn ends
-	waiting *waitCmd               // the approval the turn waits for
-	asking  *asking                // the open question
-	stopped bool                   // the running turn was interrupted; a question it asks waits for no turn
-	cancel  context.CancelFunc     // of the running turn; nil when idle
-	ended   chan struct{}          // the running turn is over
-	turn    int
-	saves   []save // to write, in order; the first is in flight when saving
-	saving  bool
-	closing bool
-	shown   bool // a QueueChanged event announced the queue
+	queue       []queued               // messages for the next turns
+	pending     *convstore.ModelSwitch // applies when the running turn ends
+	waiting     *waitCmd               // the approval the turn waits for
+	asking      *asking                // the open question
+	stopped     bool                   // the running turn was interrupted; a question it asks waits for no turn
+	refusePeers bool                   // set by an interrupt: peer messages wait until the user sends or the exchange resumes
+	cancel      context.CancelFunc     // of the running turn; nil when idle
+	ended       chan struct{}          // the running turn is over
+	turn        int
+	saves       []save // to write, in order; the first is in flight when saving
+	saving      bool
+	closing     bool
+	shown       bool // a QueueChanged event announced the queue
 }
 
 // loop owns the queue, the approval that waits, and the saves, and starts
@@ -101,12 +118,39 @@ func (c *Conversation) loop() {
 func (c *Conversation) handle(l *loopState, cmd any) {
 	switch cmd := cmd.(type) {
 	case sendCmd:
-		l.queue = append(l.queue, cmd.text)
+		l.refusePeers = false
+		l.queue = append(l.queue, queued{text: cmd.text})
 		if l.cancel != nil || l.holding() {
 			l.shown = true
-			c.emit(&QueueChanged{Messages: append([]string(nil), l.queue...)})
+			c.emit(&QueueChanged{Messages: l.texts()})
 		}
 		c.next(l)
+	case peerCmd:
+		if l.refusePeers {
+			cmd.res <- ErrPeerRefused
+			return
+		}
+		cmd.res <- nil
+		l.queue = append(l.queue, queued{text: cmd.text, peer: cmd.id})
+		if l.cancel != nil || l.holding() {
+			l.shown = true
+			c.emit(&QueueChanged{Messages: l.texts()})
+		}
+		c.next(l)
+	case dropPeerCmd:
+		dropped := false
+		for i, q := range l.queue {
+			if q.peer == cmd.id {
+				l.queue = append(l.queue[:i], l.queue[i+1:]...)
+				dropped = true
+				break
+			}
+		}
+		if dropped && l.shown {
+			l.shown = len(l.queue) > 0
+			c.emit(&QueueChanged{Messages: l.texts()})
+		}
+		cmd.res <- dropped
 	case switchCmd:
 		if l.cancel == nil {
 			c.queueSwitch(l, cmd.sw)
@@ -170,9 +214,15 @@ func (c *Conversation) handle(l *loopState, cmd any) {
 			cmd.res <- ErrBusy
 			return
 		}
-		c.begin(l, "", true)
+		c.begin(l, queued{}, true)
 		cmd.res <- nil
+	case allowPeersCmd:
+		l.refusePeers = false
+		c.next(l)
 	case interruptCmd:
+		// Queued peer messages wait too, so the turn's end cannot start one
+		// for a run the user stopped. DropPeer removes them later.
+		l.refusePeers = true
 		if l.cancel != nil {
 			l.cancel()
 		}
@@ -216,24 +266,36 @@ func (l *loopState) holding() bool {
 	return false
 }
 
+// texts is the queue as the chat shows it.
+func (l *loopState) texts() []string {
+	out := make([]string, len(l.queue))
+	for i, q := range l.queue {
+		out[i] = q.text
+	}
+	return out
+}
+
 // next starts the next queued turn when nothing holds it back.
 func (c *Conversation) next(l *loopState) {
 	if l.cancel != nil || l.closing || l.holding() || len(l.queue) == 0 {
 		return
 	}
-	text := l.queue[0]
+	if l.refusePeers && l.queue[0].peer != "" {
+		return
+	}
+	q := l.queue[0]
 	l.queue = l.queue[1:]
 	if l.shown {
 		l.shown = len(l.queue) > 0
-		c.emit(&QueueChanged{Messages: append([]string(nil), l.queue...)})
+		c.emit(&QueueChanged{Messages: l.texts()})
 	}
-	c.begin(l, text, false)
+	c.begin(l, q, false)
 }
 
 // begin starts a turn on its own goroutine. A new turn moves on from
 // the open question.
-func (c *Conversation) begin(l *loopState, text string, retry bool) {
-	c.start(l, turnStart{text: text, retry: retry})
+func (c *Conversation) begin(l *loopState, q queued, retry bool) {
+	c.start(l, turnStart{text: q.text, peer: q.peer, retry: retry})
 }
 
 // beginWith starts a turn that first saves ans, the answer to the open

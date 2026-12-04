@@ -36,6 +36,10 @@ type state struct {
 	models                      modelCache      // provider model lists for the picker
 	hint                        string          // the hint the clients last heard
 	agentsSent                  []api.AgentInfo // the agent list the clients last heard
+	// messages and chains are the durable agent messages the service owns;
+	// they arrive by a non-blocking post, never by a read of its store.
+	messages, messagesSent []api.AgentMessage
+	chains, chainsSent     []api.AgentChain
 	// prestarted is offered to the chat pane that the running attach or
 	// command opens. It is set only for the length of that call.
 	prestarted *prestarted
@@ -89,13 +93,16 @@ func newState(s *Server) *state {
 	if s.opts.Chat != nil {
 		st.defaultModel, st.defaultEffort = s.opts.Chat.DefaultModel, s.opts.Chat.DefaultEffort
 	}
+	if s.messages != nil {
+		st.messages, st.chains = s.messages.current()
+	}
 	return st
 }
 
 // createSession starts a session with one window and one pane in dir: a
-// chat when the server runs chats, else a shell. An empty name takes the
-// lowest free number: "0", "1", ...
-func (st *state) createSession(name string, cols, rows int, dir, profile string) (*session, error) {
+// chat when the server runs chats, else a shell, unless kind selects one.
+// An empty name takes the lowest free number: "0", "1", ...
+func (st *state) createSession(name string, cols, rows int, dir, kind, profile string) (*session, error) {
 	if name == "" {
 		name = st.freeNumber()
 	}
@@ -110,7 +117,17 @@ func (st *state) createSession(name string, cols, rows int, dir, profile string)
 	if st.prestarted != nil {
 		project = st.prestarted.project
 	}
-	w, err := st.newWindow(sess, st.firstKind(), profile, dir)
+	if profile == "" && kind == api.PaneTerminal && st.srv.launch.shell != nil {
+		host, ok := st.srv.launch.shell("")
+		if !ok {
+			return nil, fmt.Errorf("%w: shell for the default profile is unavailable", ErrUnknownProfile)
+		}
+		profile = host.Name
+	}
+	if kind == "" {
+		kind = st.firstKind()
+	}
+	w, err := st.newWindow(sess, kind, profile, dir)
 	if err != nil {
 		return nil, fmt.Errorf("start pane for %s: %w", name, err)
 	}
@@ -213,16 +230,29 @@ func (st *state) sessionList() []api.SessionInfo {
 	out := st.savedList()
 	for _, sess := range st.sessions {
 		out = append(out, api.SessionInfo{
-			Name:     sess.name,
-			Windows:  len(sess.windows),
-			Attached: attached[sess.name],
-			State:    api.StateRunning,
-			LastUsed: sess.lastUsed,
-			NeedsYou: needsYou(sess),
+			Name:               sess.name,
+			Windows:            len(sess.windows),
+			Attached:           attached[sess.name],
+			State:              api.StateRunning,
+			LastUsed:           sess.lastUsed,
+			NeedsYou:           needsYou(sess),
+			RunningClaudeChats: runningClaudeChats(sess),
 		})
 	}
 	slices.SortFunc(out, func(a, b api.SessionInfo) int { return cmp.Compare(a.Name, b.Name) })
 	return out
+}
+
+func runningClaudeChats(sess *session) int {
+	count := 0
+	for _, w := range sess.windows {
+		for _, p := range w.panes {
+			if p.chat != nil && p.chat.snap.Runtime != nil && p.chat.snap.Runtime.Kind == "claude-code" && p.chat.snap.Running {
+				count++
+			}
+		}
+	}
+	return count
 }
 
 // sessionsChanged sends the session list to every client: the home page
@@ -233,6 +263,18 @@ func (st *state) sessionsChanged() {
 		st.enqueue(c, list)
 	}
 	st.syncAgents()
+}
+
+// homeSessionsChanged refreshes session counts for clients that need them to
+// decide whether quitting Snow will stop a Claude run. Attached clients do
+// not use this count, and should not receive extra traffic during a turn.
+func (st *state) homeSessionsChanged() {
+	list := st.listMessage()
+	for c := range st.clients {
+		if c.session == "" {
+			st.enqueue(c, list)
+		}
+	}
 }
 
 // listMessage is the session list every client gets, and remembers the

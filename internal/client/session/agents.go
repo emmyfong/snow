@@ -11,8 +11,12 @@ import (
 // at once.
 func (m *Model) setAgents(l *api.AgentList) {
 	m.agents = l.Agents
+	m.messages, m.chains = l.Messages, l.Chains
 	if m.over != nil && m.over.agents != nil {
 		m.over.agents(l.Agents)
+	}
+	if m.over != nil && m.over.log != nil {
+		m.over.log(l.Messages, l.Chains)
 	}
 	for _, p := range m.own {
 		m.giveAgents(p)
@@ -48,12 +52,18 @@ func (m *Model) openBoard() tea.Cmd {
 	}
 	b := agents.NewBoard(m.layout.Session, !m.hideUsage, m.now)
 	b.SetAgents(m.agents)
+	b.SetLog(m.messages, m.chains)
 	return m.showOverlay(&overlay{
 		popup:  b,
 		key:    b.Key,
 		click:  b.Click,
 		agents: b.SetAgents,
+		log:    b.SetLog,
 		done: func(r picker.Result) tea.Cmd {
+			if cmd, ok := b.Command(); ok && r == picker.Accepted {
+				m.send(cmd)
+				return nil
+			}
 			if pane, ok := b.Choice(); ok && r == picker.Accepted {
 				m.send(&api.Command{Op: api.OpFocus, Target: pane})
 			}

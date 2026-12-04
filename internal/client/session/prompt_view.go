@@ -34,11 +34,13 @@ func (m *Model) promptLayout() (promptLayout, bool) {
 	inner := w - 2
 	muted := lipgloss.NewStyle().Foreground(th.Muted)
 	title, prompt := "Commands", ": "
+	tail := ""
 	var items []ui.ListItem
 	var hints []ui.Hint
 	empty := ""
 	switch p.mode {
 	case modeCommands:
+		tail = "…"
 		for _, c := range p.commandMatches() {
 			items = append(items, ui.ListItem{Cols: []string{c.Line(), c.Desc}})
 		}
@@ -64,7 +66,7 @@ func (m *Model) promptLayout() (promptLayout, bool) {
 	case l.count > 0:
 		sel := min(p.sel, len(items)-1)
 		l.first = min(max(sel-l.count+1, 0), len(items)-l.count)
-		list := ui.List(th, ui.ListOptions{Items: items[l.first : l.first+l.count], Selected: sel - l.first, Width: inner})
+		list := ui.List(th, ui.ListOptions{Items: items[l.first : l.first+l.count], Selected: sel - l.first, Width: inner, Clip: tail})
 		body = append(body, strings.Split(list, "\n")...)
 	case empty != "":
 		body = append(body, " "+muted.Render(empty))

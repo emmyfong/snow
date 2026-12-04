@@ -143,7 +143,7 @@ func TestHomeOpensASession(t *testing.T) {
 			at = m
 		}
 	}
-	if at == nil || at.Session != "api" || !at.Create || at.Dir != "/src" {
+	if at == nil || at.Session != "api" || !at.Create || at.Dir != "/src" || at.FirstKind != "" || at.SkipProjectLayout {
 		t.Fatalf("sent %#v, want Attach{api, create, /src}", sent)
 	}
 	if _, ok := a.screen.(*session.Model); !ok {
@@ -154,6 +154,7 @@ func TestHomeOpensASession(t *testing.T) {
 func TestHomeStartsClaudeOnFirstChat(t *testing.T) {
 	var sent []api.Message
 	a := newHomeApp(func(m api.Message) { sent = append(sent, m) }, "v0.1.0", "/work", theme.Default())
+	a.Update(sessionChoiceWelcome(t, true))
 	a.Update(home.OpenMsg{Create: true, Dir: "/work", Runtime: newsession.StartClaudeCode, Connection: "ready"})
 	a.Update(&api.ChatSnapshot{Pane: 7, Agent: "generation", State: api.ChatStateIdle})
 	for _, message := range sent {
@@ -307,6 +308,44 @@ func TestHomeQuitEndsWithoutASession(t *testing.T) {
 	}
 }
 
+func TestHomeQuitStopsServerWhenClaudeIsRunning(t *testing.T) {
+	var sent []api.Message
+	a := newHomeApp(func(m api.Message) { sent = append(sent, m) }, "v0.1.0", "", theme.Default())
+	a.sessions = &api.SessionList{Sessions: []api.SessionInfo{{Name: "runtime", State: api.StateRunning, RunningClaudeChats: 1}}}
+	_, cmd := a.Update(home.QuitMsg{})
+	if cmd == nil || len(sent) != 1 {
+		t.Fatalf("quit command %v sent %#v", cmd, sent)
+	}
+	if _, ok := sent[0].(*api.Shutdown); !ok {
+		t.Fatalf("sent %T, want Shutdown", sent[0])
+	}
+	if a.result.Running != 0 {
+		t.Fatalf("exit line would report %d running sessions after Shutdown stopped them all", a.result.Running)
+	}
+}
+
+func TestHomeQuitCancelSendsNoShutdown(t *testing.T) {
+	var sent []api.Message
+	a := newHomeApp(func(m api.Message) { sent = append(sent, m) }, "v0.1.0", "", theme.Default())
+	a.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	a.Update(&api.SessionList{Sessions: []api.SessionInfo{{Name: "runtime", State: api.StateRunning, RunningClaudeChats: 1}}})
+	sent = nil
+	a.Update(tea.KeyPressMsg(tea.Key{Code: 'c', Mod: tea.ModCtrl}))
+	boxes := strings.NewReplacer("│", " ", "┌", " ", "┐", " ", "└", " ", "┘", " ", "─", " ")
+	if view := strings.Join(strings.Fields(boxes.Replace(ansi.Strip(a.View().Content))), " "); !strings.Contains(view, "Quit closes all sessions.") {
+		t.Fatalf("ctrl+c did not open the quit confirmation: %s", view)
+	}
+	_, cmd := a.Update(tea.KeyPressMsg(tea.Key{Code: 'n', Text: "n"}))
+	if cmd != nil {
+		t.Fatalf("cancel returned command %#v, want none", cmd())
+	}
+	for _, m := range sent {
+		if _, ok := m.(*api.Shutdown); ok {
+			t.Fatal("cancel sent Shutdown, which would stop the Claude run")
+		}
+	}
+}
+
 func TestOldRuntimeListRefusalIsNotTreatedAsAttachFailure(t *testing.T) {
 	a := &app{opening: true}
 	refusal := &api.Error{Code: api.CodeBadCommand, Message: api.ErrInvalidRuntime.Error()}
@@ -320,19 +359,18 @@ func TestLateOldRuntimeRefusalDoesNotCancelPlainShellStartup(t *testing.T) {
 	a := newHomeApp(func(message api.Message) { sent = append(sent, message) }, "v0.1.0", "/work", theme.Default())
 	request := &api.RuntimeRequest{RequestID: "home-check", Agent: api.AgentClaude, Action: api.RuntimeList, Folder: "/work"}
 	a.Update(home.SendMsg{Msg: request})
+	a.Update(sessionChoiceWelcome(t, true))
 	a.Update(home.OpenMsg{Create: true, Dir: "/work", Runtime: newsession.StartShell})
 	a.Update(&api.Error{Code: api.CodeBadCommand, Message: api.ErrInvalidRuntime.Error()})
-	layout := &api.Layout{Session: "1", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{{ID: 7, Kind: api.PaneChat}}}}}
+	layout := &api.Layout{Session: "1", Active: 1, Windows: []api.WindowInfo{{Index: 1, Panes: []api.PaneInfo{{ID: 7, Kind: api.PaneTerminal, Focused: true}}}}}
 	a.Update(layout)
-	var split *api.Command
+	a.Update(tea.KeyPressMsg(tea.Key{Code: 'x', Text: "x"}))
 	for _, message := range sent {
-		if command, ok := message.(*api.Command); ok && command.Op == api.OpSplit {
-			split = command
+		if input, ok := message.(*api.Input); ok && input.Pane == 7 && input.Key != nil && input.Key.Text == "x" {
+			return
 		}
 	}
-	if split == nil || split.Target != 7 || split.Args[api.ArgKind] != api.PaneTerminal {
-		t.Fatalf("late readiness refusal canceled shell conversion: split=%+v sent=%#v", split, sent)
-	}
+	t.Fatalf("late readiness refusal blocked the first shell: sent=%#v", sent)
 }
 
 // openSession takes a home app into session name, as Enter on the home

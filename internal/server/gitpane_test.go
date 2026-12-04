@@ -177,6 +177,37 @@ func TestGitPaneNotRepo(t *testing.T) {
 	}
 }
 
+// TestGitPaneDeletedFolder: opening Git from a chat whose folder was removed
+// keeps that folder and reports why it cannot be read.
+func TestGitPaneDeletedFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "gone")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, _, _ := newChatServer(t)
+	c := connect(t, s, 120, 30)
+	c.Send(&api.Attach{Session: "deleted", Create: true, Dir: dir})
+	first := chatIn(nextLayout(t, c, func(l *api.Layout) bool { return chatIn(l) != 0 }))
+	c.WaitChat(first, func(*api.ChatSnapshot) bool { return true })
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	c.Send(&api.Command{Op: api.OpOpen, Target: first, Args: map[string]string{api.ArgKind: api.PaneGit}})
+	l := nextLayout(t, c, func(l *api.Layout) bool { return len(shownPanes(l)) == 2 })
+	for _, p := range shownPanes(l) {
+		if p.Kind != api.PaneGit {
+			continue
+		}
+		st := waitGit(t, c, p.ID, func(st *api.GitState) bool { return !st.Loading })
+		_, folderErr := os.Stat(dir)
+		if folderErr == nil || st.Folder != dir || st.NotRepo || st.Error != folderErr.Error() {
+			t.Fatalf("state %+v, want the deleted folder's error", st)
+		}
+		return
+	}
+	t.Fatal("no Git pane")
+}
+
 // TestGitPaneActionRefused: an action that cannot run is refused before
 // git starts.
 func TestGitPaneActionRefused(t *testing.T) {
@@ -261,9 +292,9 @@ func TestFitGitState(t *testing.T) {
 func TestSideKindsOverride(t *testing.T) {
 	open := func(sideContext) (sidePane, error) { return nil, nil }
 	got := sideKinds([]sideKind{{Name: api.PaneGit, Title: "Fake", Open: open}, {Name: "note", Open: open}})
-	if len(got) != 7 || got[0].Title != "Fake" || got[1].Name != api.PaneFiles ||
+	if len(got) != 8 || got[0].Title != "Fake" || got[1].Name != api.PaneFiles ||
 		got[2].Name != api.PaneViewer || got[3].Name != api.PaneUsage ||
-		got[4].Name != api.PaneContext || got[5].Name != api.PaneSkills || got[6].Name != "note" {
+		got[4].Name != api.PaneContext || got[5].Name != api.PaneSkills || got[6].Name != api.PaneAgents || got[7].Name != "note" {
 		t.Errorf("kinds %+v", got)
 	}
 }

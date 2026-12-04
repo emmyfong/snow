@@ -26,3 +26,10 @@ func PlainText(s string) string {
 func PlainLine(s string) string {
 	return strings.ReplaceAll(PlainText(s), "\n", " ")
 }
+
+// PasteLine makes pasted text safe for a single-line field. Each CRLF,
+// CR, or LF line break becomes one space.
+func PasteLine(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return PlainLine(strings.ReplaceAll(s, "\r", "\n"))
+}

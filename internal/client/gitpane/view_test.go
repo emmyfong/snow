@@ -67,6 +67,9 @@ func goldenStates() map[string]func() *Model {
 			return model(api.GitState{Folder: "/home/u/snow", Branch: "main"}, 0, 0)
 		},
 		"NotRepo": func() *Model { return model(api.GitState{Folder: "/home/u/notes", NotRepo: true}, 0, 0) },
+		"DeletedFolder": func() *Model {
+			return model(api.GitState{Folder: "/home/u/gone", Error: "stat /home/u/gone: no such file or directory"}, 0, 0)
+		},
 		"GitError": func() *Model {
 			return model(api.GitState{Folder: "/home/u/snow", Error: "git status: fatal: unsafe repository"}, 0, 0)
 		},

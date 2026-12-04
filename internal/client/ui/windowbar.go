@@ -29,6 +29,12 @@ type windowPart struct {
 	index int
 }
 
+type windowTab struct {
+	part     windowPart
+	close    windowPart
+	hasClose bool
+}
+
 // tabLabel is shared by window tabs and their measured hit targets.
 func tabLabel(th theme.Theme, t Tab) string {
 	label := strconv.Itoa(t.Index) + " " + PlainLine(t.Name)
@@ -44,7 +50,7 @@ func tabLabel(th theme.Theme, t Tab) string {
 	if t.Driven {
 		label += " " + th.Glyphs.Driven
 	}
-	return " " + label + " "
+	return " " + label
 }
 
 // WindowBarRow draws the window bar and reports its visible click targets.
@@ -58,9 +64,17 @@ func WindowBarRow(th theme.Theme, o WindowBarOptions) (string, []TopBarSpan) {
 	button := bar.Bold(true)
 	needs := lipgloss.NewStyle().Foreground(th.PromptFG).Background(th.PromptBG).Bold(true)
 	session := windowPart{barPart: barPart{text: " " + PlainLine(o.Session) + " " + th.Glyphs.Dropdown + " ", style: button}, kind: TopBarSession}
-	var tabs []windowPart
+	var tabs []windowTab
 	for _, t := range o.Tabs {
-		tabs = append(tabs, windowPart{barPart: barPart{text: tabLabel(th, t), style: tabStyle(th, t, bar)}, kind: TopBarTab, index: t.Index})
+		style := tabStyle(th, t, bar)
+		tab := windowTab{part: windowPart{barPart: barPart{text: tabLabel(th, t), style: style}, kind: TopBarTab, index: t.Index}}
+		if t.Active {
+			tab.close = windowPart{barPart: barPart{text: " " + th.Glyphs.Close + " ", style: style}, kind: TopBarTabClose, index: t.Index}
+			tab.hasClose = true
+		} else {
+			tab.part.text += " "
+		}
+		tabs = append(tabs, tab)
 	}
 	add := windowPart{barPart: barPart{text: " " + th.Glyphs.Plus + " ", style: button}, kind: TopBarNewWindow}
 	menu := windowPart{barPart: barPart{text: " " + th.Glyphs.Menu + " ", style: button}, kind: TopBarMenu}
@@ -69,8 +83,15 @@ func WindowBarRow(th theme.Theme, o WindowBarOptions) (string, []TopBarSpan) {
 		badge.text = " " + strconv.Itoa(o.NeedsYou) + " need you "
 	}
 	tabsWidth := 0
-	for _, p := range tabs {
-		tabsWidth += ansi.StringWidth(p.text)
+	separatorWidth := ansi.StringWidth(th.Glyphs.Vertical)
+	for i, tab := range tabs {
+		if i > 0 {
+			tabsWidth += separatorWidth
+		}
+		tabsWidth += ansi.StringWidth(tab.part.text)
+		if tab.hasClose {
+			tabsWidth += ansi.StringWidth(tab.close.text)
+		}
 	}
 	fixed := ansi.StringWidth(add.text) + ansi.StringWidth(menu.text)
 	sw := ansi.StringWidth(session.text)
@@ -91,14 +112,38 @@ func WindowBarRow(th theme.Theme, o WindowBarOptions) (string, []TopBarSpan) {
 	leftBudget := max(o.Width-fixed-ansi.StringWidth(badge.text), 0)
 	parts := []windowPart{session}
 	used := ansi.StringWidth(session.text)
-	for _, p := range tabs {
+	for i, tab := range tabs {
 		room := max(leftBudget-used, 0)
 		if room == 0 {
 			break
 		}
-		p.text = ansi.Truncate(p.text, room, "…")
-		used += ansi.StringWidth(p.text)
-		parts = append(parts, p)
+		partWidth := ansi.StringWidth(tab.part.text)
+		needed := partWidth
+		if i > 0 {
+			needed += separatorWidth
+		}
+		if room < needed {
+			if i > 0 && room >= partWidth {
+				room = max(partWidth-1, 0)
+			}
+			tab.part.text = ansi.Truncate(tab.part.text, room, "…")
+			parts = append(parts, tab.part)
+			break
+		}
+		if i > 0 {
+			parts = append(parts, windowPart{barPart: barPart{text: th.Glyphs.Vertical, style: bar}})
+			used += separatorWidth
+		}
+		parts = append(parts, tab.part)
+		used += partWidth
+		if tab.hasClose {
+			closeWidth := ansi.StringWidth(tab.close.text)
+			if room < needed+closeWidth {
+				break
+			}
+			parts = append(parts, tab.close)
+			used += closeWidth
+		}
 	}
 	parts = append(parts, add)
 	rightStart := len(parts)
@@ -132,7 +177,9 @@ func WindowBarRow(th theme.Theme, o WindowBarOptions) (string, []TopBarSpan) {
 			continue
 		}
 		out.WriteString(p.style.Render(text))
-		spans = append(spans, TopBarSpan{Kind: p.kind, X: x, W: w, Index: p.index})
+		if p.kind != "" {
+			spans = append(spans, TopBarSpan{Kind: p.kind, X: x, W: w, Index: p.index})
+		}
 		x += w
 	}
 	if x < o.Width {

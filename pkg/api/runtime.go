@@ -28,6 +28,25 @@ type RuntimeTask struct {
 	State       string `json:"state"`
 }
 
+// Terminal reports whether the task has finished. A finished task stays
+// listed, but a stop cannot change it.
+func (t RuntimeTask) Terminal() bool { return TerminalTaskState(t.State) }
+
+// TerminalTaskState reports whether a runtime task state is final.
+func TerminalTaskState(state string) bool {
+	switch state {
+	case "completed", "failed", "killed", "stopped":
+		return true
+	}
+	return false
+}
+
+// CanStop reports whether a stop request may name the task: it has a run
+// identity, it is not already stopping, and it has not finished.
+func (t RuntimeTask) CanStop() bool {
+	return t.Run != "" && t.State != "stopping" && !t.Terminal()
+}
+
 // RuntimeRequest asks for a connection operation in a chat's workspace. A
 // list request may use Pane zero and Folder to check a new session's folder.
 // Key travels only in the protected local protocol and is never formatted.

@@ -87,6 +87,13 @@ func Conversation(mode string) {
 					time.Sleep(time.Millisecond)
 				}
 			}
+			// The mark comes before the ack: an ack lets the server finish the stop,
+			// so the mark must already exist when the stop returns.
+			if request["subtype"] == "interrupt" && mode == "conversation-stop" {
+				if err := os.WriteFile(os.Getenv("SNOW_TEST_INTERRUPT_MARK"), nil, 0o600); err != nil {
+					os.Exit(6)
+				}
+			}
 			p.Ack(message)
 			if request["subtype"] == "stop_task" && mode != "conversation-children-unconfirmed" {
 				p.Write(map[string]any{"type": "system", "subtype": "task_updated", "task_id": request["task_id"],
@@ -116,8 +123,33 @@ func Conversation(mode string) {
 				p.Write(map[string]any{"type": "control_response", "response": map[string]string{"subtype": "invalid", "request_id": "bad"}})
 				continue
 			}
-			p.Write(map[string]string{"type": "system", "subtype": "init", "session_id": "backend-session", "model": "test-model"})
+			session := "backend-session"
+			if mode == "conversation-session-switch" && turn == 2 {
+				session = "other-session"
+			}
+			p.Write(map[string]string{"type": "system", "subtype": "init", "session_id": session, "model": "test-model"})
 			p.Write(map[string]string{"type": "system", "subtype": "session_state_changed", "state": "running"})
+			if mode == "conversation-gated" && turn == 1 {
+				gate := os.Getenv("SNOW_TEST_RUN_GATE")
+				if err := os.WriteFile(gate+".entered", nil, 0o600); err != nil {
+					os.Exit(6)
+				}
+				for {
+					if _, err := os.Stat(gate); err == nil {
+						break
+					}
+					time.Sleep(time.Millisecond)
+				}
+			}
+			if mode == "conversation-connection-loss" {
+				marker := os.Getenv("SNOW_TEST_CONNECTION_LOSS")
+				if _, err := os.Stat(marker); err != nil {
+					if err := os.WriteFile(marker, nil, 0o600); err != nil {
+						os.Exit(6)
+					}
+					os.Exit(6)
+				}
+			}
 			if mode == "conversation-stop" {
 				p.Permission("approval", "Bash", map[string]string{"command": "echo test"})
 				continue
@@ -133,7 +165,7 @@ func Conversation(mode string) {
 				}
 				continue
 			}
-			if turn == 1 && mode != "conversation-fast" {
+			if turn == 1 && mode != "conversation-fast" && mode != "conversation-connection-loss" && mode != "conversation-gated" && mode != "conversation-session-switch" {
 				conversationQuestions(p)
 			}
 			text, chunks := "hello world", 1

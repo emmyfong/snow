@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/pkg/api"
@@ -73,6 +74,52 @@ func TestUsageEmpty(t *testing.T) {
 	got := strings.Join(m.View(), "\n")
 	if !strings.Contains(got, "No conversation yet") {
 		t.Fatalf("view: %q", got)
+	}
+}
+
+// TestUsageEmptyWraps keeps each empty-state sentence visible in a narrow pane.
+func TestUsageEmptyWraps(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		state api.UsageState
+		want  string
+	}{
+		{"NoConversation", api.UsageState{}, "No conversation yet. Send a message in a chat pane."},
+		{"NoTurns", api.UsageState{Conversation: "conv-7"}, "No turns yet. Send a message in the chat."},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := New(7, theme.Default())
+			m.SetSize(34, 12)
+			m.SetState(tt.state)
+			rows := m.View()
+			body := ansi.Strip(strings.Join(rows[1:len(rows)-1], " "))
+			if got := strings.Join(strings.Fields(body), " "); got != tt.want {
+				t.Fatalf("body %q, want %q", got, tt.want)
+			}
+			for _, row := range rows {
+				if ansi.StringWidth(row) > 34 {
+					t.Fatalf("row exceeds pane width: %q", row)
+				}
+			}
+		})
+	}
+}
+
+// TestUsageEmptyGolden draws the empty states at full and split pane sizes.
+func TestUsageEmptyGolden(t *testing.T) {
+	for _, conversation := range []string{"", "conv-7"} {
+		name := "NoConversation"
+		if conversation != "" {
+			name = "NoTurns"
+		}
+		for _, size := range [][2]int{{80, 24}, {120, 40}, {34, 12}} {
+			t.Run(fmt.Sprintf("%s_%dx%d", name, size[0], size[1]), func(t *testing.T) {
+				m := New(7, theme.Default())
+				m.SetSize(size[0], size[1])
+				m.SetState(api.UsageState{Conversation: conversation})
+				golden.RequireEqual(t, strings.Join(m.View(), "\n"))
+			})
+		}
 	}
 }
 

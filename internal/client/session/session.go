@@ -21,6 +21,7 @@ import (
 	"github.com/emmyfong/snow/internal/client/runtimepick"
 	"github.com/emmyfong/snow/internal/client/sessionlist"
 	"github.com/emmyfong/snow/internal/client/theme"
+	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -46,10 +47,6 @@ type Model struct {
 	pendingRuntime       string // the connection to bind to the first chat of a new session
 	pendingRuntimePane   int
 	pendingShell         bool
-	shellStart           int // 0 none, 1 waiting for split, 2 waiting for temporary chat close
-	shellChat            int
-	shellTerminal        int
-	shellBefore          map[int]bool
 	runtimeBinding       string
 	runtimeBindFailed    bool
 	runtimeBindingPane   int
@@ -66,6 +63,8 @@ type Model struct {
 	kinds                []api.PaneKindInfo // what the server can open, for a picker
 	sessions             []api.SessionInfo  // the server's last session list
 	agents               []api.AgentInfo    // the server's last agent list
+	messages             []api.AgentMessage // the server's last agent messages, oldest first
+	chains               []api.AgentChain   // the server's last message exchanges
 	cols, rows           int
 	prefixed             bool    // the prefix key was pressed; the next key is a command
 	prefixKey            tea.Key // the key that started the prefix, for send-prefix
@@ -170,7 +169,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case *api.Layout:
 		m.applyLayout(msg)
-		m.applyStartupShellLayout()
+		m.finishShellStartup()
 		m.applyPendingLayout()
 		m.applyPendingWindowLayout(msg)
 		login := m.openWaitingLogin()
@@ -258,8 +257,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if m.newWindowPending {
 			m.newWindowPending, m.newPreset, m.pendingWindowRuntime = false, "", ""
 		}
-		if m.pendingShell || m.shellStart != 0 {
-			m.pendingShell, m.shellStart, m.shellBefore = false, 0, nil
+		if m.pendingShell {
+			m.pendingShell = false
 			m.early = nil
 			return m.ShowError(msg.Message)
 		}
@@ -290,16 +289,22 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case tea.MouseMsg:
 		return m.mouseMsg(msg)
 	case tea.PasteMsg:
-		if m.shellStartupPending() {
-			m.queueEarly(api.Input{Paste: msg.Content})
-			return nil
-		}
 		switch c := m.focusedOwn(); {
 		case m.authPick != nil:
 			m.authPick.Paste(msg.Content)
-		case m.over != nil && m.over.paste != nil:
-			m.over.paste(msg.Content)
+		case m.over != nil:
+			if m.over.paste != nil {
+				m.over.paste(msg.Content)
+			}
+		case m.modelPick != nil, m.picker != nil, m.switcher != nil:
+		case m.prompt != nil:
+			m.setPromptInput(m.prompt.input + ui.PasteLine(msg.Content))
+		case m.copy != nil, m.confirm != nil:
+		case m.rename != nil:
+			m.renamePaste(msg.Content)
 		case m.modal():
+		case m.shellStartupPending():
+			m.queueEarly(api.Input{Paste: msg.Content})
 		case m.startupInputBlocked(m.focusedPaneID()):
 			return nil
 		case c != nil:
@@ -322,13 +327,13 @@ func (m *Model) SetPendingRuntime(connection string) {
 	m.early = nil
 }
 
-// SetPendingShell converts the server's default first chat pane to a shell.
+// SetPendingShell buffers input until the new session's first shell arrives.
 func (m *Model) SetPendingShell() {
 	m.pendingShell = true
 }
 
 func (m *Model) applyPendingLayout() {
-	if m.preset == "" || m.pendingShell || m.shellStart != 0 {
+	if m.preset == "" || m.pendingShell {
 		return
 	}
 	w := m.shown()
@@ -438,7 +443,7 @@ func (m *Model) applyLayout(l *api.Layout) {
 	}
 	if m.pendingRuntime != "" {
 		m.early = nil
-	} else if !m.pendingShell && m.shellStart == 0 {
+	} else if !m.pendingShell {
 		m.flushEarly()
 	}
 }

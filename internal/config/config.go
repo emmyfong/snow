@@ -186,6 +186,9 @@ func parse(data string) (Config, *Error) {
 		// and the key.
 		return Config{}, typeError(err)
 	}
+	if verr := validateTables(&md, data); verr != nil {
+		return Config{}, verr
+	}
 	if keys := md.Undecoded(); len(keys) > 0 {
 		k := keys[0]
 		return Config{}, &Error{Line: keyLine(data, k), Key: k.String(), Msg: "unknown key"}

@@ -62,7 +62,7 @@ func (st *state) attach(c *client, m *api.Attach, snap *store.Snapshot, chats ma
 			}
 		}
 		var err error
-		if sess, err = st.createSession(m.Session, c.cols, c.rows, m.Dir, profile); err != nil {
+		if sess, err = st.createSession(m.Session, c.cols, c.rows, m.Dir, m.FirstKind, profile); err != nil {
 			st.srv.log.Warn("attach failed", "session", m.Session, "err", err)
 			// The client runs as the same user, so the error's paths are
 			// not secret, and they say what to fix.
@@ -74,6 +74,7 @@ func (st *state) attach(c *client, m *api.Attach, snap *store.Snapshot, chats ma
 		}
 	}
 	st.focusOnAttach(sess, m.Pane)
+	st.syncAgentsPane(sess)
 	prev := c.session
 	c.session = sess.name
 	c.focused = false // until this client says where its terminal stands

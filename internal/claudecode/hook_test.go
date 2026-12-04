@@ -99,6 +99,72 @@ func TestHookSends(t *testing.T) {
 	}
 }
 
+// hookReport runs the hook on payload and returns the agent state it sent.
+func hookReport(t *testing.T, payload string) *api.AgentState {
+	t.Helper()
+	path, got := fakeSnow(t, api.ProtocolVersion)
+	h := Hook{Pane: "7", Socket: path, Version: "test"}
+	if err := h.Run(strings.NewReader(payload)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case m := <-got:
+		return m
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing sent")
+	}
+	return nil
+}
+
+// TestStateForToolName: a tool event reports the tool name as Doing, and only
+// the name. The tool input never reaches the agent state.
+func TestStateForToolName(t *testing.T) {
+	tests := []struct {
+		name, payload, state, want string
+	}{
+		{"pre tool", `{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"secret command"}}`, api.AgentWorking, "Bash"},
+		{"post tool", `{"hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"secret path"}}`, api.AgentWorking, "Read"},
+		{"other event", `{"hook_event_name":"UserPromptSubmit","tool_name":"Bash"}`, api.AgentWorking, ""},
+		{"missing tool", `{"hook_event_name":"PreToolUse"}`, api.AgentWorking, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := hookReport(t, tt.payload)
+			if m.State != tt.state {
+				t.Fatalf("State = %q, want %q", m.State, tt.state)
+			}
+			if m.Doing != tt.want {
+				t.Fatalf("Doing = %q, want %q", m.Doing, tt.want)
+			}
+			if strings.Contains(m.Doing, "secret") {
+				t.Fatalf("sent tool input in Doing: %q", m.Doing)
+			}
+		})
+	}
+}
+
+// TestDoingCapped: a long tool name is cut to api.MaxDoing bytes on a rune
+// boundary, so the agent state always validates.
+func TestDoingCapped(t *testing.T) {
+	tests := []struct {
+		name, payload, want string
+	}{
+		{"ascii", `{"hook_event_name":"PreToolUse","tool_name":"` + strings.Repeat("x", 100) + `"}`, strings.Repeat("x", api.MaxDoing)},
+		{"rune boundary", `{"hook_event_name":"PreToolUse","tool_name":"😀😀😀😀😀😀😀😀😀"}`, "😀😀😀😀😀😀😀😀"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := hookReport(t, tt.payload)
+			if m.Doing != tt.want {
+				t.Fatalf("Doing = %q, want %q", m.Doing, tt.want)
+			}
+			if err := m.Validate(); err != nil {
+				t.Fatalf("capped state is invalid: %v", err)
+			}
+		})
+	}
+}
+
 // TestHookOutsideSnow: with no SNOW_PANE, snow hook sends nothing.
 func TestHookOutsideSnow(t *testing.T) {
 	path, got := fakeSnow(t, api.ProtocolVersion)

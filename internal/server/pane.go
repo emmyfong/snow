@@ -37,6 +37,7 @@ type pane struct {
 	// agent is the state snow hook last reported for the agent in this
 	// terminal pane, at agentAt; owned by the model goroutine.
 	agent   string
+	doing   string
 	agentAt time.Time
 	// commitBefore is HEAD before the agent's tool call that runs git
 	// commit, from snow hook, until the hook after the call.

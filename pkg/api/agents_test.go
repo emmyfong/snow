@@ -18,9 +18,9 @@ func TestAgentListWire(t *testing.T) {
 	}{
 		{&AgentList{}, `{"agents":[]}`},
 		{&AgentList{Agents: []AgentInfo{{Session: "api", Window: 1, WindowName: "claude", Pane: 3, Kind: AgentKindClaudeCode, Since: when}}},
-			`{"agents":[{"session":"api","window":1,"windowName":"claude","pane":3,"kind":"claude-code","since":"2026-10-27T09:00:00Z"}]}`},
+			`{"agents":[{"session":"api","window":1,"windowName":"claude","pane":3,"kind":"claude-code","messaging":{"receives":false},"since":"2026-10-27T09:00:00Z"}]}`},
 		{&AgentList{Agents: []AgentInfo{{Session: "api", Pane: 4, Kind: AgentKindChat, Folder: "/src", State: AgentNeedsYou, Since: when, Waits: AgentWaitsApproval, Model: "a/b", Cost: 0.5}}},
-			`{"agents":[{"session":"api","window":0,"windowName":"","pane":4,"kind":"chat","folder":"/src","state":"needs-you","since":"2026-10-27T09:00:00Z","waits":"approval","model":"a/b","cost":0.5}]}`},
+			`{"agents":[{"session":"api","window":0,"windowName":"","pane":4,"kind":"chat","messaging":{"receives":false},"folder":"/src","state":"needs-you","since":"2026-10-27T09:00:00Z","waits":"approval","model":"a/b","cost":0.5}]}`},
 	}
 	for _, tt := range tests {
 		got, err := json.Marshal(tt.msg)

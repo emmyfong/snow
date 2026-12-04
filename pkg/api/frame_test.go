@@ -19,7 +19,9 @@ func everyMessage() []Message {
 	return []Message{
 		&Hello{ClientVersion: "0.1.0", Protocol: ProtocolVersion, Cols: 120, Rows: 40},
 		&Welcome{ServerVersion: "0.1.0", Protocol: ProtocolVersion},
+		&Welcome{ServerVersion: "new", Protocol: ProtocolVersion, SessionStartChoices: true},
 		&Attach{Session: "api", Create: true},
+		&Attach{Create: true, FirstKind: PaneTerminal, SkipProjectLayout: true},
 		&Input{Pane: 3, Key: &Key{Code: KeyUp}},
 		&Input{Pane: 3, Paste: "echo hi\n"},
 		&Mouse{Pane: 1, X: 4, Y: 2, Button: "left", Action: "press"},

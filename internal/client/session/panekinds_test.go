@@ -51,6 +51,7 @@ func TestOwnPaneKinds(t *testing.T) {
 		{api.PaneGit, "session.gitPane"},
 		{"spreadsheet", "*session.unknownPane"}, {api.PaneFiles, "session.filesPane"},
 		{api.PaneViewer, "session.viewerPane"},
+		{api.PaneAgents, "*session.agentsPane"},
 	}
 	for _, tt := range tests {
 		got := "<nil>"

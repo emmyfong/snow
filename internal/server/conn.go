@@ -44,7 +44,7 @@ type client struct {
 // serveConn handles one connection until it closes.
 func (s *Server) serveConn(raw net.Conn) {
 	conn := api.NewConn(raw)
-	hello, err := api.ServerHandshake(conn, api.Welcome{ServerVersion: s.opts.Version, Protocol: api.ProtocolVersion})
+	hello, err := api.ServerHandshake(conn, api.Welcome{ServerVersion: s.opts.Version, Protocol: api.ProtocolVersion, SessionStartChoices: true})
 	if errors.Is(err, api.ErrVersionMismatch) {
 		s.log.Info("client on another protocol", "err", err)
 		s.awaitShutdown(conn, raw)
@@ -71,7 +71,8 @@ func (s *Server) serveConn(raw net.Conn) {
 		// A client that has not attached yet, such as the home page, needs
 		// the sessions to choose from.
 		st.enqueue(c, st.listMessage())
-		st.enqueue(c, &api.AgentList{Agents: st.agents()})
+		msgs, chains := st.runningMessages()
+		st.enqueue(c, &api.AgentList{Agents: st.agents(), Messages: msgs, Chains: chains})
 	}) {
 		_ = raw.Close()
 		return
@@ -126,6 +127,10 @@ func (s *Server) read(c *client) {
 		case *api.Mouse:
 			s.mouse(c, m)
 		case *api.Command:
+			if isMessageCommand(m) {
+				s.messageCommand(c, m)
+				continue
+			}
 			pre := s.prestartCommand(c, m)
 			s.withPrestarted(pre, func(st *state) { st.command(c, m) })
 		case *api.ScrollbackRequest:

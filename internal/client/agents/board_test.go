@@ -34,6 +34,15 @@ func three() []api.AgentInfo {
 	}
 }
 
+// threeWithDoing is three with the planner's tool name reported, as a Claude
+// Code pane shows while it runs a tool.
+func threeWithDoing() []api.AgentInfo {
+	agents := three()
+	agents[1].Doing = "Bash"
+	agents[1].State = api.AgentWorking
+	return agents
+}
+
 func board(usage bool) *Board {
 	b := NewBoard("work", usage, clock())
 	b.SetAgents(three())
@@ -86,13 +95,14 @@ func sizeOf(box string) (w, h int) {
 // what each does and for how long, sums the cost, and preselects the agent
 // that needs the user.
 func TestAgentsBoardRows(t *testing.T) {
-	b := board(true)
+	b := NewBoard("work", true, clock())
+	b.SetAgents(threeWithDoing())
 	box, _, _ := b.View(theme.Default(), 120, 40)
 	s := ansi.Strip(box)
 	for _, want := range []string{
 		"Agents in work", "3 agents, 1 needs you, $0.88 est.",
-		"1 planner", "Claude Code", "○ idle", "3m", "snow",
-		"2 chat", "◐ working", "40s", "fix-12", "anthropic/claude-sonnet-5-5  $0.88",
+		"1 planner", "Claude Code", "◐ working: Bash", "3m", "snow",
+		"2 chat", "◐ working", "40s", "fix-12", "anthropic/claude-sonnet-5-5  $0.88 est.",
 		"3 reviewer", "● needs you", "2h", "waiting", // Claude Code does not say what it waits for
 	} {
 		if !strings.Contains(s, want) {
@@ -107,6 +117,14 @@ func TestAgentsBoardRows(t *testing.T) {
 	}
 	if hidden, _, _ := board(false).View(theme.Default(), 120, 40); strings.Contains(ansi.Strip(hidden), "$") {
 		t.Fatalf("board shows a cost with usage off:\n%s", ansi.Strip(hidden))
+	}
+}
+
+func TestRowCostIsEstimate(t *testing.T) {
+	items := board(true).items(theme.Default().Glyphs)
+	chat := items[1].Cols[len(items[1].Cols)-1]
+	if !strings.Contains(chat, "$0.88 est.") {
+		t.Fatalf("chat cost cell %q, want an estimated cost", chat)
 	}
 }
 
@@ -204,5 +222,25 @@ func TestSpan(t *testing.T) {
 		if got := span(d); got != want {
 			t.Errorf("span(%v) = %q, want %q", d, got, want)
 		}
+	}
+}
+
+// TestAgentDoingOnBoard: a Claude Code row shows its state and tool name
+// together, and the reviewer's read-only limit stays whole at 80x24.
+func TestAgentDoingOnBoard(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {120, 40}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			b := NewBoard("work", true, clock())
+			b.SetAgents(threeWithDoing())
+			box, _, _ := b.View(theme.Default(), size[0], size[1])
+			plain := ansi.Strip(box)
+			if !strings.Contains(plain, "working: Bash") {
+				t.Fatalf("row does not show the tool name:\n%s", plain)
+			}
+			if !strings.Contains(plain, "read-only") {
+				t.Fatalf("read-only limit is clipped:\n%s", plain)
+			}
+			golden.RequireEqual(t, box)
+		})
 	}
 }

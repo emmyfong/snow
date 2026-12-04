@@ -50,7 +50,7 @@ func (s *Server) reopenRuntimeConversation(pane func() int, profile string, load
 	// A new process must obtain fresh permission identities. An unfinished run
 	// is refused by the controller; crash recovery belongs to #264.
 	snapshot.Pending, snapshot.Question = nil, nil
-	conv, err := s.runtimeConversation(pane, facts, connection, w, snapshot)
+	conv, err := s.runtimeConversation(pane, facts, connection, w, snapshot, loaded.LastTaskState())
 	if err != nil {
 		return nil, errors.Join(err, w.Close())
 	}

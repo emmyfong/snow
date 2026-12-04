@@ -33,11 +33,18 @@ func (st *state) agentState(m *api.AgentState) {
 		}
 		p.agentAt = m.At
 		st.observeCommit(w, p, m.Commit)
-		if p.agent == m.State {
+		if p.agent == m.State && p.doing == m.Doing {
 			return
 		}
-		p.agent = m.State
-		st.agentChanged(sess)
+		// The layout carries only the state, so a tool-name change resends
+		// just the agent list.
+		stateChanged := p.agent != m.State
+		p.agent, p.doing = m.State, m.Doing
+		if stateChanged {
+			st.agentChanged(sess)
+		} else {
+			st.syncAgents()
+		}
 		return
 	}
 }
@@ -157,7 +164,7 @@ func (st *state) userTyped(sess *session, p *pane) {
 	if p.term == nil || p.agent != api.AgentNeedsYou {
 		return
 	}
-	p.agent, p.agentAt = api.AgentWorking, time.Now()
+	p.agent, p.doing, p.agentAt = api.AgentWorking, "", time.Now()
 	st.agentChanged(sess)
 }
 
@@ -166,8 +173,8 @@ func (st *state) userTyped(sess *session, p *pane) {
 func (st *state) agentGone(sess *session, p *pane) {
 	hinted := p.hookless
 	p.hookless = false
-	if p.agent != "" {
-		p.agent = ""
+	if p.agent != "" || p.doing != "" {
+		p.agent, p.doing = "", ""
 		st.agentChanged(sess)
 	}
 	if hinted {
