@@ -513,6 +513,12 @@ Type `/` in the message line to see them. Tab completes, Enter runs.
 | `/agents [new]` | Show the agents board; `new` starts an agent in a worktree |
 | `/help` | Show the commands and keys |
 
+In a Claude Code chat, Snow shows automatic compaction when Claude reports
+it. The transcript shows the token count before compaction when available.
+Claude Code's compaction event does not report a count after compaction.
+Claude Code manages its own history and compaction threshold. Previously
+saved messages and task decisions stay in Snow's conversation.
+
 A layout keeps the panes it reuses running. Panes it does not hold move to
 a background window named after its first pane; nothing closes. Kinds Snow
 cannot open are left out, and the status bar says so.

@@ -225,7 +225,7 @@ func TestStreamHelper(_ *testing.T) {
 		}
 	}
 	switch mode {
-	case "conversation-compact", "conversation-compact-short", "conversation-compact-error":
+	case "conversation-compact", "conversation-compact-short", "conversation-compact-error", "conversation-compact-auto":
 		runtimetest.Conversation(mode)
 	case "conversation-skills", "conversation-skills-changed", "conversation-exit-after-prompt", "conversation-children-background", "conversation-invalid", "conversation", "conversation-fast", "conversation-stop", "conversation-children", "conversation-children-unconfirmed", "conversation-session-switch":
 		runtimetest.Conversation(mode)

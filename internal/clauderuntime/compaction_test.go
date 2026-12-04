@@ -3,6 +3,7 @@ package clauderuntime
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,8 @@ import (
 	"github.com/emmyfong/snow/internal/convstore"
 	"github.com/emmyfong/snow/pkg/api"
 )
+
+const automaticCompactionTurn = 20
 
 func TestRuntimeCompactSupported(t *testing.T) {
 	h := newConversationHarness(t, "conversation-compact")
@@ -76,6 +79,73 @@ func TestCompactKeepsTaskDecisions(t *testing.T) {
 	sendCompactionTurn(t, h, 2, "Correction: export JSON.")
 	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputCompact})
 	compactEvent(t, h, api.CompactCompleted)
+	requireCompactionContinuity(t, h, 2)
+}
+
+func TestAutomaticCompactionEvent(t *testing.T) {
+	h, question := beginAutomaticCompaction(t)
+	event := compactEvent(t, h, api.CompactCompleted)
+	if event.ID != "compact-auto-1" || event.Trigger != api.CompactAuto ||
+		event.PreTokens == nil || *event.PreTokens != 3456 {
+		t.Fatalf("automatic compaction = %+v", event)
+	}
+	answerCompactionQuestion(t, h, question)
+	snapshot := requireCompactionContinuity(t, h, automaticCompactionTurn)
+	boundaries := 0
+	for _, entry := range snapshot.Entries {
+		if entry.Kind == api.ChatEntryCompaction {
+			boundaries++
+		}
+	}
+	if boundaries != 1 {
+		t.Fatalf("replayed %d compaction boundaries, want 1", boundaries)
+	}
+}
+
+func TestCompactionWithoutPreHook(t *testing.T) {
+	h, question := beginAutomaticCompaction(t)
+	compactEvent(t, h, api.CompactCompleted)
+	got := waitConversation(t, h.c, func(_ api.ChatSnapshot) bool {
+		loaded, err := h.store.Load(h.c.ID())
+		if err != nil {
+			return false
+		}
+		task := loaded.LastTaskState()
+		return task != nil && task.Intent == "Implement the export." && task.Turns == automaticCompactionTurn &&
+			len(task.Pending) == 1 && task.Pending[0] == "Which format?"
+	})
+	if !got.Running || got.Compacting || got.Question == nil || got.Question.ID != question.ID {
+		t.Fatalf("compaction changed the open question or running state: %+v", got)
+	}
+	if err := h.c.Input(api.ChatInput{Kind: api.ChatInputCompact}); !errors.Is(err, ErrControl) {
+		t.Fatalf("manual compact during question = %v, want control refusal", err)
+	}
+	answerCompactionQuestion(t, h, question)
+	requireCompactionContinuity(t, h, automaticCompactionTurn)
+}
+
+func beginAutomaticCompaction(t *testing.T) (*conversationHarness, *api.ChatQuestion) {
+	t.Helper()
+	h := newConversationHarness(t, "conversation-compact-auto")
+	sendCompactionTurn(t, h, 1, "Implement the export.")
+	for turn := 2; turn < automaticCompactionTurn; turn++ {
+		sendCompactionTurn(t, h, turn, fmt.Sprintf("Review export requirement %d.", turn))
+	}
+	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "Correction: export JSON."})
+	snapshot := waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return s.Question != nil })
+	return h, snapshot.Question
+}
+
+func answerCompactionQuestion(t *testing.T, h *conversationHarness, question *api.ChatQuestion) {
+	t.Helper()
+	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputReply, ID: question.ID, Picked: []string{"JSON"}})
+	waitConversation(t, h.c, func(s api.ChatSnapshot) bool {
+		return s.Turn == automaticCompactionTurn && !s.Running && s.State == api.ChatStateIdle
+	})
+}
+
+func requireCompactionContinuity(t *testing.T, h *conversationHarness, turns int) api.ChatSnapshot {
+	t.Helper()
 	if err := h.c.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -84,8 +154,8 @@ func TestCompactKeepsTaskDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := loaded.LastTaskState()
-	if task == nil || task.Intent != "Implement the export." || task.Turns != 2 || task.Outcome != api.ChatEndDone {
-		t.Fatalf("saved task = %+v, want the original intent and two turns", task)
+	if task == nil || task.Intent != "Implement the export." || task.Turns != turns || task.Outcome != api.ChatEndDone {
+		t.Fatalf("saved task = %+v, want the original intent and %d turns", task, turns)
 	}
 	var users []string
 	snapshot := api.ChatSnapshot{Pane: 1}
@@ -103,9 +173,10 @@ func TestCompactKeepsTaskDecisions(t *testing.T) {
 			users = append(users, entry.Text)
 		}
 	}
-	if got := strings.Join(users, "\n"); got != "Implement the export.\nCorrection: export JSON." {
-		t.Fatalf("replayed user messages = %q", got)
+	if len(users) != turns || users[0] != "Implement the export." || users[turns-1] != "Correction: export JSON." {
+		t.Fatalf("replayed user messages = %q", users)
 	}
+	return snapshot
 }
 
 func sendCompactionTurn(t *testing.T, h *conversationHarness, turn int, prompt string) {

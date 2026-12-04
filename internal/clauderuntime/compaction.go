@@ -54,21 +54,47 @@ func (s *conversationState) beginCompaction() error {
 	return nil
 }
 
+func savedCompactions(entries []api.ChatEntry) map[string]struct{} {
+	seen := make(map[string]struct{})
+	for _, entry := range entries {
+		if entry.Compaction != nil && entry.Compaction.ID != "" {
+			seen[entry.Compaction.ID] = struct{}{}
+		}
+	}
+	return seen
+}
+
 func (s *conversationState) observeCompaction(message runtimeMessage) {
-	if !s.snapshot.Compacting || s.compactBoundary != nil || message.CompactMetadata.Trigger != api.CompactManual {
+	trigger := message.CompactMetadata.Trigger
+	if message.SessionID == "" || message.SessionID != s.snapshot.Runtime.Session ||
+		message.UUID == "" || len(message.UUID) > 128 ||
+		(trigger != api.CompactAuto && trigger != api.CompactManual) {
 		return
 	}
-	if message.SessionID == "" || message.SessionID != s.snapshot.Runtime.Session ||
-		message.UUID == "" || len(message.UUID) > 128 {
+	if _, seen := s.seenCompactions[message.UUID]; seen {
 		return
 	}
 	tokens := message.CompactMetadata.PreTokens
 	if tokens != nil && *tokens < 0 {
 		tokens = nil
 	}
-	s.compactBoundary = &api.ChatCompaction{
-		ID: message.UUID, Trigger: api.CompactManual, Status: api.CompactCompleted, PreTokens: tokens,
+	boundary := api.ChatCompaction{
+		ID: message.UUID, Trigger: trigger, Status: api.CompactCompleted, PreTokens: tokens,
 	}
+	if s.snapshot.Compacting && trigger == api.CompactManual {
+		if s.compactBoundary == nil {
+			s.compactBoundary = &boundary
+		}
+		return
+	}
+	s.showCompaction(boundary)
+}
+
+func (s *conversationState) showCompaction(result api.ChatCompaction) {
+	if result.ID != "" {
+		s.seenCompactions[result.ID] = struct{}{}
+	}
+	s.emit(api.ChatEvent{Kind: api.ChatEventCompaction, Compaction: &result})
 }
 
 func (s *conversationState) completeCompaction(message runtimeMessage) {
@@ -95,7 +121,7 @@ func (s *conversationState) completeCompaction(message runtimeMessage) {
 func (s *conversationState) endCompaction(result api.ChatCompaction) {
 	s.compactBoundary = nil
 	s.sessionState = "idle"
-	s.emit(api.ChatEvent{Kind: api.ChatEventCompaction, Compaction: &result})
+	s.showCompaction(result)
 }
 
 func compactionDetail(text string) string {
