@@ -9,13 +9,15 @@ import (
 )
 
 // WindowPane is one pane to draw: its rectangle in cells, its rows, whether
-// it has the focus, and whether an agent types into it.
+// it has the focus, and whether an agent types into it. An optional mode
+// appears next to the name when the top border has room for both.
 type WindowPane struct {
 	X, Y, W, H int
 	Lines      []string
 	Focused    bool
 	Driven     bool
 	Name       string
+	Mode       string
 	Kind       string
 }
 

@@ -147,8 +147,12 @@ func paneName(th theme.Theme, p WindowPane, start, end int) (paneDecoration, boo
 		return paneDecoration{}, false
 	}
 	name := ansi.Truncate(PlainLine(p.Name), budget, "…")
-	if ansi.StringWidth(name) == 0 {
+	nameWidth := ansi.StringWidth(name)
+	if nameWidth == 0 {
 		return paneDecoration{}, false
+	}
+	if mode := PlainLine(p.Mode); mode != "" && nameWidth+2+ansi.StringWidth(mode) <= budget {
+		name += "  " + mode
 	}
 	style := lipgloss.NewStyle().Bold(p.Focused)
 	if p.Driven {
