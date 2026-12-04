@@ -39,8 +39,12 @@ func (p Peer) Write(message any) {
 // Ack acknowledges a correlated control request. The reply carries the
 // model list Claude Code's initialize reply has.
 func (p Peer) Ack(message map[string]json.RawMessage) {
+	p.ack(message, []map[string]string{})
+}
+
+func (p Peer) ack(message map[string]json.RawMessage, commands []map[string]string) {
 	p.Write(map[string]any{"type": "control_response", "response": map[string]any{
-		"subtype": "success", "request_id": message["request_id"], "response": map[string]any{"commands": []string{},
+		"subtype": "success", "request_id": message["request_id"], "response": map[string]any{"commands": commands,
 			"models": Models}}})
 }
 
@@ -61,6 +65,10 @@ func (p Peer) Permission(id, tool string, input any) {
 // It does not contact a model or represent live account verification.
 func Conversation(mode string) {
 	p := NewPeer()
+	if strings.HasPrefix(mode, "conversation-compact") {
+		compactConversation(p, mode)
+		return
+	}
 	p.Ack(p.Read())
 	if strings.HasPrefix(mode, "conversation-skills") {
 		skillConversation(p, mode)

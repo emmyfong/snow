@@ -36,6 +36,8 @@ func (s *conversationState) input(input api.ChatInput) error {
 		return s.beginPrompt(input.Text, skillCommand)
 	}
 	switch input.Kind {
+	case api.ChatInputCompact:
+		return s.beginCompaction()
 	case api.ChatInputMessage:
 		if !s.snapshot.Running {
 			return s.begin(input.Text)
@@ -186,7 +188,10 @@ func (s *conversationState) finishStop(cause error) {
 	s.publishRuntime()
 	s.emit(api.ChatEvent{Kind: api.ChatEventApproval})
 	s.emit(api.ChatEvent{Kind: api.ChatEventQuestion})
-	if s.snapshot.Running {
+	if s.snapshot.Compacting {
+		s.endCompaction(api.ChatCompaction{Trigger: api.CompactManual, Status: api.CompactFailed,
+			Detail: compactionStopDetail(cause)})
+	} else if s.snapshot.Running {
 		event := api.ChatEvent{Kind: api.ChatEventTurnEnded, Turn: s.snapshot.Turn, Reason: api.ChatEndInterrupted}
 		if cause != nil {
 			event.Reason = api.ChatEndFailed

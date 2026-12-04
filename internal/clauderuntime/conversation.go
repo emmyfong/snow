@@ -153,6 +153,7 @@ type conversationState struct {
 	stopUnconfirmed  bool
 	taskState        convstore.TaskState
 	pendingQuestions map[string]string
+	compactBoundary  *api.ChatCompaction
 }
 
 func (s *conversationState) loop() {

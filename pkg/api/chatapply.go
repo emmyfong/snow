@@ -13,6 +13,8 @@ func (s *ChatSnapshot) Apply(e *ChatEvent) {
 		return
 	}
 	switch e.Kind {
+	case ChatEventCompaction:
+		s.applyCompaction(e.Compaction)
 	case ChatEventError:
 		if e.Error != nil {
 			errorCopy := *e.Error

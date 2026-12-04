@@ -120,6 +120,10 @@ func (m *Model) draw() {
 			text(ui.EntryNote, "switched to "+e.Text, false)
 		case api.ChatEntryInterrupted:
 			text(ui.EntryNote, "interrupted", false)
+		case api.ChatEntryCompaction:
+			if note := compactionText(e.Compaction); note != "" {
+				text(ui.EntryNote, note, false)
+			}
 		case api.ChatEntryReported:
 			text(ui.EntryModel, "Asked for "+e.Requested+", but the API reported "+e.Text+".", false)
 		case api.ChatEntryError:

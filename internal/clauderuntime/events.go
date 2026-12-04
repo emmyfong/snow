@@ -26,21 +26,26 @@ type runtimeMessage struct {
 	Type            string   `json:"type"`
 	Subtype         string   `json:"subtype"`
 	SessionID       string   `json:"session_id"`
+	UUID            string   `json:"uuid"`
 	Version         string   `json:"version"`
 	ParentToolUseID *string  `json:"parent_tool_use_id"`
 	Model           string   `json:"model"`
 	Skills          []string `json:"skills"`
 	SlashCommands   []string `json:"slash_commands"`
-	TaskID          string   `json:"task_id"`
-	RunID           string   `json:"run_id"`
-	ParentTaskID    string   `json:"parent_task_id"`
-	TaskType        string   `json:"task_type"`
-	Description     string   `json:"description"`
-	Status          string   `json:"status"`
-	State           string   `json:"state"`
-	Ambient         bool     `json:"ambient"`
-	SpawnDepth      int      `json:"spawn_depth"`
-	Patch           struct {
+	CompactMetadata struct {
+		Trigger   string `json:"trigger"`
+		PreTokens *int   `json:"pre_tokens"`
+	} `json:"compact_metadata"`
+	TaskID       string `json:"task_id"`
+	RunID        string `json:"run_id"`
+	ParentTaskID string `json:"parent_task_id"`
+	TaskType     string `json:"task_type"`
+	Description  string `json:"description"`
+	Status       string `json:"status"`
+	State        string `json:"state"`
+	Ambient      bool   `json:"ambient"`
+	SpawnDepth   int    `json:"spawn_depth"`
+	Patch        struct {
 		Status string `json:"status"`
 	} `json:"patch"`
 	Message struct {
@@ -97,6 +102,10 @@ func (s *conversationState) frame(frame Frame) error {
 	switch message.Type {
 	case "system":
 		switch message.Subtype {
+		case "compact_boundary":
+			if root {
+				s.observeCompaction(message)
+			}
 		case "init":
 			if root && message.SessionID != "" {
 				s.skillSession = message.SessionID
@@ -120,10 +129,13 @@ func (s *conversationState) frame(frame Frame) error {
 			return s.taskEvent(message)
 		}
 	case "stream_event":
-		if root {
+		if root && !s.snapshot.Compacting {
 			s.delta(message)
 		}
 	case "assistant":
+		if root && s.snapshot.Compacting {
+			return nil
+		}
 		return s.assistant(message, root)
 	case "user":
 		var blocks []contentBlock
