@@ -12,6 +12,7 @@ import (
 	"github.com/emmyfong/snow/internal/msgstore"
 	"github.com/emmyfong/snow/internal/provider"
 	"github.com/emmyfong/snow/internal/provider/providertest"
+	"github.com/emmyfong/snow/internal/store"
 	"github.com/emmyfong/snow/internal/tool"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -32,6 +33,16 @@ func twoChats(t *testing.T, c *apitest.Client) (pane1, pane2 int, id1, id2 strin
 	pane1 = openChat(t, c)
 	pane2 = openSecondChat(t, c, pane1)
 	return pane1, pane2, c.Chat(pane1).Conversation, c.Chat(pane2).Conversation
+}
+
+// stopWithSavedChats waits for the session snapshot because a signal stop
+// discards pending saves even when the message log has reached disk.
+func stopWithSavedChats(t *testing.T, s *Server) {
+	t.Helper()
+	saved(t, s.store, "work", func(snap store.Snapshot) bool {
+		return len(snap.Windows) == 1 && len(snap.Windows[0].Panes) == 2
+	})
+	stopBySignal(s)
 }
 
 // messageLog returns the messages and chains the server last sent.
@@ -161,6 +172,7 @@ func TestAgentMessagePersistence(t *testing.T) {
 	opts.SessionsDir = sessions
 	opts.saveDelay = 20 * time.Millisecond
 	s := New(opts)
+	t.Cleanup(s.Close)
 	c := connect(t, s, 100, 30)
 	pane1, pane2, from, to := twoChats(t, c)
 	waitPeers(t, s, from)
@@ -174,8 +186,7 @@ func TestAgentMessagePersistence(t *testing.T) {
 	if len(chains) != 1 {
 		t.Fatalf("chains = %+v", chains)
 	}
-	s.keepDiskOnClose()
-	s.Close()
+	stopWithSavedChats(t, s)
 
 	// Make the saved chain active, as it is while a delivered message runs.
 	store, err := msgstore.Open(filepath.Join(filepath.Dir(dir), "messages.json"))

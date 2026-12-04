@@ -22,6 +22,7 @@ func TestMessageLogRestart(t *testing.T) {
 	opts.SessionsDir = sessions
 	opts.saveDelay = 20 * time.Millisecond
 	s := New(opts)
+	t.Cleanup(s.Close)
 	c := connect(t, s, 100, 30)
 	_, _, from, to := twoChats(t, c)
 	waitPeers(t, s, from)
@@ -31,8 +32,7 @@ func TestMessageLogRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitMessages(t, s, func(msgs []api.AgentMessage) bool { return len(msgs) == 1 })
-	s.keepDiskOnClose()
-	s.Close()
+	stopWithSavedChats(t, s)
 
 	opts2, _, _ := chatOptionsIn(t, dir)
 	opts2.SessionsDir = sessions
