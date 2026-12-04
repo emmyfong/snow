@@ -160,7 +160,7 @@ func (s *Server) CreateSession(name string) (string, error) {
 	)
 	if !s.call(func(st *state) {
 		var sess *session
-		if sess, err = st.createSession(name, 0, 0, "", ""); err == nil {
+		if sess, err = st.createSession(name, 0, 0, "", "", ""); err == nil {
 			got = sess.name
 			st.sessionsChanged()
 		}

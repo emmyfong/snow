@@ -102,7 +102,7 @@ func newState(s *Server) *state {
 // createSession starts a session with one window and one pane in dir: a
 // chat when the server runs chats, else a shell, unless kind selects one.
 // An empty name takes the lowest free number: "0", "1", ...
-func (st *state) createSession(name string, cols, rows int, dir, kind string) (*session, error) {
+func (st *state) createSession(name string, cols, rows int, dir, kind, profile string) (*session, error) {
 	if name == "" {
 		name = st.freeNumber()
 	}
@@ -117,8 +117,7 @@ func (st *state) createSession(name string, cols, rows int, dir, kind string) (*
 	if st.prestarted != nil {
 		project = st.prestarted.project
 	}
-	profile := ""
-	if kind == api.PaneTerminal && st.srv.launch.shell != nil {
+	if profile == "" && kind == api.PaneTerminal && st.srv.launch.shell != nil {
 		host, ok := st.srv.launch.shell("")
 		if !ok {
 			return nil, fmt.Errorf("%w: shell for the default profile is unavailable", ErrUnknownProfile)

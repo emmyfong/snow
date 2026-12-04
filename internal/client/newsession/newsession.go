@@ -19,13 +19,15 @@ const (
 	maxDialogWidth = 88
 	minDialogWidth = 28
 
+	// clipMark ends a row whose name is cut to fit the dialog.
+	clipMark = "…"
+
 	folderLabelRow = 0
 	folderInputRow = 1
 	startLabelRow  = 3
 	startChoiceRow = 4
 	layoutLabelRow = 6
 	layoutFirstRow = 7
-	hintsRow       = 12
 )
 
 const (
@@ -39,6 +41,7 @@ type field int
 
 const (
 	folderField field = iota
+	envField
 	startField
 	layoutField
 )
@@ -57,6 +60,7 @@ var layoutRows = func() []ui.ListItem {
 // layout means no preset.
 type Choice struct {
 	Folder     string
+	Profile    string
 	Start      string
 	Connection string
 	Layout     string
@@ -64,46 +68,21 @@ type Choice struct {
 
 // Model is one open new-session dialog.
 type Model struct {
-	folder   string
-	start    int
-	layout   int
-	focus    field
-	runtimes []api.RuntimeConnection
-	rows     int
+	folder            string
+	start             int
+	layout            int
+	focus             field
+	runtimes          []api.RuntimeConnection
+	runtimesKnown     bool
+	cols              int
+	rows              int
+	envs              []api.Environment
+	envSel            int
+	environmentNotice string
 }
 
 // New opens the dialog with folder prefilled.
 func New(folder string) *Model { return &Model{folder: folder} }
-
-// SetRuntimes replaces the connections used to decide whether Claude Code
-// can be offered in this dialog.
-func (m *Model) SetRuntimes(list []api.RuntimeConnection) {
-	m.runtimes = append([]api.RuntimeConnection(nil), list...)
-	if m.start >= len(m.startItems()) {
-		m.start = 0
-	}
-}
-
-// SetSize records the area available to the dialog.
-func (m *Model) SetSize(_ int, rows int) {
-	m.rows = rows
-	if m.start >= len(m.startItems()) {
-		m.start = 0
-	}
-}
-
-func (m *Model) startItems() []ui.ListItem {
-	items := []ui.ListItem{{Cols: []string{"Plain shell"}}}
-	if m.rows > 0 && m.rows < 16 {
-		return items
-	}
-	for _, connection := range m.runtimes {
-		if runtimepick.Ready(connection) {
-			return append(items, ui.ListItem{Cols: []string{"Claude Code"}})
-		}
-	}
-	return items
-}
 
 // Key handles a key press in the dialog.
 func (m *Model) Key(k tea.Key) picker.Result {
@@ -113,10 +92,10 @@ func (m *Model) Key(k tea.Key) picker.Result {
 	case k.Code == tea.KeyEnter:
 		return picker.Accepted
 	case k.Code == tea.KeyTab && k.Mod.Contains(tea.ModShift):
-		m.focus = field(picker.Move(int(m.focus), -1, 3))
+		m.moveField(-1)
 		return picker.Open
 	case k.Code == tea.KeyTab:
-		m.focus = field(picker.Move(int(m.focus), 1, 3))
+		m.moveField(1)
 		return picker.Open
 	case k.Code == tea.KeyUp || k.Code == tea.KeyDown:
 		delta := 1
@@ -124,6 +103,8 @@ func (m *Model) Key(k tea.Key) picker.Result {
 			delta = -1
 		}
 		switch m.focus {
+		case envField:
+			m.envSel = picker.Move(m.envSel, delta, len(m.envs))
 		case startField:
 			m.start = picker.Move(m.start, delta, len(m.startItems()))
 		case layoutField:
@@ -150,6 +131,7 @@ func (m *Model) Paste(text string) {
 
 // Click handles a mouse click on a screen of cols by rows cells.
 func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
+	m.SetSize(cols, rows)
 	box, left, top := m.View(th, cols, rows)
 	w, h := ui.Size(box)
 	if box == "" || x < left || x >= left+w || y < top || y >= top+h {
@@ -162,10 +144,15 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 	switch {
 	case row == folderLabelRow || row == folderInputRow:
 		m.focus = folderField
-	case row == startLabelRow:
+	case len(m.envs) > 1 && row >= 3 && row < m.startLabelRow()-1:
+		m.focus = envField
+		if selected := row - 4; selected >= 0 && selected < len(m.envs) {
+			m.envSel = selected
+		}
+	case row == m.startLabelRow():
 		m.focus = startField
-	case row >= startChoiceRow && row < startChoiceRow+len(m.startItems()):
-		m.focus, m.start = startField, row-startChoiceRow
+	case row >= m.startChoiceRow() && row < m.startChoiceRow()+len(m.startItems()):
+		m.focus, m.start = startField, row-m.startChoiceRow()
 	case row == m.layoutLabelRow():
 		m.focus = layoutField
 	case row >= m.layoutFirstRow() && row < m.layoutFirstRow()+len(layoutRows):
@@ -178,7 +165,7 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 			}
 			switch span.Index {
 			case 0:
-				m.focus = field(picker.Move(int(m.focus), 1, 3))
+				m.moveField(1)
 			case 1:
 				return picker.Accepted
 			case 2:
@@ -189,14 +176,26 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 	return picker.Open
 }
 
-func (m *Model) layoutFirstRow() int { return layoutFirstRow + len(m.startItems()) - 1 }
+func (m *Model) layoutFirstRow() int {
+	return layoutFirstRow + m.startRows() - 1 + m.environmentRows()
+}
 
-func (m *Model) layoutLabelRow() int { return layoutLabelRow + len(m.startItems()) - 1 }
+func (m *Model) layoutLabelRow() int {
+	return layoutLabelRow + m.startRows() - 1 + m.environmentRows()
+}
 
-func (m *Model) hintsRow() int { return hintsRow + len(m.startItems()) - 1 }
+func (m *Model) hintsRow() int {
+	return m.layoutFirstRow() + len(layoutRows) + 1
+}
 
 // View draws the dialog centered on a screen of cols by rows cells.
 func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
+	sized := *m
+	sized.SetSize(cols, rows)
+	return sized.view(th, cols, rows)
+}
+
+func (m *Model) view(th theme.Theme, cols, rows int) (box string, x, y int) {
 	w := min(maxDialogWidth, cols-4)
 	if w < minDialogWidth || rows < 14 {
 		return "", 0, 0
@@ -205,15 +204,29 @@ func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
 	body := []string{
 		section(th, "Folder", m.focus == folderField),
 		ui.Input(th, ui.InputOptions{Value: m.folder, Width: inner, Focused: m.focus == folderField}),
-		"",
+	}
+	if m.environmentNotice != "" {
+		body = append(body, lipgloss.NewStyle().Foreground(th.Muted).Render(m.environmentNotice))
+	} else {
+		body = append(body, "")
+	}
+	if len(m.envs) > 1 {
+		body = append(body, section(th, "Environment", m.focus == envField), ui.List(th, ui.ListOptions{Items: m.environmentItems(), Selected: m.envSel, Width: inner, Clip: clipMark}), "")
+	}
+	body = append(body,
 		section(th, "Start with", m.focus == startField),
-		ui.List(th, ui.ListOptions{Items: m.startItems(), Selected: m.start, Width: inner}),
+		ui.List(th, ui.ListOptions{Items: m.startItems(), Selected: m.start, Width: inner, Clip: clipMark}),
+	)
+	if line := m.signInLine(); line != "" {
+		body = append(body, lipgloss.NewStyle().Foreground(th.Muted).Render(line))
+	}
+	body = append(body,
 		"",
 		section(th, "Layout", m.focus == layoutField),
 		ui.List(th, ui.ListOptions{Items: layoutRows, Selected: m.layout, Width: inner}),
 		"",
 		ui.KeyHints(th, hints, inner),
-	}
+	)
 	box = ui.Panel(th, ui.PanelOptions{Title: "New session", Body: strings.Join(body, "\n"), Width: w})
 	boxW, boxH := ui.Size(box)
 	if boxW > cols || boxH > rows {
@@ -224,7 +237,7 @@ func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
 
 // Choice returns the folder and selected layout.
 func (m *Model) Choice() Choice {
-	choice := Choice{Folder: m.folder, Start: StartShell}
+	choice := Choice{Folder: m.folder, Profile: m.environment().Profile, Start: StartShell}
 	if m.start == 1 && len(m.startItems()) > 1 {
 		choice.Start = StartClaudeCode
 		for _, connection := range m.runtimes {

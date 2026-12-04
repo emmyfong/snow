@@ -132,7 +132,7 @@ func TestNewSessionLayoutRows(t *testing.T) {
 			t.Errorf("layout rows are out of order:\n%s", got)
 		}
 	}
-	if !strings.Contains(got, "No layout") || !strings.Contains(got, "Plain shell") {
+	if !strings.Contains(got, "No layout") || m.startItems()[0].Cols[0] != "Shell" {
 		t.Fatalf("default rows missing:\n%s", got)
 	}
 }
@@ -141,7 +141,7 @@ func TestStartWithShowsClaudeWhenReady(t *testing.T) {
 	m := New("/work")
 	m.SetRuntimes([]api.RuntimeConnection{{ID: "conn", Status: api.RuntimeStatusSignedIn, Ready: true}})
 	box, _, _ := m.View(theme.Default(), 80, 24)
-	if got := ansi.Strip(box); !strings.Contains(got, "Claude Code") {
+	if got := ansi.Strip(box); !strings.Contains(got, "Claude Code") || m.startItems()[1].Cols[0] != "Claude Code" {
 		t.Fatalf("ready Claude Code row missing:\n%s", got)
 	}
 	m.Key(tea.Key{Code: tea.KeyTab})
@@ -174,8 +174,8 @@ func TestStartWithHidesClaudeWhenNotReady(t *testing.T) {
 		m := New("/work")
 		m.SetRuntimes(list)
 		box, _, _ := m.View(theme.Default(), 80, 24)
-		if got := ansi.Strip(box); strings.Contains(got, "Claude Code") {
-			t.Fatalf("unready Claude Code row shown:\n%s", got)
+		if got := ansi.Strip(box); len(m.startItems()) != 1 || !strings.Contains(got, "/login in a chat") {
+			t.Fatalf("unready Claude Code row or sign-in line incorrect:\n%s", got)
 		}
 	}
 }
@@ -205,6 +205,7 @@ func TestNewSessionGolden120x40(t *testing.T) { newSessionGolden(t, 120, 40) }
 
 func newSessionGolden(t *testing.T, cols, rows int) {
 	m := New("/work/api")
+	m.SetRuntimes(nil)
 	box, _, _ := m.View(theme.Default(), cols, rows)
 	golden.RequireEqual(t, box)
 }

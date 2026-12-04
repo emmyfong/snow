@@ -12,6 +12,8 @@ func TestWSLFolderPath(t *testing.T) {
 	}{
 		{`\\wsl.localhost\Ubuntu\home\u`, "Ubuntu", "/home/u", true},
 		{`\\WSL$\Debian\`, "Debian", "/", true},
+		{`//wsl.localhost/Ubuntu/home/u`, "Ubuntu", "/home/u", true},
+		{`//wsl$/Debian/`, "Debian", "/", true},
 		{`\\wsl.localhost\`, "", "", false},
 		{`C:\Users\u`, "", "", false},
 	}

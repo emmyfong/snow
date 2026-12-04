@@ -32,6 +32,8 @@ type DetachMsg struct{}
 // Model is the session screen. Send queues a message for the server; it must
 // keep order.
 type Model struct {
+	windowEnvironmentRequest string
+
 	send                 func(api.Message)
 	theme                theme.Theme           // base adapted to the terminal's colors
 	base                 theme.Theme           // the theme from the config
@@ -200,6 +202,21 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 	case *api.AuthList:
 		return m.setAuthList(msg)
+	case *api.EnvironmentList:
+		if msg.RequestID == m.windowEnvironmentRequest && m.windowEnvironmentRequest != "" && m.over != nil {
+			if pick, ok := m.over.popup.(*newsession.Model); ok {
+				m.windowEnvironmentRequest = ""
+				pick.SetEnvironments(msg.Options, msg.Selected)
+				m.requestWindowRuntimes(pick)
+			}
+		}
+	case windowEnvironmentTimeoutMsg:
+		if msg.id == m.windowEnvironmentRequest && m.windowEnvironmentRequest != "" && m.over != nil {
+			if pick, ok := m.over.popup.(*newsession.Model); ok {
+				m.windowEnvironmentRequest = ""
+				pick.SetEnvironmentNoAnswer()
+			}
+		}
 	case *api.RuntimeConnections:
 		if msg.Pane == 0 && msg.Agent == api.AgentClaude && msg.RequestID == m.windowRuntimeRequest {
 			m.windowRuntimePending = false

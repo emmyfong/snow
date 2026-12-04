@@ -106,7 +106,7 @@ sessions come back. Say `n` to keep working in the old server.
 
 Run `snow`. It starts a background server and opens the home page, which
 lists your sessions. Press Enter with the name box empty to open the
-new-session dialog. Keep `Plain shell` and `No layout`, then press Enter
+new-session dialog. Keep `Shell` and `No layout`, then press Enter
 to start a session with one shell pane. This path does not need a provider
 API key. To open native Chat in the session,
 press `Ctrl+b :`, type `chat`, and press Enter.

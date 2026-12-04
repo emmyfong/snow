@@ -16,7 +16,7 @@ func TestDialogAttachCarriesSessionChoices(t *testing.T) {
 				var sent []api.Message
 				a := newHomeApp(func(message api.Message) { sent = append(sent, message) }, "test", "/work", theme.Default())
 				a.Update(sessionChoiceWelcome(t, true))
-				a.Update(home.OpenMsg{Create: true, Runtime: start, Connection: "ready", Layout: preset})
+				a.Update(home.OpenMsg{Create: true, Runtime: start, Connection: "ready", Layout: preset, Profile: "Ubuntu"})
 				var attach *api.Attach
 				for _, message := range sent {
 					if request, ok := message.(*api.Attach); ok {
@@ -30,8 +30,8 @@ func TestDialogAttachCarriesSessionChoices(t *testing.T) {
 				if start == newsession.StartShell {
 					kind = api.PaneTerminal
 				}
-				if attach.FirstKind != kind || !attach.SkipProjectLayout {
-					t.Errorf("Attach choices %+v, want first kind %s and skip remembered layout", attach, kind)
+				if attach.FirstKind != kind || !attach.SkipProjectLayout || attach.Profile != "Ubuntu" {
+					t.Errorf("Attach choices %+v, want first kind %s, skip remembered layout, and Ubuntu", attach, kind)
 				}
 				sent = nil
 				a.Update(&api.Layout{Session: "0", Active: 0, Windows: []api.WindowInfo{{Index: 0, Panes: []api.PaneInfo{{ID: 7, Kind: kind, Focused: true}}}}})

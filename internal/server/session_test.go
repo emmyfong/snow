@@ -39,7 +39,7 @@ func TestCloseAllClosesPanesConcurrently(t *testing.T) {
 		s.Close()
 	})
 	if !s.call(func(st *state) {
-		sess, err := st.createSession("shutdown", 80, 24, "", "")
+		sess, err := st.createSession("shutdown", 80, 24, "", "", "")
 		if err != nil {
 			t.Errorf("create session: %v", err)
 			return

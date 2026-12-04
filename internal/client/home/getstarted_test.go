@@ -130,7 +130,7 @@ func TestGetStartedClick(t *testing.T) {
 	t.Run("start", func(t *testing.T) {
 		m := screen(80, 24)
 		got := clickHomeLabel(t, m, "Start a session")
-		if _, ok := got.(SendMsg); !ok || m.dialog == nil {
+		if _, ok := got.(tea.BatchMsg); !ok || m.dialog == nil {
 			t.Fatalf("Start gave %#v and dialog %v, want the new-session dialog", got, m.dialog != nil)
 		}
 	})

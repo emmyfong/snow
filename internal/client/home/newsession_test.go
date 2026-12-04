@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/emmyfong/snow/internal/client/newsession"
+	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -18,7 +19,7 @@ func TestOpenNewSessionFromEnter(t *testing.T) {
 	if cmd == nil || m.dialog == nil {
 		t.Fatalf("empty Enter: dialog open %v, command %v; want dialog and runtime request", m.dialog != nil, cmd)
 	}
-	sent, ok := cmd().(SendMsg)
+	sent, ok := dialogRuntimeCommand(t, cmd).(SendMsg)
 	request, requestOK := sent.Msg.(*api.RuntimeRequest)
 	if !ok || !requestOK || request.Pane != 0 || request.Agent != api.AgentClaude || request.Action != api.RuntimeList || request.Folder != "/work/api" {
 		t.Fatalf("new-session request = %#v, want a Claude list request for /work/api", sent)
@@ -64,7 +65,7 @@ func TestRuntimeReadinessRefusalDoesNotChangeHome(t *testing.T) {
 func TestHomeReceivesClaudeReadiness(t *testing.T) {
 	m := screen(80, 24)
 	m.SetFolder("/work")
-	request := m.openNewSession()().(SendMsg).Msg.(*api.RuntimeRequest)
+	request := dialogRuntimeCommand(t, m.openNewSession()).(SendMsg).Msg.(*api.RuntimeRequest)
 	m.Update(&api.RuntimeConnections{Pane: 0, Agent: api.AgentClaude, RequestID: request.RequestID,
 		Connections: []api.RuntimeConnection{{ID: "conn", Status: api.RuntimeStatusSignedIn, Ready: true}}})
 	box, _, _ := m.dialog.View(m.theme, 80, 24)
@@ -77,7 +78,7 @@ func TestReadyReplyKeepsMinimumHeightHomeDialogVisible(t *testing.T) {
 	m := screen(80, 15)
 	m.SetFolder("/work")
 	m.SetSize(80, 15)
-	request := m.openNewSession()().(SendMsg).Msg.(*api.RuntimeRequest)
+	request := dialogRuntimeCommand(t, m.openNewSession()).(SendMsg).Msg.(*api.RuntimeRequest)
 	m.Update(&api.RuntimeConnections{Pane: 0, Agent: api.AgentClaude, RequestID: request.RequestID,
 		Connections: []api.RuntimeConnection{{ID: "ready", Status: api.RuntimeStatusSignedIn, Ready: true}}})
 	if m.dialog == nil {
@@ -114,6 +115,7 @@ func newSessionOverHomeGolden(t *testing.T, cols, rows int) {
 	m := screen(cols, rows)
 	m.SetFolder("/work/api")
 	m.Update(press(tea.KeyEnter))
+	m.Update(&api.RuntimeConnections{Agent: api.AgentClaude, RequestID: m.runtimeListID})
 	golden.RequireEqual(t, m.View().Content)
 }
 
@@ -156,5 +158,73 @@ func TestNewSessionClickAcceptsChoice(t *testing.T) {
 		t.Fatal("clicking the Enter hint returned no OpenMsg")
 	} else if got, ok := cmd().(OpenMsg); !ok || got != (OpenMsg{Create: true, Dir: "/work", Runtime: newsession.StartShell}) {
 		t.Fatalf("click produced %#v, want numbered session in /work", got)
+	}
+}
+
+// dialogRuntimeCommand reads the first command in the dialog-opening batch.
+// The other commands send the environment request and start its deadline.
+func dialogRuntimeCommand(t *testing.T, cmd tea.Cmd) tea.Msg {
+	t.Helper()
+	batch, ok := cmd().(tea.BatchMsg)
+	if !ok || len(batch) == 0 {
+		t.Fatalf("opening command is not a batch")
+	}
+	return batch[0]()
+}
+
+func TestNewSessionSendsEnvironmentList(t *testing.T) {
+	m := screen(80, 24)
+	m.SetFolder(`/work/api`)
+	commands := m.openNewSession()().(tea.BatchMsg)
+	envCommands := commands[1]().(tea.BatchMsg)
+	request := envCommands[0]().(SendMsg).Msg.(*api.EnvironmentListRequest)
+	if request.Folder != "/work/api" || request.RequestID == "" {
+		t.Fatal(request)
+	}
+	oldRuntime := m.runtimeListID
+	cmd := m.Update(&api.EnvironmentList{RequestID: request.RequestID, Options: []api.Environment{{Label: "This machine", Profile: "host"}, {Label: "WSL Ubuntu", Profile: "Ubuntu", Distro: "Ubuntu"}}, Selected: 1})
+	if box, _, _ := m.dialog.View(theme.Default(), 80, 24); !strings.Contains(ansi.Strip(box), "Shell in Ubuntu") {
+		t.Fatalf("home dialog does not name its WSL start row:\n%s", ansi.Strip(box))
+	}
+	req := cmd().(SendMsg).Msg.(*api.RuntimeRequest)
+	if req.Profile != "Ubuntu" {
+		t.Fatal(req)
+	}
+	m.Update(&api.RuntimeConnections{Agent: api.AgentClaude, RequestID: oldRuntime, Connections: []api.RuntimeConnection{{ID: "stale", Status: api.RuntimeStatusSignedIn, Ready: true}}})
+	if m.dialog.Choice().Connection != "" {
+		t.Fatal("stale ready connection accepted")
+	}
+	m.Update(&api.RuntimeConnections{Agent: api.AgentClaude, RequestID: req.RequestID, Connections: []api.RuntimeConnection{{ID: "current", Status: api.RuntimeStatusSignedIn, Ready: true}}})
+	m.Update(press(tea.KeyTab))
+	cmd = m.Update(press(tea.KeyUp))
+	if req := cmd().(SendMsg).Msg.(*api.RuntimeRequest); req.Profile != "host" {
+		t.Fatal(req)
+	}
+	if got := open(t, m.Update(press(tea.KeyEnter))); got.Profile != "host" {
+		t.Fatal(got)
+	}
+}
+
+func TestEnvironmentTimeoutIgnoresLateReply(t *testing.T) {
+	m := screen(80, 24)
+	m.openNewSession()
+	id := m.environmentRequest
+	m.Update(environmentTimeoutMsg{id: id})
+	m.Update(&api.EnvironmentList{RequestID: id, Options: []api.Environment{{Profile: "late"}}})
+	box, _, _ := m.dialog.View(m.theme, 80, 24)
+	if !strings.Contains(ansi.Strip(box), "Snow did not answer. Try again.") || m.dialog.Choice().Profile != "" {
+		t.Fatal(ansi.Strip(box))
+	}
+	if got := open(t, m.Update(press(tea.KeyEnter))); !got.Create || got.Profile != "" {
+		t.Fatal(got)
+	}
+	m.openNewSession()
+	id = m.environmentRequest
+	m.Update(press(tea.KeyEscape))
+	m.openNewSession()
+	m.Update(environmentTimeoutMsg{id: id})
+	box, _, _ = m.dialog.View(m.theme, 80, 24)
+	if strings.Contains(ansi.Strip(box), "Snow did not answer") {
+		t.Fatal("stale timeout affected new dialog")
 	}
 }

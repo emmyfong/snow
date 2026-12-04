@@ -91,6 +91,11 @@ const (
 	ArgMessage = "message"
 	// ArgChain names a message exchange for OpResumeChain.
 	ArgChain = "chain"
+	// ArgCheckFolder, set to "true" on a new window, makes the server refuse
+	// a folder that lies in another environment than the profile. Only the
+	// new-session dialog sends it. The pane picker omits it and opens the
+	// folder as before.
+	ArgCheckFolder = "check-folder"
 )
 
 // WorktreeRemove is the ArgWorktree value that removes the worktree.
@@ -140,6 +145,9 @@ func (c *Command) Validate() error {
 	}
 	if v, ok := c.Args[ArgHostShell]; ok && (c.Op != OpNewWindow || v != "true" || c.Args[ArgKind] != "" && c.Args[ArgKind] != PaneTerminal) {
 		return fmt.Errorf("%w: %s cannot take host-shell %q", ErrInvalidCommand, c.Op, v)
+	}
+	if v, ok := c.Args[ArgCheckFolder]; ok && (c.Op != OpNewWindow || v != "true") {
+		return fmt.Errorf("%w: %s cannot take check-folder %q", ErrInvalidCommand, c.Op, v)
 	}
 	if k, ok := c.Args[ArgKind]; ok {
 		if err := CheckKind(k); err != nil {

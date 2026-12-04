@@ -63,6 +63,8 @@ const (
 	TypeRuntimeConnections
 	TypeFileListRequest
 	TypeFileList
+	TypeEnvironmentListRequest
+	TypeEnvironmentList
 )
 
 // Message is any value that can travel in a frame. Only this package's types
@@ -76,6 +78,10 @@ type Message interface {
 // newMessage returns an empty message of type t, or nil if t is unknown.
 func newMessage(t MsgType) Message {
 	switch t {
+	case TypeEnvironmentListRequest:
+		return &EnvironmentListRequest{}
+	case TypeEnvironmentList:
+		return &EnvironmentList{}
 	case TypeRuntimeRequest:
 		return &RuntimeRequest{}
 	case TypeRuntimeConnections:
@@ -219,6 +225,7 @@ type Attach struct {
 	Pane              int    `json:"pane,omitempty"`
 	FirstKind         string `json:"first_kind,omitempty"`
 	SkipProjectLayout bool   `json:"skip_project_layout,omitempty"`
+	Profile           string `json:"profile,omitempty"` // shell profile for a new session; empty resolves from Dir
 }
 
 // Input is one key press or one paste for a pane. Exactly one of Key and

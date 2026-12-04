@@ -6,7 +6,6 @@ package home
 import (
 	"image/color"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +25,7 @@ import (
 // OpenMsg asks the client to attach to Session, creating it when Create is
 // set. An empty Session with Create starts a numbered session.
 type OpenMsg struct {
+	Profile    string
 	Session    string
 	Create     bool
 	Dir        string
@@ -65,6 +65,7 @@ type Model struct {
 	runtimeListPending bool
 	runtimeListSeq     uint64
 	runtimeListID      string
+	environmentRequest string
 	killing            string                // the session the open popup would end
 	themePick          *themepick.Model      // the theme list is open
 	profile            *colorprofile.Profile // the terminal's colors, once known
@@ -98,6 +99,7 @@ func (m *Model) SetSize(cols, rows int) {
 	m.dialog.SetSize(cols, rows)
 	if box, _, _ := m.dialog.View(m.theme, cols, rows); box == "" {
 		m.dialog = nil
+		m.environmentRequest = ""
 		m.notice = "Window too small for the new-session dialog"
 	}
 }
@@ -122,6 +124,17 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.start = -1
 		}
 		m.dropHiddenSession()
+	case *api.EnvironmentList:
+		if m.dialog != nil && m.environmentRequest != "" && msg.RequestID == m.environmentRequest {
+			m.environmentRequest = ""
+			m.dialog.SetEnvironments(msg.Options, msg.Selected)
+			return m.requestDialogRuntimes()
+		}
+	case environmentTimeoutMsg:
+		if m.dialog != nil && m.environmentRequest != "" && msg.id == m.environmentRequest {
+			m.environmentRequest = ""
+			m.dialog.SetEnvironmentNoAnswer()
+		}
 	case *api.RuntimeConnections:
 		if msg.Pane == 0 && msg.Agent == api.AgentClaude && msg.RequestID == m.runtimeListID {
 			m.runtimeListPending = false
@@ -157,7 +170,7 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 		return nil
 	}
 	if m.dialog != nil {
-		return m.dialogResult(m.dialog.Click(m.theme, m.cols, m.rows, msg.X, msg.Y))
+		return m.dialogInput(func() picker.Result { return m.dialog.Click(m.theme, m.cols, m.rows, msg.X, msg.Y) })
 	}
 	if m.confirm != nil {
 		return m.confirmResult(m.confirm.Click(m.theme, m.cols, m.rows, msg.X, msg.Y))
@@ -198,7 +211,7 @@ func (m *Model) click(msg tea.MouseClickMsg) tea.Cmd {
 
 func (m *Model) key(k tea.Key) tea.Cmd {
 	if m.dialog != nil {
-		return m.dialogResult(m.dialog.Key(k))
+		return m.dialogInput(func() picker.Result { return m.dialog.Key(k) })
 	}
 	if m.confirm != nil {
 		return m.confirmResult(m.confirm.Key(k))
@@ -265,13 +278,8 @@ func (m *Model) openNewSession() tea.Cmd {
 		return nil
 	}
 	m.dialog = dialog
-	m.runtimeListPending = true
-	m.runtimeListSeq++
-	m.runtimeListID = "home-new-session-" + strconv.FormatUint(m.runtimeListSeq, 10)
-	requestID := m.runtimeListID
-	return func() tea.Msg {
-		return SendMsg{Msg: &api.RuntimeRequest{RequestID: requestID, Agent: api.AgentClaude, Action: api.RuntimeList, Folder: m.folder}}
-	}
+	runtime := m.requestDialogRuntimes()
+	return tea.Batch(runtime, m.requestEnvironments())
 }
 
 func (m *Model) dialogResult(result picker.Result) tea.Cmd {
@@ -279,10 +287,12 @@ func (m *Model) dialogResult(result picker.Result) tea.Cmd {
 	case picker.Accepted:
 		choice := m.dialog.Choice()
 		m.dialog = nil
+		m.environmentRequest = ""
 		runtime := choice.Start
-		return openCmd(OpenMsg{Create: true, Dir: choice.Folder, Layout: choice.Layout, Runtime: runtime, Connection: choice.Connection})
+		return openCmd(OpenMsg{Create: true, Profile: choice.Profile, Dir: choice.Folder, Layout: choice.Layout, Runtime: runtime, Connection: choice.Connection})
 	case picker.Cancelled:
 		m.dialog = nil
+		m.environmentRequest = ""
 	}
 	return nil
 }

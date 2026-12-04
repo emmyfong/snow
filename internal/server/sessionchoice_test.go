@@ -107,12 +107,19 @@ func TestExplicitNoLayoutSkipsRememberedLayout(t *testing.T) {
 	}
 }
 
-func TestPlainShellUsesHostProfile(t *testing.T) {
-	for _, available := range []bool{true, false} {
-		t.Run(map[bool]string{true: "available", false: "unavailable"}[available], func(t *testing.T) {
+func TestPlainShellUsesShellProfile(t *testing.T) {
+	for _, tt := range []struct {
+		name, profile, want string
+		hostAvailable       bool
+	}{
+		{name: "host", want: "host shell", hostAvailable: true},
+		{name: "unavailable host"},
+		{name: "selected", profile: "Ubuntu", want: "Ubuntu", hostAvailable: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
 			s, _, _ := newChatServer(t)
 			s.launch.shell = func(string) (shell.Profile, bool) {
-				return shell.Profile{Name: "host shell"}, available
+				return shell.Profile{Name: "host shell"}, tt.hostAvailable
 			}
 			spec := s.launch.spec
 			s.launch.spec = func(profile, dir string) (term.Spec, string, error) {
@@ -120,16 +127,18 @@ func TestPlainShellUsesHostProfile(t *testing.T) {
 				return program, profile, err
 			}
 			c := connect(t, s, 100, 30)
-			c.Send(sessionChoice(t, "plain", t.TempDir(), api.PaneTerminal))
-			if !available {
+			request := sessionChoice(t, "plain", t.TempDir(), api.PaneTerminal)
+			request.Profile = tt.profile
+			c.Send(request)
+			if tt.want == "" {
 				if err := nextError(t, c); err.Code != api.CodeAttachFailed || !strings.Contains(err.Message, "shell for the default profile is unavailable") {
 					t.Fatalf("refusal %+v, want unavailable host shell", err)
 				}
 				return
 			}
 			l := nextLayout(t, c, func(*api.Layout) bool { return true })
-			if panes := shownPanes(l); len(panes) != 1 || panes[0].Profile != "host shell" || windowName(l) != "host shell" {
-				t.Fatalf("layout %+v, want first pane's host shell profile and name", l)
+			if panes := shownPanes(l); len(panes) != 1 || panes[0].Kind != api.PaneTerminal || panes[0].Profile != tt.want || windowName(l) != tt.want {
+				t.Fatalf("layout %+v, want a terminal with profile and name %q", l, tt.want)
 			}
 		})
 	}

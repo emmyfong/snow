@@ -452,7 +452,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Runtime == newsession.StartClaudeCode {
 			connection = msg.Connection
 		}
-		request := api.Attach{Session: msg.Session, Create: msg.Create, Dir: msg.Dir}
+		request := api.Attach{Session: msg.Session, Create: msg.Create, Dir: msg.Dir, Profile: msg.Profile}
 		if msg.Create && msg.Runtime != "" {
 			request.FirstKind = api.PaneChat
 			request.SkipProjectLayout = true

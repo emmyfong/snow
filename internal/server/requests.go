@@ -53,15 +53,23 @@ func (st *state) attach(c *client, m *api.Attach, snap *store.Snapshot, chats ma
 		return
 	}
 	if !ok {
+		profile := st.srv.attachProfile(m.Profile, m.Dir)
+		if m.Profile != "" {
+			distro, _ := st.srv.profileDistro(profile)
+			if problem := folderProblem(m.Dir, distro); problem != "" {
+				st.enqueue(c, &api.Error{Code: api.CodeAttachFailed, Message: problem})
+				return
+			}
+		}
 		var err error
-		if sess, err = st.createSession(m.Session, c.cols, c.rows, m.Dir, m.FirstKind); err != nil {
+		if sess, err = st.createSession(m.Session, c.cols, c.rows, m.Dir, m.FirstKind, profile); err != nil {
 			st.srv.log.Warn("attach failed", "session", m.Session, "err", err)
 			// The client runs as the same user, so the error's paths are
 			// not secret, and they say what to fix.
 			st.enqueue(c, &api.Error{Code: api.CodeAttachFailed, Message: err.Error()})
 			return
 		}
-		if notice := st.srv.paneFolderNotice("", m.Dir); notice != "" {
+		if notice := st.srv.paneFolderNotice(profile, m.Dir); notice != "" {
 			notices = append(notices, notice)
 		}
 	}
