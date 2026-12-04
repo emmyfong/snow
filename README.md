@@ -644,6 +644,15 @@ the home page says so.
 
 ## Updating
 
+Run `snow update` from your terminal to install the latest stable release over
+your standalone copy. Snow verifies the release checksum before it replaces
+the executable. On startup, Snow checks GitHub in the background and shows a
+hint on the home page when there is a newer release. It caches the check for
+one day.
+Install a release that includes the command to start using it. For package
+installs, use your package manager. For source builds, use the rebuild steps
+above.
+
 After an update, the server from the old version may still be running. A
 newer `snow` notices and asks to restart it; the server saves its sessions
 first, and they come back as saved sessions. Programs running in them stop.

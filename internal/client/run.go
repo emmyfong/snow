@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -28,6 +29,8 @@ type Options struct {
 	ConfigPath string
 	Input      io.Reader // nil means standard input
 	Output     io.Writer // nil means standard output
+	// CheckUpdate returns a newer release for the home page, or an empty string.
+	CheckUpdate func(context.Context) string
 	// AnyServerBuild attaches to a server of another version on the same
 	// protocol. Without it Run asks the user to restart that server.
 	AnyServerBuild bool
@@ -120,6 +123,11 @@ func Run(opts Options) (Result, error) {
 		}
 	}
 	a := newHomeApp(send, opts.Version, dir, th, session.WithKeys(table), session.WithChatUsage(cfg.Chat.Usage))
+	if opts.CheckUpdate != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		a.checkUpdate = func() tea.Msg { return updateAvailableMsg(opts.CheckUpdate(ctx)) }
+	}
 	a.Update(w)
 	a.setHomeNotice(homeNotice)
 	if mismatch != nil {

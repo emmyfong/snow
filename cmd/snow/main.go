@@ -23,6 +23,7 @@ import (
 	"github.com/emmyfong/snow/internal/signin"
 	"github.com/emmyfong/snow/internal/store"
 	"github.com/emmyfong/snow/internal/transport"
+	"github.com/emmyfong/snow/internal/update"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -37,9 +38,10 @@ const usage = `usage:
   snow hook      tell Snow what Claude Code does; Claude Code's hooks run it
   snow mcp       offer Snow's panes to Claude Code; Claude Code starts it
   snow version   print the version (also -v, --version)
+  snow update    install the latest stable Snow release
   snow help      show this help (also -h, --help)
 
-The names version, help, server, auth, claude, hook, and mcp are commands,
+The names version, update, help, server, auth, claude, hook, and mcp are commands,
 not sessions.
 Inside a session, press Ctrl+b then d to go back to the home page, and
 Ctrl+b alone, then wait, to see every key.
@@ -70,6 +72,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case kindVersion:
 		_, _ = fmt.Fprintf(stdout, "snow %s\n", version)
 		return 0
+	case kindUpdate:
+		return runUpdate(stdout, stderr)
 	case kindHelp:
 		_, _ = fmt.Fprint(stdout, usage)
 		return 0
@@ -285,6 +289,9 @@ func connectClient(name string, cfg config.Config, stdout, stderr io.Writer) int
 			Home:       name == "", // plain snow opens the home page
 			Input:      stdin,
 			Output:     stdout,
+			CheckUpdate: func(ctx context.Context) string {
+				return update.Available(ctx, version)
+			},
 			Start: func() (func() string, error) {
 				exe, err := os.Executable()
 				if err != nil {
