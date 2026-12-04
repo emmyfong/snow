@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -118,5 +119,45 @@ func TestWindowDrawsPaneButtonsAtHitCells(t *testing.T) {
 	}
 	if n := strings.Count(strings.Join(rows, "\n"), th.Glyphs.Close); n != 1 {
 		t.Fatalf("close count = %d, want 1", n)
+	}
+}
+
+func TestWindowPaneModeLabel(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		width int
+		fits  bool
+	}{
+		{name: "one cell short", width: 28},
+		{name: "exact fit", width: 29, fits: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			th := theme.Default()
+			panes := []WindowPane{{Y: 1, W: tt.width, H: 2, Focused: true, Kind: "terminal", Name: "端末"}}
+			opts := WindowOptions{Width: tt.width, Height: 3, Panes: panes}
+			before := plain(Window(th, opts))[0]
+			buttons := PaneButtons(panes, opts.Width, opts.Height)
+
+			panes[0].Mode = "Scroll mode"
+			after := plain(Window(th, opts))[0]
+			if got := ansi.StringWidth(after); got != tt.width {
+				t.Errorf("border width = %d, want %d", got, tt.width)
+			}
+			if tt.fits {
+				if !strings.Contains(after, "端末  Scroll mode") {
+					t.Errorf("border is missing the mode label: %q", after)
+				}
+			} else if after != before {
+				t.Errorf("mode label changed a narrow border from %q to %q", before, after)
+			}
+			if got := PaneButtons(panes, opts.Width, opts.Height); !slices.Equal(got, buttons) {
+				t.Fatalf("button hit cells changed from %+v to %+v", buttons, got)
+			}
+			for _, b := range buttons {
+				if got, want := ansi.Cut(after, b.X, b.X+b.W), ansi.Cut(before, b.X, b.X+b.W); got != want {
+					t.Errorf("%s glyph = %q, want %q", b.Action, got, want)
+				}
+			}
+		})
 	}
 }

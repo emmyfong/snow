@@ -69,7 +69,8 @@ func (m *Model) windowBarOptions() ui.WindowBarOptions {
 const promptHint = "Esc: cancel"
 
 // scrollModeLabel names scroll mode and its exit key on the status line.
-const scrollModeLabel = "Scroll mode  Esc: exit"
+const scrollModeName = "Scroll mode"
+const scrollModeLabel = scrollModeName + "  Esc: exit"
 
 // windowPanes returns the shown window's panes with the rows each one draws,
 // for View and the pane controls' hit targets.
@@ -82,11 +83,13 @@ func (m *Model) windowPanes() []ui.WindowPane {
 	for _, p := range w.Panes {
 		st := m.panes[p.ID]
 		var lines []string
+		var mode string
 		if st != nil {
 			lines = st.lines
 		}
 		if rows := m.copyRows(p.ID); rows != nil {
 			lines = rows
+			mode = scrollModeName
 		}
 		if o := m.own[p.ID]; o != nil {
 			lines = o.View()
@@ -97,7 +100,7 @@ func (m *Model) windowPanes() []ui.WindowPane {
 		} else if name == "" {
 			name = p.Kind
 		}
-		panes = append(panes, ui.WindowPane{Name: name, Kind: p.Kind, X: p.Rect.X, Y: p.Rect.Y, W: p.Rect.W, H: p.Rect.H, Lines: lines, Focused: p.Focused, Driven: p.Driven})
+		panes = append(panes, ui.WindowPane{Name: name, Mode: mode, Kind: p.Kind, X: p.Rect.X, Y: p.Rect.Y, W: p.Rect.W, H: p.Rect.H, Lines: lines, Focused: p.Focused, Driven: p.Driven})
 	}
 	return panes
 }

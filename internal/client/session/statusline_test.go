@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -96,5 +97,36 @@ func TestCopyModeShowsExitKey(t *testing.T) {
 		if got := lastBarRow(m); strings.Contains(got, "Scroll mode") || strings.Contains(got, "Esc: exit") {
 			t.Fatalf("%dx%d: closed bar %q still names scroll mode", size.cols, size.rows, got)
 		}
+	}
+}
+
+func TestCopyModeBorderLabel(t *testing.T) {
+	m, r := screen(80, 24), &recorder{}
+	m.send = r.send
+	m.Update(&api.Layout{Session: "work", Active: 1, Windows: []api.WindowInfo{{
+		Index: 1, Name: "dev",
+		Panes: []api.PaneInfo{
+			{ID: 1, Rect: api.Rect{Y: 1, W: 39, H: 21}, Profile: "bash"},
+			{ID: 2, Rect: api.Rect{X: 40, Y: 1, W: 40, H: 21}, Profile: "zsh", Focused: true},
+		},
+	}}})
+	border := func() string {
+		return strings.Split(ansi.Strip(m.View().Content), "\n")[m.areaTop()]
+	}
+
+	m.Update(tea.MouseWheelMsg{X: 5, Y: 6, Button: tea.MouseWheelUp})
+	serve(m, r, historyOf(300))
+	want := "bash  Scroll mode"
+	if got := border(); !strings.Contains(got, want) || strings.Count(got, "Scroll mode") != 1 {
+		t.Fatalf("pane borders %q, want only %q", got, want)
+	}
+	m.Update(press('?', 0, "?"))
+	if got := border(); !strings.Contains(got, want) {
+		t.Fatalf("search hid the border label: %q", got)
+	}
+	m.Update(press(tea.KeyEscape, 0, ""))
+	m.Update(press(tea.KeyEscape, 0, ""))
+	if got := border(); strings.Contains(got, "Scroll mode") {
+		t.Fatalf("the border still shows scroll mode after Esc: %q", got)
 	}
 }
