@@ -22,6 +22,8 @@ type Entry struct {
 	Name string
 	Path string // from the listing's root, with forward slashes
 	Dir  bool
+	// Missing means this entry came only from the extra entries, not the disk.
+	Missing bool
 }
 
 // MaxEntries bounds one listing, as api.MaxFilesEntries does.
@@ -31,8 +33,9 @@ const MaxEntries = 2000
 // with forward slashes, sorted with folders first and then by name. It
 // skips .git folders and whatever .gitignore files and .git/info/exclude
 // ignore. root is the path the OS Snow runs on uses. omitted counts the
-// entries past MaxEntries.
-func List(ctx context.Context, root, rel string) (entries []Entry, omitted int, err error) {
+// entries past MaxEntries. Extra entries name children to include even when
+// absent from disk. The combined listing counts each path once before the cap.
+func List(ctx context.Context, root, rel string, extra ...Entry) (entries []Entry, omitted int, err error) {
 	dir, err := join(root, rel)
 	if err != nil {
 		return nil, 0, err
@@ -50,7 +53,8 @@ func List(ctx context.Context, root, rel string) (entries []Entry, omitted int, 
 	}
 	m := gitignore.NewMatcher(pat)
 	parts := split(rel)
-	entries = make([]Entry, 0, len(dirEntries))
+	entries = make([]Entry, 0, len(dirEntries)+len(extra))
+	have := make(map[string]bool, len(dirEntries))
 	for _, e := range dirEntries {
 		name := e.Name()
 		if name == ".git" && e.IsDir() {
@@ -60,11 +64,16 @@ func List(ctx context.Context, root, rel string) (entries []Entry, omitted int, 
 		if m.Match(parts, e.IsDir()) {
 			continue
 		}
-		if len(entries) == MaxEntries {
-			omitted++
-			continue
+		p := strings.Join(parts, "/")
+		have[p] = true
+		entries = append(entries, Entry{Name: name, Path: p, Dir: e.IsDir()})
+	}
+	for _, e := range extra {
+		if !have[e.Path] {
+			e.Missing = true
+			entries = append(entries, e)
+			have[e.Path] = true
 		}
-		entries = append(entries, Entry{Name: name, Path: strings.Join(parts, "/"), Dir: e.IsDir()})
 	}
 	slices.SortStableFunc(entries, func(a, b Entry) int {
 		if a.Dir != b.Dir {
@@ -78,6 +87,10 @@ func List(ctx context.Context, root, rel string) (entries []Entry, omitted int, 
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
+	if len(entries) > MaxEntries {
+		omitted = len(entries) - MaxEntries
+		entries = entries[:MaxEntries]
+	}
 	return entries, omitted, nil
 }
 

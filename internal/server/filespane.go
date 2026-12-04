@@ -174,6 +174,7 @@ func (w *filesWorker) run(ctx context.Context, jobs <-chan filesJob) {
 			// action's outcome stays until the next action.
 			if next.Error == "" {
 				next.Error = w.cur.Error
+				next.ReadError = w.cur.ReadError
 			}
 			w.publish(next, false, false)
 		}
@@ -190,6 +191,7 @@ func (w *filesWorker) do(ctx context.Context, j filesJob) {
 	next := w.read(ctx)
 	if err != nil {
 		next.Error = err.Error()
+		next.ReadError = false
 	}
 	w.publish(next, true, true)
 }
@@ -246,48 +248,29 @@ func (w *filesWorker) read(ctx context.Context) api.FilesState {
 			next.Omitted++
 			continue
 		}
-		entries, omitted, err := files.List(ctx, w.osRoot, folder)
+		var extra []files.Entry
+		for p := range marks {
+			if files.Parent(p) == folder {
+				extra = append(extra, files.Entry{Name: path.Base(p), Path: p})
+			}
+		}
+		entries, omitted, err := files.List(ctx, w.osRoot, folder, extra...)
 		if err != nil {
 			if next.Error == "" {
 				next.Error = err.Error()
+				next.ReadError = true
 			}
 			continue
 		}
 		next.Omitted += omitted
 		f := api.FilesFolder{Path: folder}
 		for _, e := range entries {
-			fe := api.FilesEntry{Name: e.Name, Path: e.Path, Dir: e.Dir, Mark: marks[e.Path]}
+			fe := api.FilesEntry{Name: e.Name, Path: e.Path, Dir: e.Dir, Mark: marks[e.Path], Deleted: e.Missing && marks[e.Path] == "D"}
 			f.Entries = append(f.Entries, fe)
 		}
-		f.Entries = w.addGone(f.Entries, folder, marks)
 		next.Folders = append(next.Folders, f)
 	}
 	return next
-}
-
-// addGone adds the files git still lists as changed but the folder no
-// longer has, such as a deletion, so they show with their mark.
-func (w *filesWorker) addGone(entries []api.FilesEntry, folder string, marks map[string]string) []api.FilesEntry {
-	have := make(map[string]bool, len(entries))
-	for _, e := range entries {
-		have[e.Path] = true
-	}
-	for p, m := range marks {
-		if have[p] || files.Parent(p) != folder {
-			continue
-		}
-		entries = append(entries, api.FilesEntry{Name: path.Base(p), Path: p, Mark: m, Deleted: m == "D"})
-	}
-	slices.SortStableFunc(entries, func(a, b api.FilesEntry) int {
-		if a.Dir != b.Dir {
-			if a.Dir {
-				return -1
-			}
-			return 1
-		}
-		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
-	})
-	return entries
 }
 
 // publish hands next over when it differs from the last state, or always
