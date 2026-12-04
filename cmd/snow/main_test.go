@@ -163,3 +163,10 @@ func TestServeInUseNamesStopCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateCommandDoesNotAttach(t *testing.T) {
+	cmd, err := parseArgs([]string{"update"})
+	if err != nil || cmd.kind == kindAttach {
+		t.Fatalf("snow update parsed as %+v, %v; want a dedicated command", cmd, err)
+	}
+}

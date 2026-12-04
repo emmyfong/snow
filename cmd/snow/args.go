@@ -20,6 +20,7 @@ const (
 	kindClaude
 	kindClaudeHelp
 	kindMCP
+	kindUpdate
 )
 
 // command is a parsed command line.
@@ -51,6 +52,8 @@ func parseArgs(args []string) (command, error) {
 	switch a := args[0]; a {
 	case "version", "-v", "--version":
 		return command{kind: kindVersion}, nil
+	case "update":
+		return command{kind: kindUpdate}, nil
 	case "help", "-h", "--help":
 		return command{kind: kindHelp}, nil
 	case "server":

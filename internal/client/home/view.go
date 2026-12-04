@@ -40,7 +40,10 @@ func (m *Model) View() tea.View {
 	case m.notice != "":
 		notice = indent([]string{lipgloss.NewStyle().Foreground(th.Error).Render(ansi.Truncate(m.notice, p.width, "…"))}, p.x)[0]
 	case m.tip != "":
-		notice = indent([]string{lipgloss.NewStyle().Foreground(th.Muted).Render(ansi.Truncate(m.tip, p.width, "…"))}, p.x)[0]
+		notice = indent([]string{muted.Render(ansi.Truncate(m.tip, p.width, "…"))}, p.x)[0]
+	case m.updateVersion != "":
+		hint := "Run snow update for " + m.updateVersion
+		notice = indent([]string{muted.Render(ansi.Truncate(hint, p.width, "…"))}, p.x)[0]
 	}
 	lines = append(lines, notice)
 	switch {

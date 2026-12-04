@@ -41,6 +41,7 @@ type QuitMsg struct{}
 // Model is the home page.
 type Model struct {
 	version            string
+	updateVersion      string
 	folder             string
 	theme              theme.Theme // base adapted to the terminal's colors
 	base               theme.Theme // the theme from the config
@@ -85,6 +86,9 @@ func (m *Model) SetKeys(t *keys.Table) { m.keys = t }
 // SetNotice shows text under the input, such as why a session could not be
 // opened.
 func (m *Model) SetNotice(text string) { m.notice = text }
+
+// SetUpdateVersion shows a newer release in the home page's hint row.
+func (m *Model) SetUpdateVersion(tag string) { m.updateVersion = tag }
 
 // SetFolder sets the folder prefilled in the new-session dialog.
 func (m *Model) SetFolder(folder string) { m.folder = folder }

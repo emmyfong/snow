@@ -55,9 +55,9 @@ func Listen(path string) (net.Listener, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open lock file: %w", err)
 	}
-	if err := lockFile(lock); err != nil {
+	if err := private.TryLock(lock); err != nil {
 		_ = lock.Close()
-		if errors.Is(err, ErrInUse) {
+		if errors.Is(err, private.ErrLocked) {
 			return nil, fmt.Errorf("%w: %s", ErrInUse, path)
 		}
 		return nil, err

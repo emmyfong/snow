@@ -38,6 +38,8 @@ var ErrConnectionLost = errors.New("lost connection to the server")
 // connClosedMsg reports that the server closed the connection.
 type connClosedMsg struct{}
 
+type updateAvailableMsg string
+
 // app is the root model. It routes messages to the current screen and ends
 // the program on detach, on a server error, or when the connection closes.
 type app struct {
@@ -47,8 +49,10 @@ type app struct {
 	result         Result
 	restartAsk     *api.VersionMismatchError
 	restartPopup   *confirm.Model
-	dir            string           // the folder a session opened from the home page starts in
-	version        string           // Snow's version, for the home page
+	dir            string // the folder a session opened from the home page starts in
+	version        string // Snow's version, for the home page
+	updateVersion  string
+	checkUpdate    tea.Cmd
 	theme          theme.Theme      // the theme currently shown by the client
 	configTheme    theme.Theme      // the last theme loaded from or saved to config
 	sessOpts       []session.Option // what a session screen gets besides the theme, such as keys
@@ -207,6 +211,7 @@ func (a *app) showHome(notice string) {
 		h.SetKeys(a.keys)
 	}
 	h.SetNotice(notice)
+	h.SetUpdateVersion(a.updateVersion)
 	a.show(h)
 	if a.sessions != nil {
 		h.Update(a.sessions)
@@ -306,6 +311,9 @@ func (a *app) Init() tea.Cmd {
 	if a.configPath != "" {
 		cmds = append(cmds, watchTheme(a.configPath, a.configMod))
 	}
+	if a.checkUpdate != nil {
+		cmds = append(cmds, a.checkUpdate)
+	}
 	return tea.Batch(cmds...)
 }
 
@@ -331,6 +339,14 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	switch msg := msg.(type) {
+	case updateAvailableMsg:
+		a.updateVersion = string(msg)
+		for _, screen := range []Screen{a.screen, a.back} {
+			if h, ok := screen.(*home.Model); ok {
+				h.SetUpdateVersion(a.updateVersion)
+			}
+		}
+		return a, nil
 	case tea.WindowSizeMsg:
 		a.cols, a.rows = msg.Width, msg.Height
 		a.screen.SetSize(msg.Width, msg.Height)
