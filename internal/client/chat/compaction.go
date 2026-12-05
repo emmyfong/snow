@@ -25,10 +25,11 @@ func compactionText(c *api.ChatCompaction) string {
 		if c.Trigger == api.CompactAuto {
 			label = "Claude Code compacted context automatically."
 		}
-		if c.PreTokens == nil {
-			return label + " Token counts unavailable."
+		metrics := "Token counts unavailable."
+		if c.PreTokens != nil {
+			metrics = fmt.Sprintf("%d tokens before compaction. Tokens after compaction unavailable.", *c.PreTokens)
 		}
-		return fmt.Sprintf("%s %d tokens before compaction. Tokens after compaction unavailable.", label, *c.PreTokens)
+		return compactionOutcome(label+" "+metrics, c.Detail)
 	case api.CompactFailed:
 		return compactionOutcome("Claude Code compaction failed.", c.Detail)
 	case api.CompactSkipped:

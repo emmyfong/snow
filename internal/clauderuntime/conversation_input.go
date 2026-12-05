@@ -189,8 +189,7 @@ func (s *conversationState) finishStop(cause error) {
 	s.emit(api.ChatEvent{Kind: api.ChatEventApproval})
 	s.emit(api.ChatEvent{Kind: api.ChatEventQuestion})
 	if s.snapshot.Compacting {
-		s.endCompaction(api.ChatCompaction{Trigger: api.CompactManual, Status: api.CompactFailed,
-			Detail: compactionStopDetail(cause)})
+		s.stopCompaction(cause)
 	} else if s.snapshot.Running {
 		event := api.ChatEvent{Kind: api.ChatEventTurnEnded, Turn: s.snapshot.Turn, Reason: api.ChatEndInterrupted}
 		if cause != nil {

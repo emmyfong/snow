@@ -43,7 +43,7 @@ func compactConversation(p Peer, mode string) {
 				os.Exit(3)
 			}
 			if prompt.Content == "/compact" {
-				if turn == 0 || string(input["session_id"]) != `"backend-session"` {
+				if waiting || turn == 0 || string(input["session_id"]) != `"backend-session"` {
 					os.Exit(3)
 				}
 				compactResult(p, mode)
@@ -52,9 +52,14 @@ func compactConversation(p Peer, mode string) {
 			turn++
 			p.Write(map[string]string{"type": "system", "subtype": "init", "session_id": compactSession})
 			p.Write(map[string]string{"type": "system", "subtype": "session_state_changed", "state": "running"})
-			if mode == "conversation-compact-auto" && prompt.Content == "Correction: export JSON." {
+			if prompt.Content == "Correction: export JSON." {
 				waiting = true
-				automaticCompaction(p)
+				p.Permission("compact-choice", "AskUserQuestion", map[string]any{"questions": []map[string]any{
+					{"question": "Which format?", "options": []map[string]string{{"label": "JSON"}, {"label": "CSV"}}},
+				}})
+				if mode == "conversation-compact-auto" {
+					automaticCompaction(p)
+				}
 				continue
 			}
 			compactTurnResult(p)
@@ -63,9 +68,6 @@ func compactConversation(p Peer, mode string) {
 }
 
 func automaticCompaction(p Peer) {
-	p.Permission("compact-choice", "AskUserQuestion", map[string]any{"questions": []map[string]any{
-		{"question": "Which format?", "options": []map[string]string{{"label": "JSON"}, {"label": "CSV"}}},
-	}})
 	boundary := compactBoundary("auto", "compact-auto-1", 3456)
 	boundary["session_id"] = "foreign-session"
 	p.Write(boundary)
@@ -84,13 +86,21 @@ func compactTurnResult(p Peer) {
 
 func compactResult(p Peer, mode string) {
 	result := map[string]any{"type": "result", "subtype": "success", "session_id": compactSession}
+	boundary := compactBoundary("manual", "compact-manual-1", 2345)
 	switch mode {
 	case "conversation-compact-short":
 		result["result"] = "Not enough messages to compact."
-	case "conversation-compact-error":
+	case "conversation-compact-error", "conversation-compact-boundary-error", "conversation-compact-boundary-exit":
+		if mode != "conversation-compact-error" {
+			p.Write(boundary)
+			p.Write(boundary)
+		}
+		if mode == "conversation-compact-boundary-exit" {
+			os.Exit(0)
+		}
 		result["subtype"], result["is_error"], result["result"] = "error_during_execution", true, "Could not compact."
 	default:
-		p.Write(compactBoundary("manual", "compact-manual-1", 2345))
+		p.Write(boundary)
 	}
 	p.Write(result)
 }

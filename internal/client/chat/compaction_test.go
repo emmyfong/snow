@@ -19,6 +19,17 @@ func TestCompactCommandSendsControl(t *testing.T) {
 	}
 }
 
+func TestCompletedCompactionShowsLaterError(t *testing.T) {
+	m, _ := newChat(80, 24)
+	m.Event(ev(api.ChatEvent{Kind: api.ChatEventCompaction, Compaction: &api.ChatCompaction{
+		Trigger: api.CompactManual, Status: api.CompactCompleted, Detail: "Claude Code stopped before returning a final result.",
+	}}))
+	got := strings.Join(strings.Fields(screen(m)), " ")
+	if !strings.Contains(got, "Claude Code compacted context. Token counts unavailable. Claude Code stopped before returning a final result.") {
+		t.Fatalf("missing completion and later error in %q", got)
+	}
+}
+
 func TestAutomaticCompactionGolden(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {120, 40}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {

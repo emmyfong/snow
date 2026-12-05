@@ -98,17 +98,15 @@ func (s *conversationState) showCompaction(result api.ChatCompaction) {
 }
 
 func (s *conversationState) completeCompaction(message runtimeMessage) {
-	result := api.ChatCompaction{Trigger: api.CompactManual, Status: api.CompactSkipped}
-	switch {
-	case message.IsError:
-		result.Status = api.CompactFailed
-		result.Detail = compactionDetail(message.Result)
-	case s.compactBoundary != nil:
-		result = *s.compactBoundary
-	default:
-		result.Detail = compactionDetail(message.Result)
+	status := api.CompactSkipped
+	detail := compactionDetail(message.Result)
+	if message.IsError {
+		status = api.CompactFailed
+		if s.compactBoundary != nil {
+			detail = strings.TrimSpace("Claude Code returned an error after compaction. " + detail)
+		}
 	}
-	s.endCompaction(result)
+	s.endCompaction(status, detail)
 	if message.IsError {
 		s.emit(api.ChatEvent{Kind: api.ChatEventQueue, Queue: s.snapshot.Queue, Paused: true})
 		return
@@ -118,7 +116,16 @@ func (s *conversationState) completeCompaction(message runtimeMessage) {
 	}
 }
 
-func (s *conversationState) endCompaction(result api.ChatCompaction) {
+func (s *conversationState) endCompaction(status, detail string) {
+	result := api.ChatCompaction{Trigger: api.CompactManual, Status: status, Detail: detail}
+	if s.compactBoundary != nil {
+		// The boundary confirms compaction. The final result can still report
+		// an error about the command that produced it.
+		result = *s.compactBoundary
+		if status == api.CompactFailed {
+			result.Detail = detail
+		}
+	}
 	s.compactBoundary = nil
 	s.sessionState = "idle"
 	s.showCompaction(result)
@@ -128,9 +135,13 @@ func compactionDetail(text string) string {
 	return taskIntent(convstore.OneLine(text))
 }
 
-func compactionStopDetail(cause error) string {
-	if cause == nil {
-		return "Compaction was interrupted."
+func (s *conversationState) stopCompaction(cause error) {
+	detail := "Compaction was interrupted."
+	if s.compactBoundary != nil {
+		detail = "Claude Code stopped before returning a final result."
 	}
-	return compactionDetail(cause.Error())
+	if cause != nil {
+		detail = strings.TrimSpace(detail + " " + compactionDetail(cause.Error()))
+	}
+	s.endCompaction(api.CompactFailed, detail)
 }
