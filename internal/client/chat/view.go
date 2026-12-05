@@ -114,6 +114,8 @@ func (m *Model) activity() string {
 	switch m.snap.State {
 	case api.ChatStateStarting:
 		what = "starting Claude Code"
+	case api.ChatStateCompacting:
+		what = "compacting context"
 	case api.ChatStateStopping:
 		what = "stopping owned work"
 	case api.ChatStateTool:

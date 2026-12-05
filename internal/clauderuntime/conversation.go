@@ -69,7 +69,7 @@ func NewConversation(options ConversationOptions) (*Conversation, error) {
 	}
 	state := &conversationState{conversation: c, options: options, snapshot: snapshot,
 		recorder: newRecorder(options.Writer), taskRuns: map[string]api.RuntimeTask{}, mayHaveRun: snapshot.Turn > 0,
-		pendingQuestions: map[string]string{}}
+		pendingQuestions: map[string]string{}, seenCompactions: savedCompactions(snapshot.Entries)}
 	if options.Task != nil {
 		// A reopened chat keeps its first request and turn count; a new message
 		// must not replace them. Questions open in the saved record are closed.
@@ -153,6 +153,8 @@ type conversationState struct {
 	stopUnconfirmed  bool
 	taskState        convstore.TaskState
 	pendingQuestions map[string]string
+	compactBoundary  *api.ChatCompaction
+	seenCompactions  map[string]struct{}
 }
 
 func (s *conversationState) loop() {

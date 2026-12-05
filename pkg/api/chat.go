@@ -52,17 +52,20 @@ type ChatSnapshot struct {
 	Cost float64 `json:"cost,omitempty"`
 	// Runtime is absent for Snow's direct-API loop.
 	Runtime *RuntimeInfo `json:"runtime,omitempty"`
+	// Compacting marks an explicit runtime compaction, apart from user turns.
+	Compacting bool `json:"compacting,omitempty"`
 }
 
 // Chat states, in ChatSnapshot.State and ChatEvent.State.
 const (
-	ChatStateIdle      = "idle"
-	ChatStateStreaming = "streaming" // waiting for the model
-	ChatStateTool      = "tool"      // running a tool
-	ChatStateApproval  = "approval"  // waiting for the user's answer
-	ChatStateStarting  = "starting"
-	ChatStateStopping  = "stopping"
-	ChatStateStopped   = "stopped"
+	ChatStateIdle       = "idle"
+	ChatStateStreaming  = "streaming" // waiting for the model
+	ChatStateTool       = "tool"      // running a tool
+	ChatStateApproval   = "approval"  // waiting for the user's answer
+	ChatStateStarting   = "starting"
+	ChatStateCompacting = "compacting"
+	ChatStateStopping   = "stopping"
+	ChatStateStopped    = "stopped"
 )
 
 // ChatEntry is one item of a chat transcript.
@@ -81,6 +84,8 @@ type ChatEntry struct {
 	Cut   bool       `json:"cut,omitempty"`
 	Tool  *ChatTool  `json:"tool,omitempty"`  // for ChatEntryTool
 	Error *ChatError `json:"error,omitempty"` // for ChatEntryError
+	// Compaction describes a runtime compaction or its outcome.
+	Compaction *ChatCompaction `json:"compaction,omitempty"`
 }
 
 // Kinds of ChatEntry.
@@ -95,7 +100,8 @@ const (
 	ChatEntryAnswer      = "answer"      // an answer saved in Snow, including one not yet delivered
 	// ChatEntryReported says the vendor reported another model than the one
 	// the turn asked for.
-	ChatEntryReported = "reported"
+	ChatEntryReported   = "reported"
+	ChatEntryCompaction = "compaction"
 )
 
 // ChatTool is one tool call and what came of it.
@@ -232,6 +238,8 @@ type ChatEvent struct {
 	Error *ChatError `json:"error,omitempty"`
 	// Runtime updates external session identity and owned task state.
 	Runtime *RuntimeInfo `json:"runtime,omitempty"`
+	// Compaction is the runtime compaction reported by ChatEventCompaction.
+	Compaction *ChatCompaction `json:"compaction,omitempty"`
 }
 
 // Kinds of ChatEvent.
@@ -254,6 +262,7 @@ const (
 	ChatEventTitle       = "title"
 	ChatEventRuntime     = "runtime"
 	ChatEventError       = "error" // an operation failed while the run can remain active
+	ChatEventCompaction  = "compaction"
 )
 
 // How a turn ends, in ChatEvent.Reason.
@@ -317,6 +326,7 @@ const (
 	ChatInputStopTask    = "stop-task"    // stop the owned runtime task ID and its descendants
 	ChatInputSendNow     = "send-now"     // explicitly stop owned work, then send Text
 	ChatInputResumeQueue = "resume-queue" // explicitly release paused messages
+	ChatInputCompact     = "compact"      // compact through the current runtime
 )
 
 // Answers to an approval request.
@@ -387,6 +397,10 @@ func (in *ChatInput) Validate() error {
 			return fmt.Errorf("%w: unknown effort %q", ErrInvalidChatInput, in.Effort)
 		}
 	case ChatInputInterrupt, ChatInputRetry, ChatInputNew, ChatInputResumeQueue:
+	case ChatInputCompact:
+		if in.Text != "" {
+			return fmt.Errorf("%w: compact takes no text", ErrInvalidChatInput)
+		}
 	case ChatInputStopTask:
 		if in.ID == "" {
 			return fmt.Errorf("%w: stop names no task", ErrInvalidChatInput)

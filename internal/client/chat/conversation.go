@@ -106,6 +106,7 @@ func init() {
 	}{
 		{command.Command{Name: "new", Desc: "Start a new conversation here", Group: command.GroupConversation}, runNew},
 		{command.Command{Name: "resume", Desc: "Open a past conversation", Group: command.GroupConversation}, runResume},
+		{command.Command{Name: "compact", Desc: "Compact Claude Code context", Group: command.GroupConversation}, runCompact},
 		{command.Command{Name: "rename", Args: "[title]", Desc: "Rename this conversation", Group: command.GroupConversation}, runRename},
 		{command.Command{Name: "mode", Args: "[ask|auto]", Desc: "Choose when tools wait for you", Group: command.GroupModel}, runMode},
 		{command.Command{Name: "effort", Args: "[level]", Desc: "Set how hard the model thinks", Group: command.GroupModel}, runEffort},

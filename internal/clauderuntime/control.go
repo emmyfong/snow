@@ -41,15 +41,16 @@ type controlReply struct {
 // Client correlates control messages while forwarding ordinary runtime events.
 // Its lock protects request identity only. No pipe write occurs under the lock.
 type Client struct {
-	stream *Stream
-	frames chan Frame
-	done   chan struct{}
-	mu     sync.Mutex
-	calls  map[string]chan controlReply
-	tools  map[string]Permission
-	seen   map[string]bool
-	err    error // read after done closes
-	skills []Skill
+	stream        *Stream
+	frames        chan Frame
+	done          chan struct{}
+	mu            sync.Mutex
+	calls         map[string]chan controlReply
+	tools         map[string]Permission
+	seen          map[string]bool
+	err           error // read after done closes
+	skills        []Skill
+	manualCompact bool // fixed by Connect from this process's initialize reply
 }
 
 // NewClient takes ownership of stream and starts its control-message reader.

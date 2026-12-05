@@ -128,12 +128,19 @@ func (m *Model) Snapshot(snap *api.ChatSnapshot) {
 
 // Event applies one change from the server.
 func (m *Model) Event(e *api.ChatEvent) {
+	wasCompacting := m.snap.Compacting
 	m.keepPlace(func() { m.snap.Apply(e) })
 	switch e.Kind {
 	case api.ChatEventTurnStarted:
 		m.started = m.now()
 	case api.ChatEventTurnEnded:
 		m.started = time.Time{}
+	case api.ChatEventCompaction:
+		if m.snap.Compacting && !wasCompacting {
+			m.started = m.now()
+		} else if !m.snap.Compacting && wasCompacting {
+			m.started = time.Time{}
+		}
 	}
 	m.syncRecent()
 }

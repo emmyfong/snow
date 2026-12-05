@@ -9,6 +9,12 @@ func (s *conversationState) result(message runtimeMessage) {
 		usage.Cost, usage.Priced = *message.Cost, true
 	}
 	s.emit(api.ChatEvent{Kind: api.ChatEventUsage, Usage: usage})
+	if s.snapshot.Compacting {
+		if s.stopped == nil {
+			s.completeCompaction(message)
+		}
+		return
+	}
 	if !s.sawText && message.Result != "" {
 		s.sawText = true
 		s.emit(api.ChatEvent{Kind: api.ChatEventText, Text: message.Result})
@@ -22,7 +28,7 @@ func (s *conversationState) result(message runtimeMessage) {
 }
 
 func (s *conversationState) maybeComplete() {
-	if s.stopped != nil || !s.snapshot.Running || !s.resultSeen || s.sessionState != "idle" || len(s.permissions) > 0 {
+	if s.stopped != nil || !s.snapshot.Running || s.snapshot.Compacting || !s.resultSeen || s.sessionState != "idle" || len(s.permissions) > 0 {
 		return
 	}
 	for _, task := range s.taskRuns {
