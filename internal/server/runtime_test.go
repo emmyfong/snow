@@ -91,6 +91,37 @@ func TestClaudeRuntimeFixture(_ *testing.T) {
 			}
 			os.Exit(0)
 		}
+		if mode == "status-block" && argument == "status" {
+			loggedIn, method := true, "claude.ai"
+			if _, err := os.Stat(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "fixture-signed-in")); err != nil {
+				loggedIn, method = false, "none"
+			}
+			if wait := os.Getenv("SNOW_TEST_STATUS_WAIT"); wait != "" {
+				f, err := os.OpenFile(wait, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+				switch {
+				case err == nil:
+					if err := f.Close(); err != nil {
+						os.Exit(2)
+					}
+					for {
+						if _, err := os.Stat(wait + ".release"); err == nil {
+							break
+						}
+						time.Sleep(10 * time.Millisecond)
+					}
+				case !os.IsExist(err):
+					os.Exit(2)
+				}
+			}
+			if err := json.NewEncoder(os.Stdout).Encode(map[string]any{"loggedIn": loggedIn, "authMethod": method,
+				"configDirectory": os.Getenv("CLAUDE_CONFIG_DIR")}); err != nil {
+				os.Exit(2)
+			}
+			if loggedIn {
+				os.Exit(0)
+			}
+			os.Exit(1)
+		}
 		if argument == "status" {
 			if mode == "status-warn" {
 				if _, err := fmt.Fprintln(os.Stderr, "warning: a newer Claude Code is available"); err != nil {

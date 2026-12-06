@@ -32,6 +32,10 @@ func (s *Server) changeRuntimeAuth(ctx context.Context, facts runtimeFacts, id s
 			st.runtimeAuth = map[string]bool{}
 		}
 		st.runtimeAuth[id] = true
+		if st.runtimeSignInGen == nil {
+			st.runtimeSignInGen = map[string]uint64{}
+		}
+		st.runtimeSignInGen[id]++
 		for _, session := range st.sessions {
 			for _, window := range session.windows {
 				for _, pane := range window.panes {

@@ -33,6 +33,12 @@ func (s *Server) signIn(ctx context.Context, c *client, request *api.RuntimeRequ
 	if err != nil {
 		return nil, "", err
 	}
+	s.post(func(st *state) {
+		if st.runtimeSignIn == nil {
+			st.runtimeSignIn = map[string]signInCheck{}
+		}
+		st.runtimeSignIn[login.connection] = signInCheck{status: status.Status, reason: status.Reason, at: signInNow()}
+	})
 	var failed *signInFailed
 	switch {
 	case errors.As(closeErr, &failed):

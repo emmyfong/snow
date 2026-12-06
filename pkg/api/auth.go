@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // ErrInvalidAuth is returned by the auth request Validate methods.
@@ -34,6 +35,13 @@ type ProviderAuth struct {
 	EnvVar string `json:"envVar,omitempty"`
 	// Connected says a key is available to use.
 	Connected bool `json:"connected,omitempty"`
+	// SignIn is a RuntimeStatus value for a runtime-owned row, such as the
+	// Claude Code row. It is empty when Snow has not checked the route.
+	SignIn string `json:"signIn,omitempty"`
+	// SignInAuth is the route SignIn describes: "subscription" or "api-key".
+	SignInAuth string `json:"signInAuth,omitempty"`
+	// SignInAt is when SignIn was checked. It is zero when never checked.
+	SignInAt time.Time `json:"signInAt"`
 	// NoKey says the provider takes no key, such as a local server. It is
 	// always connected, and there is nothing to log in or out of.
 	NoKey bool `json:"noKey,omitempty"`

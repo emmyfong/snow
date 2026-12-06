@@ -51,6 +51,12 @@ type state struct {
 	runtimeAuth   map[string]bool // connection authentication operation in progress
 	runtimeLogins map[string]*runtimeLogin
 	runtimeReady  map[string]bool // a runtime started since the last sign-in change
+	// runtimeSignIn is the last sign-in check per Claude Code connection.
+	runtimeSignIn map[string]signInCheck
+	// runtimeChecking says a background sign-in check runs for a connection.
+	runtimeChecking map[string]bool
+	// runtimeSignInGen counts sign-in changes, so a stale check is dropped.
+	runtimeSignInGen map[string]uint64
 	// runtimeModels holds the models each connection's Claude Code reported.
 	runtimeModels map[string][]api.ModelInfo
 }
