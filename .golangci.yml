@@ -42,6 +42,10 @@ linters:
           files: ["$all", "!$test"]
           deny:
             - { pkg: "github.com/emmyfong/snow/internal/gittest", desc: "test helpers; it links the testing package" }
+        eval-only-in-tests:
+          files: ["$all", "!$test"]
+          deny:
+            - { pkg: "github.com/emmyfong/snow/internal/eval", desc: "evaluation fixtures and reports are test support; the binary does not import them" }
         api-is-public:
           files: ["**/pkg/api/**"]
           deny:
