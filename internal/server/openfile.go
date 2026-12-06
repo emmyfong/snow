@@ -2,8 +2,10 @@ package server
 
 import (
 	"fmt"
+	"path/filepath"
 	"strconv"
 
+	"github.com/emmyfong/snow/internal/files"
 	"github.com/emmyfong/snow/internal/layout"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -31,18 +33,22 @@ func (st *state) openFile(sess *session, cmd *api.Command) error {
 	}
 	profile, folder := st.newPaneArgs(sess, cmd, cmd.Target)
 	if fid, ok := w.paneOfKind(api.PaneFiles); ok {
-		if fp := w.panes[fid]; fp != nil && fp.folder() == folder {
-			if err := fp.side.Act(api.FilesActSelect, map[string]string{api.ArgPath: rel}); err != nil {
-				st.srv.log.Warn("select the file in the files pane", "pane", fid, "err", err)
+		if fp := w.panes[fid]; fp != nil {
+			if selection, ok := st.fileInSideFolder(rel, folder, profile, fp); ok {
+				if err := fp.side.Act(api.FilesActSelect, map[string]string{api.ArgPath: selection}); err != nil {
+					st.srv.log.Warn("select the file in the files pane", "pane", fid, "err", err)
+				}
 			}
 		}
 	}
 	vid, ok := w.paneOfKind(api.PaneViewer)
 	if ok {
 		vp := w.panes[vid]
-		if vp.folder() != folder {
+		relative, inside := st.fileInSideFolder(rel, folder, profile, vp)
+		if !inside {
 			return fmt.Errorf("the viewer shows %s, not %s", vp.folder(), folder)
 		}
+		rel = relative
 		if w.tree.Zoomed != 0 && int(w.tree.Zoomed) != vid {
 			w.tree.Unzoom()
 		}
@@ -67,4 +73,21 @@ func (st *state) openFile(sess *session, cmd *api.Command) error {
 	}
 	sess.active = w.index
 	return nil
+}
+
+// fileInSideFolder carries a path to a side pane's root while keeping the
+// file in the same environment and below the side pane's folder.
+func (st *state) fileInSideFolder(rel, folder, profile string, p *pane) (string, bool) {
+	source, _ := st.srv.profileDistro(profile)
+	target, _ := st.srv.profileDistro(p.sideFrom)
+	if source != target {
+		return "", false
+	}
+	if folder == p.folder() {
+		return rel, true
+	}
+	file := filepath.Join(files.OSPath(folder, source), filepath.FromSlash(rel))
+	relative, err := filepath.Rel(files.OSPath(p.folder(), target), file)
+	relative = filepath.ToSlash(relative)
+	return relative, err == nil && len(relative) <= api.MaxViewerTabPath && validTreePath(relative)
 }

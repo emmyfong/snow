@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"path/filepath"
 
 	"github.com/emmyfong/snow/internal/files"
@@ -10,20 +9,19 @@ import (
 
 func (st *state) gitOpenViewer(c *client, p *pane, g *gitPane, path string) {
 	distro, _ := st.srv.profileDistro(p.sideFrom)
-	folder, relative, err := gitViewerFile(p.folder(), distro, g.state.Worktrees, path)
-	if err != nil {
-		st.enqueue(c, &api.Error{Code: api.CodeCommandFailed, Message: err.Error()})
+	folder := gitViewerRoot(p.folder(), distro, g.state.Worktrees)
+	if folder == "" {
+		st.enqueue(c, &api.Error{Code: api.CodeCommandFailed, Message: "Open in viewer needs a matching Git checkout."})
 		return
 	}
 	st.run(c, st.sessions[c.session], &api.Command{Op: api.OpOpenFile, Target: p.id, Args: map[string]string{
-		api.ArgFolder: folder, api.ArgPath: relative, api.ArgPreview: "1",
+		api.ArgFolder: folder, api.ArgPath: path, api.ArgPreview: "1",
 	}})
 }
 
-func gitViewerFile(folder, distro string, worktrees []api.GitWorktree, path string) (string, string, error) {
-	if !validTreePath(path) {
-		return "", "", fmt.Errorf("open in viewer: %q is not a path below the repository", path)
-	}
+// Git's paths all name files from the checkout root, even when the pane
+// starts in a subfolder. Use one root for all of its previews.
+func gitViewerRoot(folder, distro string, worktrees []api.GitWorktree) string {
 	from := files.OSPath(folder, distro)
 	var root, osRoot string
 	for _, wt := range worktrees {
@@ -33,12 +31,5 @@ func gitViewerFile(folder, distro string, worktrees []api.GitWorktree, path stri
 			root, osRoot = wt.Path, base
 		}
 	}
-	if root == "" {
-		return "", "", fmt.Errorf("open in viewer: the git pane has no matching checkout")
-	}
-	rel, err := filepath.Rel(from, filepath.Join(osRoot, filepath.FromSlash(path)))
-	if err == nil && validTreePath(filepath.ToSlash(rel)) {
-		return folder, filepath.ToSlash(rel), nil
-	}
-	return root, path, nil
+	return root
 }
