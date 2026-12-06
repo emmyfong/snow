@@ -146,6 +146,7 @@ cmd/snow ──► client ──► pkg/api ◄── server ──► provider,
                │                       │     convstore never imports provider)
                │                       └──► term, layout, shell   (leaf packages)
                └──────────► config ◄───┘    (leaf; read by client and server)
+client/mouse ──► layout (shared minimum pane dimensions for drop estimates)
 ```
 
 ## Code quality
