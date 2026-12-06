@@ -10,6 +10,7 @@ import (
 // ZoneKind is the operation a drop would perform.
 type ZoneKind int
 
+// Drop zone kinds.
 const (
 	NoZone   ZoneKind = iota // no valid drop
 	SideZone                 // split a target pane on one side

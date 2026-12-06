@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,7 +71,9 @@ func TestMoveRefusedTooSmall(t *testing.T) {
 	c, first := attachForMove(t, s, 20, 24)
 	before := splitForMove(t, c, first, api.DirDown, 2)
 	c.Send(moveBeside(first, before[1].ID, api.DirLeft))
-	waitMoveRefusal(t, c)
+	if e := waitMoveRefusal(t, c); !strings.Contains(e.Message, layout.ErrTooSmall.Error()) {
+		t.Fatalf("unexpected refusal: %+v", e)
+	}
 	c.Send(&api.Command{Op: api.OpFocus, Target: before[1].ID})
 	after := shownPanes(nextLayout(t, c, func(*api.Layout) bool { return true }))
 	if !slices.Equal(before, after) {
