@@ -45,6 +45,10 @@ type Model struct {
 	stage stage
 	key   []rune
 	note  string // a saved note, a refusal, or why the key cannot be sent
+
+	bindable  bool // SetBindable was true when the picker opened
+	bindFocus bool // the bind row has the keyboard
+	bindShown bool // the last draw found room for the bind row
 }
 
 // New opens a login picker on its provider list.
@@ -65,6 +69,27 @@ func (m *Model) SetList(providers []api.ProviderAuth) {
 	if m.stage != stageList && len(providers) == 0 {
 		m.stage, m.key = stageList, nil
 	}
+}
+
+// SetBindable says whether the key stage offers the bind row. The session sets
+// it when the picker opens: true only for a direct chat with no turn. The
+// server still checks the chat when a connection is picked. The default is
+// false.
+func (m *Model) SetBindable(ok bool) { m.bindable = ok }
+
+// bindTarget returns the signed-in Claude Code row the Anthropic key stage can
+// bind the chat to.
+func (m *Model) bindTarget() (api.ProviderAuth, bool) {
+	p, ok := m.Provider()
+	if !m.bindable || !ok || p.Runtime != "" || p.Name != "anthropic" {
+		return api.ProviderAuth{}, false
+	}
+	for _, provider := range m.providers {
+		if provider.Runtime != "" && provider.SignIn == api.RuntimeStatusSignedIn {
+			return provider, true
+		}
+	}
+	return api.ProviderAuth{}, false
 }
 
 // providerName returns the selected provider's name, or "".
@@ -128,7 +153,7 @@ func (m *Model) listKey(k tea.Key) Result {
 // connection. It does not perform provider discovery or a model request.
 func (m *Model) EnterKey(provider api.ProviderAuth) {
 	m.SetList([]api.ProviderAuth{provider})
-	m.stage, m.key, m.note = stageKey, nil, ""
+	m.stage, m.key, m.note, m.bindFocus = stageKey, nil, "", false
 }
 
 // startKey opens the key field for the selected provider. A provider that
@@ -143,24 +168,43 @@ func (m *Model) startKey() {
 		return
 	}
 	m.stage, m.key, m.note = stageKey, nil, ""
+	_, m.bindFocus = m.bindTarget()
+	// A draw lowers this again when the window cannot hold the row.
+	m.bindShown = m.bindFocus
 }
 
-// keyKey handles a key while the key field has the keyboard.
+// keyKey handles a key while the key stage has the keyboard. The bind row and
+// the key field share it: Enter on the row opens the runtime picker, Down
+// moves to the field, and typing goes to the field.
 func (m *Model) keyKey(k tea.Key) Result {
+	_, hasBind := m.bindTarget()
+	if !hasBind || !m.bindShown {
+		m.bindFocus = false
+	}
 	switch {
 	case k.Code == tea.KeyEscape:
 		m.stage, m.key, m.note = stageList, nil, ""
 	case k.Code == tea.KeyEnter:
+		if m.bindFocus {
+			return Runtime
+		}
 		return m.submit()
+	case hasBind && m.bindShown && k.Code == tea.KeyDown:
+		m.bindFocus = false
+	case hasBind && m.bindShown && k.Code == tea.KeyUp:
+		m.bindFocus = true
 	case k.Code == tea.KeyBackspace:
+		m.bindFocus = false
 		if len(m.key) > 0 {
 			m.key = m.key[:len(m.key)-1]
 		}
 		m.note = ""
 	case k.Code == 'u' && k.Mod == tea.ModCtrl:
+		m.bindFocus = false
 		m.key, m.note = nil, ""
 	default:
 		if text, ok := keys.Typed(k); ok {
+			m.bindFocus = false
 			m.key = append(m.key, []rune(text)...)
 			if len(m.key) > maxKey {
 				m.key = m.key[:maxKey]
@@ -191,6 +235,7 @@ func (m *Model) Paste(text string) {
 	if m.stage != stageKey {
 		return
 	}
+	m.bindFocus = false
 	m.key = append(m.key, []rune(text)...)
 	if len(m.key) > maxKey {
 		m.key = m.key[:maxKey]
@@ -204,7 +249,7 @@ func (m *Model) Fail(msg string) {
 	if m.stage != stageChecking {
 		return
 	}
-	m.stage, m.note = stageKey, msg
+	m.stage, m.note, m.bindFocus = stageKey, msg, false
 }
 
 // Saved returns to the provider list after the server saved the key, with a

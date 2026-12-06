@@ -10,6 +10,10 @@ import (
 // RuntimeInfo identifies the connection behind this pane, or nil for direct API.
 func (m *Model) RuntimeInfo() *api.RuntimeInfo { return m.snap.Runtime }
 
+// NoTurn reports whether the chat is idle and has never started a turn. Only
+// then can it move to a runtime connection.
+func (m *Model) NoTurn() bool { return !m.snap.Running && m.snap.Turn == 0 }
+
 // ConnectionRequest binds a connection operation to the current pane generation.
 func (m *Model) ConnectionRequest(action, connection, auth, key string) *api.RuntimeRequest {
 	return &api.RuntimeRequest{Pane: m.snap.Pane, Agent: m.snap.Agent, Action: action, Connection: connection, Auth: auth, Key: key}

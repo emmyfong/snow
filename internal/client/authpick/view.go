@@ -25,6 +25,7 @@ type layout struct {
 	x, y, w, h                            int
 	listTop, listRows                     int
 	listItems                             []int // provider index per list row
+	bindY                                 int   // screen row of the bind row, 0 when absent
 	hintY, submitX, submitW, backX, backW int
 }
 
@@ -46,8 +47,15 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) Result {
 	if !ok || x < l.x || x >= l.x+l.w || y < l.y || y >= l.y+l.h {
 		return Cancelled
 	}
+	if m.stage == stageKey && l.bindY > 0 && y == l.bindY {
+		m.bindFocus = true
+		return Runtime
+	}
 	if m.stage == stageKey && y == l.hintY {
 		if x >= l.submitX && x < l.submitX+l.submitW {
+			if m.bindFocus && m.bindShown {
+				return Runtime
+			}
 			return m.submit()
 		}
 		if x >= l.backX && x < l.backX+l.backW {
@@ -77,6 +85,7 @@ func (m *Model) layout(th theme.Theme, cols, rows int) (layout, bool) {
 	muted := lipgloss.NewStyle().Foreground(th.Muted)
 	errStyle := lipgloss.NewStyle().Foreground(th.Error)
 	var body []string
+	bindLine := 0
 	l := layout{w: w}
 	add := func(text string) { body = append(body, " "+text) }
 	addLines := func(lines []string) {
@@ -143,8 +152,37 @@ func (m *Model) layout(th theme.Theme, cols, rows int) (layout, bool) {
 		if len(extra) > 0 {
 			body = append(body, "")
 		}
+		m.bindShown = false
+		if bind, ok := m.bindTarget(); ok {
+			name := providerTitle(bind)
+			text := "Bind this chat to '" + name + "'"
+			// Keep the row whole; a narrow window shows the key field only.
+			if ansi.StringWidth(text)+ansi.StringWidth(th.Glyphs.Pointer) <= inner-1 {
+				m.bindShown = true
+				// Keep a cell free on the right, so the sentence never
+				// touches the frame.
+				sentence := wrap(SignedInSentence(name), inner-2, 5)
+				for i := range sentence {
+					sentence[i] = muted.Render(sentence[i])
+				}
+				addLines(sentence)
+				body = append(body, "")
+				bindLine = len(body)
+				sel := -1
+				if m.bindFocus {
+					sel = 0
+				}
+				rows, _ := ui.ListRows(th, ui.ListOptions{
+					Items: []ui.ListItem{{Cols: []string{text}}}, Selected: sel, Width: inner - 1, Height: 1,
+				})
+				addLines(strings.Split(rows, "\n"))
+			}
+		}
+		if !m.bindShown {
+			m.bindFocus = false
+		}
 		body = append(body, " "+ui.Input(th, ui.InputOptions{
-			Value: string(m.key), Prompt: "key ", Width: inner - 1, Focused: m.stage == stageKey, Mask: true,
+			Value: string(m.key), Prompt: "key ", Width: inner - 1, Focused: m.stage == stageKey && !m.bindFocus, Mask: true,
 		}))
 		switch {
 		case m.stage == stageChecking:
@@ -171,6 +209,9 @@ func (m *Model) layout(th theme.Theme, cols, rows int) (layout, bool) {
 	l.h = h
 	l.x, l.y = max((cols-w)/2, 0), max((rows-h)/2, 0)
 	l.listTop = l.y + 1
+	if m.stage == stageKey && m.bindShown {
+		l.bindY = l.y + 1 + bindLine
+	}
 	if m.stage == stageKey {
 		plain := ansi.Strip(ui.KeyHints(th, m.hints(), inner-1))
 		l.hintY = l.y + len(body)
@@ -222,6 +263,9 @@ func (m *Model) title() string {
 func (m *Model) hints() []ui.Hint {
 	if m.stage == stageChecking {
 		return checkingHints
+	}
+	if m.stage == stageKey && m.bindFocus && m.bindShown {
+		return bindKeyHints
 	}
 	if provider, ok := m.Provider(); ok && provider.Runtime != "" {
 		return runtimeKeyHints
@@ -320,6 +364,7 @@ func providerDetail(p api.ProviderAuth, now time.Time) []string {
 var (
 	listHints       = []ui.Hint{{Key: "↑↓", Desc: "move"}, {Key: "enter", Desc: "choose"}, {Key: "esc", Desc: "close"}}
 	keyHints        = []ui.Hint{{Key: "enter", Desc: "check"}, {Key: "esc", Desc: "back"}}
+	bindKeyHints    = []ui.Hint{{Key: "enter", Desc: "bind"}, {Key: "esc", Desc: "back"}}
 	checkingHints   = []ui.Hint{{Key: "esc", Desc: "close"}}
 	runtimeKeyHints = []ui.Hint{{Key: "enter", Desc: "save key"}, {Key: "esc", Desc: "back"}}
 )

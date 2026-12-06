@@ -326,3 +326,82 @@ func TestLogoutSkipsNoKeyProvider(t *testing.T) {
 		t.Fatalf("sent %+v, want a logout for openai", req)
 	}
 }
+
+// bindAuthProviders is a direct Anthropic row and a signed-in Claude Code row.
+func bindAuthProviders() []api.ProviderAuth {
+	return []api.ProviderAuth{
+		{Name: "anthropic", Title: "Anthropic"},
+		{Name: "claude-code", Title: "Claude Code", Runtime: "claude-code",
+			SignIn: api.RuntimeStatusSignedIn, SignInAuth: "subscription"},
+	}
+}
+
+// sentRuntimeActions lists the runtime actions the session sent.
+func sentRuntimeActions(r *recorder) []string {
+	var out []string
+	for _, msg := range r.sent {
+		if req, ok := msg.(*api.RuntimeRequest); ok {
+			out = append(out, req.Action)
+		}
+	}
+	return out
+}
+
+// TestDirectChatNoKeyOffersClaudeCode: an idle direct chat's Anthropic key
+// stage shows the signed-in sentence and the bind row.
+func TestDirectChatNoKeyOffersClaudeCode(t *testing.T) {
+	m, _ := loginOpen(t, bindAuthProviders()...)
+	m.Update(press(tea.KeyEnter, 0, ""))
+	s := ansi.Strip(content(m))
+	for _, want := range []string{
+		"Your Snow connection 'Claude Code' is signed in.",
+		"Bind this chat to 'Claude Code'",
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("the key stage does not show %q:\n%s", want, s)
+		}
+	}
+}
+
+// TestBindOpensRuntimePickerOnly: the bind row opens the runtime picker for
+// the same pane and asks for the connection list. It sends no RuntimeUse.
+func TestBindOpensRuntimePickerOnly(t *testing.T) {
+	m, r := loginOpen(t, bindAuthProviders()...)
+	m.Update(press(tea.KeyEnter, 0, ""))
+	m.Update(press(tea.KeyEnter, 0, ""))
+	if m.authPick != nil {
+		t.Fatal("the login picker stayed open")
+	}
+	if m.runtimePick == nil || m.runtimePane != 2 {
+		t.Fatalf("runtime picker = %v, pane = %d; want the picker over pane 2", m.runtimePick, m.runtimePane)
+	}
+	actions := sentRuntimeActions(r)
+	listed, used := false, false
+	for _, action := range actions {
+		listed = listed || action == api.RuntimeList
+		used = used || action == api.RuntimeUse
+	}
+	if !listed || used {
+		t.Fatalf("runtime actions = %v, want a list and no use", actions)
+	}
+}
+
+// TestBindRowNeedsNoTurn: a chat with a turn gets no bind row.
+func TestBindRowNeedsNoTurn(t *testing.T) {
+	m, _ := chatScreen(t, 100, 30)
+	m.Update(&api.ChatSnapshot{Pane: 2, Agent: "c1", Conversation: "c1",
+		Model: "anthropic/claude-sonnet-5-5", Mode: "ask", State: api.ChatStateIdle, Turn: 1})
+	typeSlash(m, "/login")
+	m.Update(&api.AuthList{Providers: bindAuthProviders()})
+	if m.authPick == nil {
+		t.Fatal("/login did not open the login picker")
+	}
+	m.Update(press(tea.KeyEnter, 0, ""))
+	s := ansi.Strip(content(m))
+	if strings.Contains(s, "Bind this chat") || strings.Contains(s, "Your Snow connection") {
+		t.Fatalf("a chat with a turn offered a bind row:\n%s", s)
+	}
+	if m.runtimePick != nil {
+		t.Fatal("a chat with a turn opened the runtime picker")
+	}
+}
