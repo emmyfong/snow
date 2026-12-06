@@ -27,7 +27,7 @@ func Sort(sessions []api.SessionInfo) []api.SessionInfo {
 func Items(sessions []api.SessionInfo, now time.Time, g theme.Glyphs) []ui.ListItem {
 	items := make([]ui.ListItem, len(sessions))
 	for i, s := range sessions {
-		items[i] = ui.ListItem{Cols: []string{s.Name, State(s), Ago(now.Sub(s.LastUsed))}, Alert: needsYou(s, g)}
+		items[i] = ui.ListItem{Cols: []string{s.Name, State(s), ui.Ago(now.Sub(s.LastUsed))}, Alert: needsYou(s, g)}
 	}
 	return items
 }
@@ -54,21 +54,5 @@ func State(s api.SessionInfo) string {
 		return s.State + ", 1 client"
 	default:
 		return s.State + ", " + strconv.Itoa(s.Attached) + " clients"
-	}
-}
-
-// Ago says how long ago something happened, in the words a person uses.
-func Ago(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return "just now"
-	case d < time.Hour:
-		return strconv.Itoa(int(d.Minutes())) + "m ago"
-	case d < 24*time.Hour:
-		return strconv.Itoa(int(d.Hours())) + "h ago"
-	case d < 48*time.Hour:
-		return "yesterday"
-	default:
-		return strconv.Itoa(int(d.Hours()/24)) + " days ago"
 	}
 }

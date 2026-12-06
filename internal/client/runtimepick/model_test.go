@@ -4,21 +4,24 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
+	"github.com/emmyfong/snow/internal/client/authpick"
 	"github.com/emmyfong/snow/internal/client/picker"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
 var (
-	ready   = api.RuntimeConnection{ID: "k3j9qa7c2m", Name: "Claude Code", Auth: "subscription", Environment: "This machine", Status: "signed-in", Ready: true}
-	keyed   = api.RuntimeConnection{ID: "p0x7d3lw8e", Name: "Claude Code", Auth: "api-key", Environment: "This machine", Status: "key-saved"}
-	wsl     = api.RuntimeConnection{ID: "u2vb6t1yno", Name: "Claude Code", Auth: "subscription", Environment: "WSL Ubuntu", Status: "unknown"}
-	out     = api.RuntimeConnection{ID: "r5s8w2ehzk", Name: "Claude Code", Auth: "subscription", Environment: "WSL Ubuntu", Status: "signed-out"}
-	blocked = api.RuntimeConnection{ID: "b7c4f9q1ad", Name: "Claude Code", Auth: "api-key", Environment: "This machine", Status: "blocked",
+	checkedAt = time.Now().Add(-3 * time.Minute)
+	ready     = api.RuntimeConnection{ID: "k3j9qa7c2m", Name: "Claude Code", Auth: "subscription", Environment: "This machine", Status: "signed-in", Ready: true, CheckedAt: checkedAt}
+	keyed     = api.RuntimeConnection{ID: "p0x7d3lw8e", Name: "Claude Code", Auth: "api-key", Environment: "This machine", Status: "key-saved"}
+	wsl       = api.RuntimeConnection{ID: "u2vb6t1yno", Name: "Claude Code", Auth: "subscription", Environment: "WSL Ubuntu", Status: "unknown"}
+	out       = api.RuntimeConnection{ID: "r5s8w2ehzk", Name: "Claude Code", Auth: "subscription", Environment: "WSL Ubuntu", Status: "signed-out"}
+	blocked   = api.RuntimeConnection{ID: "b7c4f9q1ad", Name: "Claude Code", Auth: "api-key", Environment: "This machine", Status: "blocked",
 		Reason: "Your organization requires Claude subscription sign-in, and Claude Code refuses API keys."}
 )
 
@@ -66,26 +69,72 @@ func labels(m *Model) []string {
 	return out
 }
 
-// TestStatusWords: each state reads as itself. Ready is separate from
-// signed in, and unknown never reads as signed out.
-func TestStatusWords(t *testing.T) {
-	tests := []struct {
-		c    api.RuntimeConnection
-		want string
-	}{
-		{ready, "Signed in, ready"},
-		{api.RuntimeConnection{Auth: "subscription", Status: "signed-in"}, "Signed in"},
-		{keyed, "Key saved"},
-		{api.RuntimeConnection{Auth: "api-key", Status: "signed-out"}, "No key saved"},
-		{out, "Signed out"},
-		{blocked, "Blocked by policy"},
-		{wsl, "Not checked yet"},
-		{api.RuntimeConnection{Status: "unknown", Reason: "claude did not answer"}, "Status unknown"},
-	}
-	for _, tt := range tests {
-		if got := statusText(tt.c); got != tt.want {
-			t.Errorf("statusText(%+v) = %q, want %q", tt.c, got, tt.want)
+// TestRuntimeStatusNamesRoute: every status names its route and state for
+// both routes. The ready word follows the label, and unknown never reads as
+// signed out.
+func TestRuntimeStatusNamesRoute(t *testing.T) {
+	for _, auth := range []string{"subscription", "api-key"} {
+		route := "Claude plan"
+		if auth == "api-key" {
+			route = "API key"
 		}
+		type stateCase struct {
+			status string
+			state  string
+			ready  bool
+		}
+		tests := []stateCase{
+			{api.RuntimeStatusSignedIn, "signed in", false},
+			{api.RuntimeStatusSignedIn, "signed in, ready", true},
+			{api.RuntimeStatusKeySaved, "saved", false},
+			{api.RuntimeStatusKeySaved, "saved, ready", true},
+			{api.RuntimeStatusBlocked, "blocked", false},
+			{api.RuntimeStatusUnknown, "not checked", false},
+			{"", "not checked", false},
+		}
+		if auth == "api-key" {
+			tests = append(tests, stateCase{api.RuntimeStatusSignedOut, "none", false})
+		} else {
+			tests = append(tests, stateCase{api.RuntimeStatusSignedOut, "signed out", false})
+		}
+		for _, tt := range tests {
+			t.Run(route+" "+tt.status+" "+tt.state, func(t *testing.T) {
+				c := api.RuntimeConnection{Auth: auth, Status: tt.status, Ready: tt.ready}
+				want := route + ", " + tt.state
+				if got := statusText(c); got != want {
+					t.Fatalf("statusText = %q, want %q", got, want)
+				}
+				if tt.status != api.RuntimeStatusSignedIn && tt.status != api.RuntimeStatusKeySaved &&
+					strings.HasSuffix(statusText(c), "ready") {
+					t.Fatalf("a %q connection reads ready", tt.status)
+				}
+			})
+		}
+	}
+}
+
+// TestSignInSentence: a signed-in connection shows the exact sentence once,
+// with its own name, and says when it was checked.
+func TestSignInSentence(t *testing.T) {
+	now := time.Now()
+	c := api.RuntimeConnection{ID: "c1", Name: "Work", Auth: "subscription",
+		Status: api.RuntimeStatusSignedIn, CheckedAt: now.Add(-3 * time.Minute)}
+	want := "Your Snow connection 'Work' is signed in. It uses your Claude plan allowance. An API key bills per token."
+	lines := connectionDetail(c, now)
+	seen := 0
+	for _, line := range lines {
+		if line == want {
+			seen++
+		}
+	}
+	if seen != 1 {
+		t.Fatalf("the sentence appears %d times in %q, want once", seen, lines)
+	}
+	if !strings.Contains(strings.Join(lines, "\n"), "checked 3m ago") {
+		t.Fatalf("detail does not say when it was checked: %q", lines)
+	}
+	if got := authpick.SignedInSentence(c.Name); got != want {
+		t.Fatalf("SignedInSentence = %q, want %q", got, want)
 	}
 }
 

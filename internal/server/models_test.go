@@ -300,3 +300,32 @@ func TestChatWithoutModelRefusesMessages(t *testing.T) {
 		t.Fatalf("chat after the switch: %+v", got)
 	}
 }
+
+// TestModelListNoKey: the model list says which providers take no key, and
+// which have a saved key.
+func TestModelListNoKey(t *testing.T) {
+	opts, fake, _ := chatOptions(t)
+	fake.SetModels([]provider.Model{{ID: "model-1"}}, nil)
+	opts.Chat.ProviderStatuses = func() []api.ProviderModels {
+		return []api.ProviderModels{
+			{Name: "fake", Title: "Fake", Connected: true},
+			{Name: "local", Title: "Local", Connected: true, NoKey: true},
+		}
+	}
+	s := New(opts)
+	t.Cleanup(s.Close)
+	c := connect(t, s, 80, 24)
+
+	c.Send(&api.ModelListRequest{})
+	list := waitModels(t, c, func(l *api.ModelList) bool { return len(l.Providers) == 2 })
+	byName := map[string]api.ProviderModels{}
+	for _, p := range list.Providers {
+		byName[p.Name] = p
+	}
+	if local := byName["local"]; !local.NoKey || !local.Connected {
+		t.Fatalf("local = %+v, want a connected provider that takes no key", local)
+	}
+	if fake := byName["fake"]; fake.NoKey || !fake.Connected {
+		t.Fatalf("fake = %+v, want a connected provider with a key", fake)
+	}
+}

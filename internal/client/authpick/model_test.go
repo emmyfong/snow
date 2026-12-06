@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -253,15 +254,27 @@ func TestKeyStageShowsTheEnvironmentKey(t *testing.T) {
 	}
 }
 
-// TestLoginPickerGolden draws the provider list, the key field, and a
-// refused key.
+// TestLoginPickerGolden draws the provider list with a Claude Code row, the
+// key field, and a refused key.
 func TestLoginPickerGolden(t *testing.T) {
 	th := theme.Default()
-	t.Run("List", func(t *testing.T) {
-		m := open(t)
-		box, _, _ := m.View(th, 80, 24)
-		golden.RequireEqual(t, box)
-	})
+	list := func() *Model {
+		m := New()
+		m.SetList([]api.ProviderAuth{
+			{Name: "anthropic", Title: "Anthropic", Connected: true},
+			{Name: "openai", Title: "OpenAI", Connected: true},
+			{Name: "claude-code", Title: "Claude Code", Runtime: "claude-code",
+				SignIn: api.RuntimeStatusSignedIn, SignInAuth: "subscription",
+				SignInAt: time.Now().Add(-3 * time.Minute)},
+		})
+		return m
+	}
+	for _, size := range []struct{ cols, rows int }{{80, 24}, {120, 40}} {
+		t.Run(fmt.Sprintf("List_%dx%d", size.cols, size.rows), func(t *testing.T) {
+			box, _, _ := list().View(th, size.cols, size.rows)
+			golden.RequireEqual(t, box)
+		})
+	}
 	t.Run("Key", func(t *testing.T) {
 		m := open(t)
 		m.Key(key(tea.KeyEnter))

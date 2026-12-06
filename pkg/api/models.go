@@ -28,6 +28,9 @@ type ProviderModels struct {
 	Name      string `json:"name"` // the provider's part of a model name, for example "anthropic"
 	Title     string `json:"title,omitempty"`
 	Connected bool   `json:"connected,omitempty"` // whether a key is saved
+	// NoKey says the provider takes no key, such as a local server. It
+	// counts as connected.
+	NoKey bool `json:"noKey,omitempty"`
 	// Models is empty until the server fetched the list. A provider with
 	// Err set may still show the models it knew before the error.
 	Models []ModelInfo `json:"models"`

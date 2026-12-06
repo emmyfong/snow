@@ -2,6 +2,7 @@ package authpick
 
 import (
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -197,11 +198,12 @@ func (m *Model) providerList(th theme.Theme, width, height int) (string, []int) 
 	if len(m.providers) == 0 {
 		return "", nil
 	}
+	now := time.Now()
 	items := make([]ui.ListItem, len(m.providers))
 	for i, p := range m.providers {
-		items[i] = ui.ListItem{Cols: []string{providerTitle(p), status(p)}}
+		items[i] = ui.ListItem{Cols: []string{providerTitle(p), status(p)}, Detail: providerDetail(p, now)}
 	}
-	return ui.ListRows(th, ui.ListOptions{Items: items, Selected: m.selected, Width: width, Height: height})
+	return ui.ListRows(th, ui.ListOptions{Items: items, Selected: m.selected, Width: width, MaxItems: height})
 }
 
 // title is the box's top edge.
@@ -256,22 +258,63 @@ func providerTitle(p api.ProviderAuth) string {
 	return p.Name
 }
 
-// status says where a provider's key comes from, or why it has none.
+// status names a provider's route and state, or why its key is missing.
 func status(p api.ProviderAuth) string {
 	switch {
 	case p.Runtime != "":
-		return "subscription or API key"
+		if p.SignIn == "" {
+			return "subscription or API key"
+		}
+		return routeWord(p.SignInAuth) + ", " + signInState(p.SignIn)
 	case p.NoKey:
 		return "no key needed"
 	case p.Err != "":
 		return "error"
-	case p.Source != "":
-		return p.Source
-	case p.Connected:
-		return "connected"
+	case p.Source != "" || p.Connected:
+		return "API key, saved"
 	default:
-		return "no key"
+		return "API key, none"
 	}
+}
+
+// routeWord names a Snow connection's route.
+func routeWord(auth string) string {
+	if auth == "api-key" {
+		return "API key"
+	}
+	return "Claude plan"
+}
+
+// signInState is the word for a stored check on the login row.
+func signInState(signIn string) string {
+	switch signIn {
+	case api.RuntimeStatusSignedIn:
+		return "signed in"
+	case api.RuntimeStatusSignedOut:
+		return "signed out"
+	case api.RuntimeStatusKeySaved:
+		return "saved"
+	case api.RuntimeStatusBlocked:
+		return "blocked"
+	default:
+		return "not checked"
+	}
+}
+
+// providerDetail says when a Claude Code row was checked and, when it is
+// signed in, which route pays for it.
+func providerDetail(p api.ProviderAuth, now time.Time) []string {
+	if p.Runtime == "" || p.SignIn == "" {
+		return nil
+	}
+	var out []string
+	if !p.SignInAt.IsZero() {
+		out = append(out, "checked "+ui.Ago(now.Sub(p.SignInAt)))
+	}
+	if p.SignIn == api.RuntimeStatusSignedIn {
+		out = append(out, SignedInSentence(providerTitle(p)))
+	}
+	return out
 }
 
 var (

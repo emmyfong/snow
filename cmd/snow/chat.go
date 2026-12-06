@@ -70,7 +70,7 @@ func chatOptions(cfg config.Config) (*server.ChatOptions, error) {
 			statuses := signin.Statuses(ps, keys)
 			out := make([]api.ProviderModels, len(statuses))
 			for i, s := range statuses {
-				out[i] = api.ProviderModels{Name: s.Provider.Name, Title: s.Provider.Title, Connected: s.Connected()}
+				out[i] = api.ProviderModels{Name: s.Provider.Name, Title: s.Provider.Title, Connected: s.Connected(), NoKey: s.Provider.NoKey}
 			}
 			return out
 		},

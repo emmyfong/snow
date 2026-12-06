@@ -14,24 +14,6 @@ func info(name string, ago time.Duration, attached int) api.SessionInfo {
 	return api.SessionInfo{Name: name, State: api.StateRunning, Attached: attached, LastUsed: base.Add(-ago)}
 }
 
-func TestAgo(t *testing.T) {
-	tests := []struct {
-		d    time.Duration
-		want string
-	}{
-		{10 * time.Second, "just now"},
-		{5 * time.Minute, "5m ago"},
-		{3 * time.Hour, "3h ago"},
-		{30 * time.Hour, "yesterday"},
-		{100 * time.Hour, "4 days ago"},
-	}
-	for _, tt := range tests {
-		if got := Ago(tt.d); got != tt.want {
-			t.Errorf("Ago(%v) = %q, want %q", tt.d, got, tt.want)
-		}
-	}
-}
-
 func TestState(t *testing.T) {
 	tests := []struct {
 		attached int

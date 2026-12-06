@@ -12,6 +12,9 @@ import (
 // that starts a group.
 type ListItem struct {
 	Cols []string
+	// Detail is extra muted text under the row, one paragraph per string.
+	// It wraps to the width, and a click on it selects the item.
+	Detail []string
 	// Heading draws the row as a muted section title, with no columns and
 	// no selection mark. It comes before the first item of its group.
 	Heading string
@@ -27,6 +30,9 @@ type ListOptions struct {
 	Selected int // index of the highlighted row; out of range means none
 	Width    int
 	Height   int // rows shown; 0 shows them all
+	// MaxItems caps how many items are shown, even when Height has room
+	// for more. 0 shows every item that fits.
+	MaxItems int
 	// Clip is drawn at the end of a row that is cut to fit, for example "…".
 	// Empty cuts without a mark.
 	Clip string
@@ -63,11 +69,26 @@ func ListRows(th theme.Theme, o ListOptions) (view string, rows []int) {
 			widths[i] = max(widths[i], ansi.StringWidth(c))
 		}
 	}
-	first, last := ListWindow(len(o.Items), o.Selected, o.Height)
+	blank := strings.Repeat(" ", ansi.StringWidth(g.Pointer))
+	// One cell stays free on the right, so detail text never touches the frame.
+	detailWidth := max(o.Width-ansi.StringWidth(g.Pointer)-1, 1)
+	heights := make([]int, len(o.Items))
+	details := make([][]string, len(o.Items))
+	for i, it := range o.Items {
+		heights[i] = 1
+		for _, para := range it.Detail {
+			details[i] = append(details[i], strings.Split(ansi.Wrap(para, detailWidth, ""), "\n")...)
+		}
+		// One item must fit the height, so its own detail is cut first.
+		if o.Height > 0 && len(details[i]) > o.Height-1 {
+			details[i] = details[i][:max(o.Height-1, 0)]
+		}
+		heights[i] += len(details[i])
+	}
+	first, last := listWindow(heights, o.Selected, o.Height, o.MaxItems)
 	selected := lipgloss.NewStyle().Foreground(th.SelectionFG).Background(th.Selection).Bold(true)
 	alertStyle := lipgloss.NewStyle().Foreground(th.PromptFG).Background(th.PromptBG).Bold(true)
 	muted := lipgloss.NewStyle().Foreground(th.Muted)
-	blank := strings.Repeat(" ", ansi.StringWidth(g.Pointer))
 	lines := make([]string, 0, last-first)
 	rows = make([]int, 0, last-first)
 	for i := first; i < last; i++ {
@@ -113,8 +134,45 @@ func ListRows(th theme.Theme, o ListOptions) (view string, rows []int) {
 		}
 		lines = append(lines, row)
 		rows = append(rows, i)
+		for _, text := range details[i] {
+			line := ansi.Truncate(blank+muted.Render(text), o.Width, o.Clip)
+			line += strings.Repeat(" ", o.Width-ansi.StringWidth(line))
+			lines = append(lines, line)
+			rows = append(rows, i)
+		}
 	}
 	return strings.Join(lines, "\n"), rows
+}
+
+// listWindow picks the first and last items to draw, keeping the selected
+// item visible within height lines and maxItems items. Detail lines count
+// toward the height.
+func listWindow(heights []int, selected, height, maxItems int) (first, last int) {
+	n := len(heights)
+	if n == 0 {
+		return 0, 0
+	}
+	selected = min(max(selected, 0), n-1)
+	limit := n
+	if maxItems > 0 && maxItems < limit {
+		limit = maxItems
+	}
+	if height <= 0 && limit == n {
+		return 0, n
+	}
+	first, last = selected, selected+1
+	items, lines := 1, heights[selected]
+	for first > 0 && items < limit && (height <= 0 || lines+heights[first-1] <= height) {
+		first--
+		items++
+		lines += heights[first]
+	}
+	for last < n && items < limit && (height <= 0 || lines+heights[last] <= height) {
+		lines += heights[last]
+		last++
+		items++
+	}
+	return first, last
 }
 
 // ListWindow returns the first and last item indexes List shows for a list

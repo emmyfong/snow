@@ -88,7 +88,9 @@ func (m *Model) layout(th theme.Theme, cols, rows int) (layout, bool) {
 		return layout{}, false
 	}
 	inner := w - 2
-	leftW := min(max(inner/3, 16), 26)
+	// The provider column fits a route label on one row, and yields space
+	// to the model column in a narrow window.
+	leftW := min(max(inner/3, 28), inner-13)
 	// The leading and trailing cell keep the rows off the frame.
 	rightW := inner - leftW - 3
 	if rightW < 10 {
@@ -198,12 +200,14 @@ func (m *Model) providerItems() []ui.ListItem {
 		switch {
 		case p.Refreshing:
 			status = "loading"
-		case !p.Connected:
-			status = "no key"
+		case !m.noSave && !p.Connected:
+			status = "API key, none"
 		case p.Status == api.GatewayStarting:
 			status = "starting"
 		case p.Status == api.GatewayFailed || p.Err != "":
 			status = "error"
+		case !m.noSave && !p.NoKey:
+			status = "API key, saved"
 		}
 		if status != "" {
 			title += " (" + status + ")"

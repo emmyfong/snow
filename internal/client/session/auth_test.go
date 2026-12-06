@@ -76,7 +76,7 @@ func TestLoginPicker(t *testing.T) {
 		t.Fatal("/login did not ask for the key state")
 	}
 	s := ansi.Strip(content(m))
-	for _, want := range []string{"Log in", "Anthropic", "OS credential store", "OpenAI", "no key"} {
+	for _, want := range []string{"Log in", "Anthropic", "API key, saved", "OpenAI", "API key, none"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the picker does not show %q:\n%s", want, s)
 		}

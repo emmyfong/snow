@@ -61,11 +61,19 @@ func (m *Model) SetDetail(detail string) { m.detail = detail }
 // SetRows replaces the rows; each row is its columns, left to right. The
 // selection stays on its index, kept in range.
 func (m *Model) SetRows(rows [][]string) {
-	m.items = make([]ui.ListItem, len(rows))
+	items := make([]ui.ListItem, len(rows))
 	for i, cols := range rows {
-		m.items[i] = ui.ListItem{Cols: cols}
+		items[i] = ui.ListItem{Cols: cols}
 	}
-	m.sel = min(m.sel, max(len(rows)-1, 0))
+	m.SetItems(items)
+}
+
+// SetItems replaces the rows with ready-made items. Each item's columns are
+// its cells and its Detail is extra muted text under the row. The selection
+// stays on its index, kept in range.
+func (m *Model) SetItems(items []ui.ListItem) {
+	m.items = append([]ui.ListItem(nil), items...)
+	m.sel = min(m.sel, max(len(items)-1, 0))
 }
 
 // Select moves the selection to row i, kept in range.
@@ -133,18 +141,22 @@ func (m *Model) layout(th theme.Theme, cols, rows int) (layout, bool) {
 	if rows < chrome+extra+1 {
 		detail, extra = nil, 0
 	}
-	n := min(max(len(m.items), 1), maxRows, rows-chrome-extra)
-	h := n + chrome + extra
-	x, y := max((cols-w)/2, 0), max((rows-h)/2, 0)
 	var list string
 	var index []int
+	n := 1
 	if len(m.items) == 0 {
 		line := " " + lipgloss.NewStyle().Foreground(th.Muted).Render(m.note)
-		list = line + strings.Repeat("\n", n-1)
+		list = line
 	} else {
-		list, index = ui.ListRows(th, ui.ListOptions{Items: m.items, Selected: m.sel, Width: inner - 1, Height: n})
+		list, index = ui.ListRows(th, ui.ListOptions{
+			Items: m.items, Selected: m.sel, Width: inner - 1,
+			Height: rows - chrome - extra, MaxItems: maxRows,
+		})
 		list = indent(list)
+		n = strings.Count(list, "\n") + 1
 	}
+	h := n + chrome + extra
+	x, y := max((cols-w)/2, 0), max((rows-h)/2, 0)
 	body := list + "\n\n " + ui.KeyHints(th, m.hints, inner-1)
 	if len(detail) > 0 {
 		body = strings.Join(detail, "\n") + "\n\n" + body

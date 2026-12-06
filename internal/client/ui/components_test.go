@@ -125,6 +125,61 @@ func TestListHeadingsAndRows(t *testing.T) {
 	}
 }
 
+func TestListShowsDetailUnderItsRow(t *testing.T) {
+	th := theme.Default()
+	items := []ListItem{
+		{Cols: []string{"Claude Code"}, Detail: []string{"signed in with your plan"}},
+		{Cols: []string{"Add a connection"}},
+	}
+	out, rows := ListRows(th, ListOptions{Items: items, Selected: 1, Width: 20})
+	lines := strings.Split(ansi.Strip(out), "\n")
+	if len(rows) != len(lines) {
+		t.Fatalf("%d rows for %d lines", len(rows), len(lines))
+	}
+	add := -1
+	for i, line := range lines {
+		if ansi.StringWidth(line) != 20 {
+			t.Fatalf("line %q is %d cells, want 20", line, ansi.StringWidth(line))
+		}
+		if strings.Contains(line, "Add a connection") {
+			add = i
+		}
+	}
+	if add < 2 || !strings.Contains(lines[0], "Claude Code") || !strings.Contains(strings.Join(lines[1:add], "\n"), "plan") {
+		t.Fatalf("ListRows =\n%s", ansi.Strip(out))
+	}
+	for i := 0; i < add; i++ {
+		if rows[i] != 0 {
+			t.Fatalf("row %d maps to item %d, want the first item", i, rows[i])
+		}
+	}
+	if rows[add] != 1 {
+		t.Fatalf("row %d maps to item %d, want the second item", add, rows[add])
+	}
+}
+
+func TestListDetailCapsItemsAndLines(t *testing.T) {
+	th := theme.Default()
+	items := []ListItem{
+		{Cols: []string{"first"}, Detail: []string{"one", "two", "three"}},
+		{Cols: []string{"second"}},
+	}
+	// MaxItems keeps the extra item out even with room for it.
+	out, rows := ListRows(th, ListOptions{Items: items, MaxItems: 1, Width: 20})
+	if strings.Contains(ansi.Strip(out), "second") || len(rows) != 4 {
+		t.Fatalf("MaxItems result:\n%s\nrows = %v", ansi.Strip(out), rows)
+	}
+	// A height that fits the row leaves it one detail line.
+	out, rows = ListRows(th, ListOptions{Items: items, Height: 2, Width: 20})
+	lines := strings.Split(ansi.Strip(out), "\n")
+	if len(lines) != 2 || strings.Contains(lines[1], "two") {
+		t.Fatalf("tight height result:\n%s", ansi.Strip(out))
+	}
+	if len(rows) != 2 || rows[0] != 0 || rows[1] != 0 {
+		t.Fatalf("rows = %v, want both lines on the first item", rows)
+	}
+}
+
 func TestListWindow(t *testing.T) {
 	tests := []struct{ n, selected, height, first, last int }{
 		{5, 0, 0, 0, 5},
