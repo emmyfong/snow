@@ -26,6 +26,7 @@ internal/client/
   modepick/      the approval mode picker (`/mode`)
   layoutpick/    the layout preset picker (`/layout`, `Ctrl+b Space`, the pane menu): the presets of api.LayoutPresets
   kindpick/      the pane kind picker (`/open`, `Ctrl+b O`, the pane menu): the kinds from api.PaneKinds, the ones the window has marked; a kind the client cannot draw shows `session/unknownpane.go`
+  movepick/      the two-step pane move picker: choose a pane or the whole window, then a side or swap
   resumepick/    the past-conversation picker (`/resume`; `Ctrl+a` toggles every folder)
   convrow/       the cells of one past-conversation row (`convrow.Columns`): the resume picker and an empty chat's list of recent conversations share it
   modelpick/     the model and effort picker (`/model`)
@@ -105,6 +106,8 @@ Each entry: name, exact signature, one line of use, and notable options.
 | PaneView | `PaneView(lines []string, width, height int) string` | Draws a pane's styled rows into exactly width by height cells: cuts long rows, pads short ones, blanks missing ones. No chrome, so no theme. |
 | Window | `Window(th theme.Theme, o WindowOptions) string` | Draws panes and borders in exactly `Width` by `Height` cells. `WindowPane` carries its rectangle, lines, name, kind, focus, and driven state. Pane names use the top border; only the focused pane shows buttons. Focused borders use `FocusBorder`; driven borders use `Accent`. |
 | PaneButtons | `PaneButtons(panes []WindowPane, width, height int) []PaneButton` | Returns the focused pane's model, zoom, and close hit targets. Model applies only to chat panes. Narrow panes retain close. Each target carries `Action`, `X`, `Y`, and `W`; drawing and clicks use the same geometry. Replaces CloseCell. |
+| PaneGrips | `PaneGrips(panes []WindowPane, width, height int) []PaneGrip` | Returns a cell for each pane with room in its header. `Index` names the pane and `X` and `Y` locate the cell. Drawing and hit testing use the same header run. |
+| DropZone | `DropZone(th theme.Theme, o DropZoneOptions) string` | Draws the colored preview and its centered label at exactly `Width` by `Height` cells. The no-color preview uses a text frame. Place it with Overlay. |
 | StatusBar | `StatusBar(th theme.Theme, o StatusOptions) string` | Draws the quiet bottom status line with session, focused folder, and right-side needs-you count. The status line shows session messages and notices. A pane with its own status row, such as the git pane, shows its messages there. `StatusOptions.Mode` keeps a pane state such as scroll mode at its right end; the session and folder give way to it first, and it is cut only when it alone is wider than the line. A prompt replaces the line and keeps the mode text; hints appear only during a prompt. Uses the theme bar colors. Window tabs and their hit targets belong to WindowBar. |
 | Popup | `Popup(th theme.Theme, o PopupOptions) string` | A framed list exactly `Width` wide: `Title` in the top edge, one row per `Items` entry, `Selected` marked `>` and highlighted; optional `Hints[i]` sits right-aligned and muted at the end of row i (a shortcut), and is dropped when it would touch its item. Nothing below 4 cells. |
 | CopyView | `CopyView(th theme.Theme, o CopyViewOptions) string` | Draws a pane's history in copy mode into exactly `Width` by `Height` cells: `Lines` cut or padded as `PaneView` does; `Highlights` (`Row`, `Col`, `Len`, `Kind`) painted over them, where a later kind covers an earlier one (`HighlightMatch` in `MatchFG`/`MatchBG`, `HighlightCurrent` in `CurrentFG`/`CurrentBG`, `HighlightSelected` in `SelectedFG`/`SelectedBG`); and `Indicator` (for example `[12/5000]`) in `IndicatorFG`/`IndicatorBG` over the right end of the first row. |
@@ -137,7 +140,7 @@ Catppuccin Mocha, OpenCode, and Clay (inspired by Claude Code; the name may
 not be used).
 
 - Color tokens: default `Background` and `Text`, `Border`, `FocusBorder`, `BarFG`, `BarBG`, `TabActive`,
-  `TabActiveBG`, `Accent`, `Muted`, `Success`, `Error` (a strip background),
+  `TabActiveBG`, `DropZone` with `DropZoneFG`, `Accent`, `Muted`, `Success`, `Error` (a strip background),
   `ErrorFG`, `PromptFG`, `PromptBG`, `Selection` with `SelectionFG` (black
   or white for contrast), and copy mode's
   `IndicatorFG`/`IndicatorBG`, `MatchFG`/`MatchBG`, `CurrentFG`/`CurrentBG`,
@@ -148,7 +151,8 @@ not be used).
   current-match pairs itself; matches reuse the prompt colors and the
   selection reuses the list selection.
 - `Glyphs`: border lines, junctions, corners, the zoom marker, the active-tab
-  mark, the session brackets, the close mark (`Close`), the list pointer, the
+  mark, the session brackets, the close mark (`Close`), the one-cell pane grip
+  (`Move`, an ASCII colon on terminals without color), the list pointer, the
   text caret, the spinner frames, the collapsed and expanded markers of a
   tool call, the `Checked`, `Unchecked`, and `Working` marks of a
   multi-select option and a task, and the agent marks `AgentIdle`,

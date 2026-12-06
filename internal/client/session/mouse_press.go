@@ -9,7 +9,14 @@ import (
 
 func (m *Model) mousePress(ev tea.Mouse) tea.Cmd {
 	if ev.Button == tea.MouseLeft {
-		for _, b := range ui.PaneButtons(m.windowPanes(), m.cols, m.windowRows()) {
+		panes := m.paneFrames()
+		for _, grip := range ui.PaneGrips(panes, m.cols, m.windowRows()) {
+			if ev.X == grip.X && ev.Y-m.areaTop() == grip.Y {
+				m.startMove(m.shown().Panes[grip.Index].ID, ev.X, ev.Y)
+				return nil
+			}
+		}
+		for _, b := range ui.PaneButtons(panes, m.cols, m.windowRows()) {
 			if ev.Y-m.areaTop() == b.Y && ev.X >= b.X && ev.X < b.X+b.W {
 				return m.run(b.Action, tea.Key{})
 			}

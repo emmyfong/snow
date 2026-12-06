@@ -20,7 +20,7 @@ type Item struct {
 }
 
 // paneActions are the actions the pane menu offers, in order.
-var paneActions = []string{"split-right", "split-down", "new-claude", "new-agent", "open-pane", "zoom", "even-out", "layout-picker", "new-window", "rename-window", "close-pane", "close-window", "sessions", "choose-agent", "inbox", "command-prompt", "detach"}
+var paneActions = []string{"split-right", "split-down", "new-claude", "new-agent", "open-pane", "zoom", "even-out", "layout-picker", "move-pane", "new-window", "rename-window", "close-pane", "close-window", "sessions", "choose-agent", "inbox", "command-prompt", "detach"}
 
 type rowSpec struct{ label, action string }
 

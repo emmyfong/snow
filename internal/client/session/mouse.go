@@ -67,16 +67,33 @@ func (m *Model) mouseMsg(msg tea.MouseMsg) tea.Cmd {
 		m.endPrefix()
 		// A release can be lost, so every press starts clean.
 		m.drag, m.grab, m.dragFrom, m.ownPress = nil, nil, nil, nil
+		if m.move != nil {
+			m.move = nil
+			return nil
+		}
 		return m.mousePress(ev)
 	case tea.MouseMotionMsg:
+		if m.move != nil {
+			if ev.Button == tea.MouseLeft {
+				m.moveMotion(ev.X, ev.Y)
+			}
+			return nil
+		}
 		if m.dragFrom != nil && ev.Button == tea.MouseLeft {
 			return m.dragToCopy(ev)
 		}
 		m.mouseMotion(ev)
 	case tea.MouseReleaseMsg:
+		if m.move != nil {
+			m.finishMove(ev)
+			return nil
+		}
 		m.dragFrom = nil
 		return m.mouseRelease(ev)
 	case tea.MouseWheelMsg:
+		if m.move != nil {
+			return nil
+		}
 		return m.mouseWheel(ev)
 	}
 	return nil
@@ -120,6 +137,7 @@ func (m *Model) hit(x, y int) mouse.Hit {
 // syncDrag keeps a border drag in step with a new layout and ends it when
 // its panes are gone.
 func (m *Model) syncDrag() {
+	m.syncMove()
 	if m.drag == nil {
 		return
 	}

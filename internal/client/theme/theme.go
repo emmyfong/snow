@@ -49,6 +49,8 @@ type Theme struct {
 	Added       color.Color // lines a change adds; on the terminal's background
 	Modified    color.Color // a modified change; on the terminal's background
 	Removed     color.Color // lines a change removes; on the terminal's background
+	DropZone    color.Color // the pane drop preview fill
+	DropZoneFG  color.Color // text on the pane drop preview
 	Glyphs      Glyphs
 }
 
@@ -84,6 +86,7 @@ type Glyphs struct {
 	Driven string
 	// Model, Zoom, and Close mark the focused pane actions and the shown window tab close. One cell each.
 	Model, Zoom, Close string
+	Move               string // the one-cell pane move grip
 }
 
 // Default returns the default theme, Frost.
@@ -106,7 +109,7 @@ func defaultGlyphs() Glyphs {
 		Checked: "[x]", Unchecked: "[ ]", Working: "[>]",
 		AgentIdle: "○", AgentWorking: "◐", AgentNeedsYou: "●",
 		Driven: "✎",
-		Model:  "▾", Zoom: "⤢", Close: "✕",
+		Model:  "▾", Zoom: "⤢", Close: "✕", Move: "≡",
 	}
 }
 
@@ -128,6 +131,8 @@ func (t Theme) Resolve() Theme {
 	fill(&t.TabActive, d.TabActive)
 	fill(&t.TabActiveBG, d.TabActiveBG)
 	fill(&t.Accent, d.Accent)
+	fill(&t.DropZone, d.DropZone)
+	fill(&t.DropZoneFG, t.TabActive)
 	fill(&t.Muted, d.Muted)
 	fill(&t.Success, d.Success)
 	fill(&t.Error, d.Error)
@@ -157,6 +162,9 @@ func (t Theme) Resolve() Theme {
 	if t.Glyphs == (Glyphs{}) {
 		t.Glyphs = d.Glyphs
 	}
+	if t.Glyphs.Move == "" {
+		t.Glyphs.Move = d.Glyphs.Move
+	}
 	return t
 }
 
@@ -166,6 +174,7 @@ func (t Theme) colors() map[string]color.Color {
 		"Background": t.Background, "Text": t.Text,
 		"Border": t.Border, "FocusBorder": t.FocusBorder, "BarFG": t.BarFG, "BarBG": t.BarBG,
 		"TabActive": t.TabActive, "TabActiveBG": t.TabActiveBG, "Accent": t.Accent, "Muted": t.Muted,
+		"DropZone": t.DropZone, "DropZoneFG": t.DropZoneFG,
 		"Success": t.Success, "Error": t.Error, "ErrorFG": t.ErrorFG, "PromptFG": t.PromptFG, "PromptBG": t.PromptBG,
 		"Selection": t.Selection, "SelectionFG": t.SelectionFG, "IndicatorFG": t.IndicatorFG, "IndicatorBG": t.IndicatorBG,
 		"MatchFG": t.MatchFG, "MatchBG": t.MatchBG, "CurrentFG": t.CurrentFG, "CurrentBG": t.CurrentBG,

@@ -8,13 +8,21 @@ import (
 // key handles one key press: the prefix, a command after the prefix, or a
 // key for the pane.
 func (m *Model) key(k tea.Key) tea.Cmd {
+	if m.move != nil && k.Code == tea.KeyEscape {
+		m.move = nil
+		return nil
+	}
 	// A prefix that types a character, such as `, stays text in a popup.
 	if m.keys.IsPrefix(k) && !m.prefixed && k.Text == "" {
 		if cmd, ok := m.closePopups(); ok {
 			return tea.Batch(cmd, m.startPrefix(k))
 		}
 	}
-	return m.dispatch(k)
+	cmd := m.dispatch(k)
+	if m.move != nil && m.modal() {
+		m.move = nil
+	}
+	return cmd
 }
 
 // dispatch sends k to the open popup or mode, the prefix, or the pane.

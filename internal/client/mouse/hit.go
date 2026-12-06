@@ -49,15 +49,15 @@ type Span struct {
 	X, W int
 }
 
-// TabSpan is the columns a window's tab covers in the status bar.
+// TabSpan is a run of columns for a window tab passed to HitTest.
 type TabSpan struct {
 	Index int // the window index
 	X, W  int
 }
 
 // HitTest says what lies under cell x, y of a screen of cols by rows cells.
-// The last row is the status bar: the session name at session, the window
-// tabs, and Bar elsewhere. Panes cover the rows above it. Cells in the panes'
+// The last row reports the supplied session and tab spans, or Bar. The
+// session screen tests its top window bar separately. Panes cover earlier rows. Cells in the panes'
 // area that no pane covers are borders. A client larger than the session
 // leaves blank cells beyond the panes, which are None.
 func HitTest(panes []api.PaneInfo, session Span, tabs []TabSpan, x, y, cols, rows int) Hit {

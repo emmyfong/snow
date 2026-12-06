@@ -93,7 +93,7 @@ type paneDecoration struct {
 func (g *grid) paneDecorations(th theme.Theme, panes []WindowPane) []paneDecoration {
 	buttons := g.paneButtons(panes)
 	var decorations []paneDecoration
-	for _, p := range panes {
+	for i, p := range panes {
 		segments := g.topSegments(p)
 		if len(segments) == 0 {
 			continue
@@ -102,6 +102,20 @@ func (g *grid) paneDecorations(th theme.Theme, panes []WindowPane) []paneDecorat
 		if end-start >= 3 {
 			start++
 			end--
+		}
+		if grip, ok := paneGrip(i, p.Y-1, segments); ok {
+			color := th.Border
+			switch {
+			case p.Driven:
+				color = th.Accent
+			case p.Focused:
+				color = th.FocusBorder
+			}
+			glyph := ansi.Truncate(PlainLine(th.Glyphs.Move), 1, "")
+			glyph += strings.Repeat(" ", 1-ansi.StringWidth(glyph))
+			decorations = append(decorations, paneDecoration{x: grip.X, y: grip.Y, w: 1,
+				text: lipgloss.NewStyle().Foreground(color).Render(glyph)})
+			start = grip.X + 1
 		}
 		for _, b := range buttons {
 			if b.Y == p.Y-1 && b.X >= start && b.X < end {

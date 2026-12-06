@@ -81,6 +81,7 @@ func TestTokensDownsample(t *testing.T) {
 				"untracked word": {th.Muted, th.Background},
 				"status bar":     {th.BarFG, th.BarBG},
 				"active tab":     {th.TabActive, th.TabActiveBG},
+				"drop preview":   {th.DropZoneFG, th.DropZone},
 				"question":       {th.PromptFG, th.PromptBG},
 				"error":          {th.ErrorFG, th.Error},
 				"position":       {th.IndicatorFG, th.IndicatorBG},
@@ -262,6 +263,23 @@ func TestTextOnKnownPaintedBackground(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+func TestGlyphMoveIsOneCell(t *testing.T) {
+	for _, th := range Builtin() {
+		if w := ansi.StringWidth(th.Glyphs.Move); w != 1 {
+			t.Errorf("%s move glyph %q has width %d", th.Name, th.Glyphs.Move, w)
+		}
+	}
+}
+
+func TestMoveGlyphFallsBackWithoutColor(t *testing.T) {
+	for _, p := range []colorprofile.Profile{colorprofile.NoTTY, colorprofile.ASCII} {
+		glyph := Default().For(p).Glyphs.Move
+		if len(glyph) != 1 || glyph[0] >= 128 || ansi.StringWidth(glyph) != 1 {
+			t.Errorf("%v move glyph %q is not one ASCII cell", p, glyph)
 		}
 	}
 }

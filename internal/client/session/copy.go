@@ -33,6 +33,7 @@ func (m *Model) enterCopyOn(id int) bool {
 		o.Screen = append([]string(nil), st.lines...)
 		o.CursorX, o.CursorY = st.cursor.X, st.cursor.Y
 	}
+	m.move = nil
 	m.copy = copymode.New(o)
 	return true
 }
