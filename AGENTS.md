@@ -95,13 +95,15 @@ cmd/snow/            the binary; thin wiring only
 internal/<pillar>/   product code, one package per concern:
                      term, layout, shell, transport, server, client,
                      store, config, provider, credential, signin,
-                     convstore, msgstore, usage, agent, tool, claudecode, clauderuntime,
+                     convstore, msgstore, usage, eval, agent, tool, claudecode, clauderuntime,
                      gateway, notify,
                      mcp, worktree, git, later: skills, gate, editor
 pkg/api/             the only public package: API types for other clients
 ```
 
 - One folder is one package. Tests sit beside the code (`x_test.go`).
+- `internal/eval` holds evaluation fixtures, checkers, trials, and reports. It
+  is test support: production code does not import it.
 - Platform code uses filename suffixes (`_windows.go`, `_unix.go`), not runtime
   checks. Go treats `_windows.go` and `_linux.go` as build constraints, but not
   `_unix.go`: start every `_unix.go` file with `//go:build !windows`.
