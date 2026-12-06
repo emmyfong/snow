@@ -85,6 +85,15 @@ func TestButtonClickSendsKey(t *testing.T) {
 	}
 }
 
+func TestGitMenuPreviewsFile(t *testing.T) {
+	m := actionModel("unstaged", 80, 24)
+	k, ok := m.MenuKey("o")
+	if !ok {
+		t.Fatal("missing Open in viewer action")
+	}
+	wantAction(t, m.Key(k), api.GitActOpenViewer, map[string]string{api.ArgGitPath: "README.md"})
+}
+
 func TestButtonRowNarrow(t *testing.T) {
 	for _, width := range []int{22, 30, 80} {
 		m := actionModel("unstaged", width, 8)

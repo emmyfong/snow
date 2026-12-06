@@ -18,6 +18,7 @@ const (
 	GitActUnstage        = "unstage"         // take ArgGitPath back out of the index
 	GitActCommit         = "commit"          // commit what is staged with ArgGitMessage
 	GitActDiff           = "diff"            // show ArgGitPath's diff; ArgGitStaged picks the staged one
+	GitActOpenViewer     = "open-viewer"     // preview ArgGitPath in the viewer
 	GitActCloseDiff      = "close-diff"      // go back to the list of changes
 	GitActRemoveWorktree = "remove-worktree" // remove ArgGitPath when it is safe
 )

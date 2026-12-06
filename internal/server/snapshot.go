@@ -42,6 +42,9 @@ func (st *state) snapshot(sess *session) store.Snapshot {
 				if c, ok := p.side.(conversationSide); ok {
 					sp.Conversation = c.Conversation()
 				}
+				if v, ok := p.side.(*viewerPane); ok {
+					sp.Viewer = v.savedTabs()
+				}
 			default:
 				sp.Scrollback = lastLines(p, st.srv.savedLines())
 				sp.Worktree, sp.Branch = p.worktree, p.branch

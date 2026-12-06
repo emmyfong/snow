@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -63,11 +64,14 @@ func key(text string) tea.Key {
 }
 
 // TestFilesEnterOpensFile: Enter on a file asks the server to open it.
-func TestFilesEnterOpensFile(t *testing.T) {
+func TestFilesEnterKeeps(t *testing.T) {
 	m := model(tree(), 80, 24)
 	cmd, ok := m.Key(key("enter")).(*api.Command)
 	if !ok || cmd.Op != api.OpOpenFile || cmd.Target != 7 || cmd.Args[api.ArgPath] != "internal/server/files.go" {
 		t.Fatalf("Enter sent %+v, want open-file for the selected file", cmd)
+	}
+	if _, preview := cmd.Args[api.ArgPreview]; preview {
+		t.Fatalf("Enter sent a preview: %+v", cmd)
 	}
 }
 
@@ -145,8 +149,7 @@ func TestFilesServerSelectionReveals(t *testing.T) {
 	}
 }
 
-// TestFilesClickSelectsThenOpens: one click selects, the next opens.
-func TestFilesClickSelectsThenOpens(t *testing.T) {
+func TestFilesClickPreviews(t *testing.T) {
 	m := model(tree(), 80, 24)
 	m.move(m.index("internal"))
 	row := -1
@@ -159,15 +162,41 @@ func TestFilesClickSelectsThenOpens(t *testing.T) {
 		t.Fatal("the file has no row")
 	}
 	y := row - m.top + 1
-	if got := m.Click(0, y); got != nil {
-		t.Fatalf("first click sent %+v, want selection only", got)
-	}
 	cmd, ok := m.Click(0, y).(*api.Command)
-	if !ok || cmd.Args[api.ArgPath] != "internal/server/files.go" {
-		t.Fatalf("second click sent %+v, want open-file", cmd)
+	if !ok || cmd.Op != api.OpOpenFile || cmd.Args[api.ArgPath] != "internal/server/files.go" ||
+		cmd.Args[api.ArgPreview] != "1" || m.sel != "internal/server/files.go" {
+		t.Fatalf("click sent %+v, selected %q, want a preview", cmd, m.sel)
 	}
 }
 
+func TestFilesDoubleClickKeeps(t *testing.T) {
+	tests := []struct {
+		name    string
+		second  string
+		delay   time.Duration
+		preview bool
+	}{
+		{"quick", "internal/server/files.go", 300 * time.Millisecond, false},
+		{"slow", "internal/server/files.go", 700 * time.Millisecond, true},
+		{"different", "internal/server/chat.go", 300 * time.Millisecond, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := model(tree(), 80, 24)
+			now := time.Unix(10, 0)
+			m.now = func() time.Time { return now }
+			first, ok := m.Click(0, m.index("internal/server/files.go")-m.top+1).(*api.Command)
+			if !ok || first.Args[api.ArgPreview] != "1" {
+				t.Fatalf("first click = %+v, want preview", first)
+			}
+			now = now.Add(tt.delay)
+			second, ok := m.Click(0, m.index(tt.second)-m.top+1).(*api.Command)
+			if !ok || second.Args[api.ArgPath] != tt.second || (second.Args[api.ArgPreview] == "1") != tt.preview {
+				t.Fatalf("second click = %+v, want %s with preview %v", second, tt.second, tt.preview)
+			}
+		})
+	}
+}
 func overflowingTree() api.FilesState {
 	entries := make([]api.FilesEntry, api.MaxFilesEntries)
 	for i := range entries {

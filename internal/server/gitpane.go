@@ -26,7 +26,8 @@ func gitKind() sideKind {
 // gitPane is the model goroutine's half of a git pane. Its worker runs git
 // and hands each new state over through Apply, so state needs no lock.
 type gitPane struct {
-	state api.GitState // owned by the model goroutine
+	state    api.GitState // owned by the model goroutine
+	checkout string
 	// pending counts the jobs taken and not yet answered, so a state the
 	// worker read before a job never shows the pane as done with it.
 	pending       int
@@ -54,9 +55,14 @@ func openGit(ctx sideContext) (sidePane, error) {
 		worktreeInUse: ctx.WorktreeInUse,
 	}
 	w := &gitWorker{
-		repo:  git.Repo{Path: ctx.Folder, Distro: ctx.Distro},
-		cur:   api.GitState{Folder: ctx.Folder},
-		apply: func(st api.GitState, done bool) { ctx.Apply(func() { p.take(st, done) }) },
+		repo: git.Repo{Path: ctx.Folder, Distro: ctx.Distro},
+		cur:  api.GitState{Folder: ctx.Folder},
+		apply: func(st api.GitState, checkout string, done bool) {
+			ctx.Apply(func() {
+				p.checkout = checkout
+				p.take(st, done)
+			})
+		},
 	}
 	go func() {
 		defer close(p.done)

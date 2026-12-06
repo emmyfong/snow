@@ -14,15 +14,20 @@ func (m *Model) View() []string {
 	if m.width <= 0 || m.height <= 0 {
 		return nil
 	}
-	rows := []string{m.header()}
-	if note := m.noteLine(); note != "" && m.height >= 4 {
-		rows = append(rows, note)
+	var rows []string
+	if len(m.st.Tabs) > 0 {
+		tabs, _ := m.tabRow()
+		rows = append(rows, tabs)
+	}
+	rows = append(rows, m.header())
+	if m.hasNoteRow() {
+		rows = append(rows, m.noteLine())
 	}
 	body := m.bodyRows()
 	for _, r := range body {
 		rows = append(rows, m.rowLine(r))
 	}
-	if text := m.emptyText(); text != "" && len(rows) < 1+m.bodyHeight() {
+	if text := m.emptyText(); text != "" && len(rows) < m.height-1 {
 		rows = append(rows, " "+lipgloss.NewStyle().Foreground(m.th.Muted).Render(text))
 	}
 	if len(rows) < m.height-1 {
@@ -80,7 +85,7 @@ func (m *Model) noteLine() string {
 // emptyText says why the body has no file lines.
 func (m *Model) emptyText() string {
 	switch {
-	case !m.loaded:
+	case !m.loaded || m.st.Loading && len(m.st.Lines) == 0:
 		return "Reading the file..."
 	case m.st.Binary:
 		return "Binary file. Snow does not show it."
@@ -135,5 +140,9 @@ func (m *Model) numberWidth() int {
 
 // hints are the keys the pane offers on its bottom row.
 func (m *Model) hints() string {
-	return " " + ui.KeyHints(m.th, []ui.Hint{{Key: "r", Desc: "refresh"}}, max(m.width-1, 0))
+	hints := []ui.Hint{{Key: "r", Desc: "refresh"}}
+	if len(m.st.Tabs) > 0 {
+		hints = append(hints, ui.Hint{Key: "[ / ]", Desc: "switch tabs"}, ui.Hint{Key: "Ctrl+w", Desc: "close tab"})
+	}
+	return " " + ui.KeyHints(m.th, hints, max(m.width-1, 0))
 }

@@ -37,6 +37,25 @@ func TestSaveLoad(t *testing.T) {
 	}
 }
 
+func TestSnapshotViewerTabsRoundTrip(t *testing.T) {
+	st := openStore(t)
+	snap := sample("viewer")
+	view := &ViewerTabs{Tabs: []ViewerTab{{Path: "a.go"}, {Path: "pkg/b.go", Preview: true}}, Active: 1}
+	snap.Windows[0].Panes[0].Viewer = view
+	if err := st.Save(snap); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := st.Load(snap.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := loaded.Windows[0].Panes[0].Viewer
+	if loaded.Version != 2 || got == nil || got.Active != 1 || len(got.Tabs) != 2 ||
+		got.Tabs[0] != view.Tabs[0] || got.Tabs[1] != view.Tabs[1] {
+		t.Fatalf("loaded format %d viewer tabs %+v", loaded.Version, got)
+	}
+}
+
 func TestLoadMissing(t *testing.T) {
 	_, err := openStore(t).Load("api")
 	if !errors.Is(err, fs.ErrNotExist) {

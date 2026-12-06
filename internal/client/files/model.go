@@ -5,7 +5,10 @@
 package files
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
+	"github.com/emmyfong/snow/internal/client/mouse"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -24,11 +27,13 @@ type Model struct {
 	lastSelect string // the server's last Selected, so a reveal happens once
 	top        int    // the first visible row
 	note       string
+	now        func() time.Time
+	clicks     mouse.DoubleClick
 }
 
 // New returns a files pane for pane id.
 func New(id int, th theme.Theme) *Model {
-	return &Model{id: id, th: th}
+	return &Model{id: id, th: th, now: time.Now}
 }
 
 // SetSize sets the pane's size in cells.
@@ -169,6 +174,7 @@ func (m *Model) treeHeight() int {
 
 // Key handles a key. It returns the message to send to the server, or nil.
 func (m *Model) Key(k tea.Key) api.Message {
+	m.clicks.Reset()
 	if !m.loaded {
 		return nil
 	}
@@ -191,7 +197,7 @@ func (m *Model) Key(k tea.Key) api.Message {
 		if i < 0 {
 			return nil
 		}
-		return m.activate(rows[i].entry)
+		return m.activate(rows[i].entry, false)
 	case k.Code == tea.KeyRight:
 		if i < 0 {
 			return nil
@@ -209,14 +215,18 @@ func (m *Model) Key(k tea.Key) api.Message {
 }
 
 // activate opens a file, or opens and closes a folder.
-func (m *Model) activate(e api.FilesEntry) api.Message {
+func (m *Model) activate(e api.FilesEntry, preview bool) api.Message {
 	if e.Dir {
 		if m.expanded(e.Path) {
 			return m.action(api.FilesActCollapse, e.Path)
 		}
 		return m.action(api.FilesActExpand, e.Path)
 	}
-	return &api.Command{Op: api.OpOpenFile, Target: m.id, Args: map[string]string{api.ArgPath: e.Path}}
+	args := map[string]string{api.ArgPath: e.Path}
+	if preview {
+		args[api.ArgPreview] = "1"
+	}
+	return &api.Command{Op: api.OpOpenFile, Target: m.id, Args: args}
 }
 
 // right opens a folder, or moves into an open one.
@@ -280,24 +290,30 @@ func (m *Model) action(action, path string) api.Message {
 	return &api.SidePaneAction{Pane: m.id, Action: action, Args: args}
 }
 
-// Click handles a left click at pane cell x, y. A click selects a row. A
-// click on the selected folder opens or closes it, and a click on the
-// selected file opens it.
+// Click selects a row and previews a file. A click on the selected folder
+// opens or closes it.
 func (m *Model) Click(_ int, y int) api.Message {
 	if !m.loaded || y < 1 {
+		m.clicks.Reset()
 		return nil
 	}
 	rows := m.bodyRows()
 	i := y - 1
 	if i >= len(rows) {
+		m.clicks.Reset()
 		return nil
 	}
 	e := rows[i].entry
-	if m.sel != e.Path {
-		m.sel = e.Path
-		return nil
+	selected := m.sel == e.Path
+	m.sel = e.Path
+	if e.Dir {
+		m.clicks.Reset()
+		if !selected {
+			return nil
+		}
+		return m.activate(e, false)
 	}
-	return m.activate(e)
+	return m.activate(e, !m.clicks.Press(e.Path, m.now()))
 }
 
 // Scroll moves the selection by rows, toward older rows when positive.

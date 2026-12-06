@@ -9,21 +9,33 @@ import (
 // PaneViewer is the read-only file viewer. Its state is ViewerState.
 const PaneViewer = "viewer"
 
-// ViewerActRefresh is the viewer action that reads the file again.
-const ViewerActRefresh = "refresh"
+// Actions for a viewer pane. Tab actions use ArgViewerTab.
+const (
+	ViewerActRefresh   = "refresh"
+	ViewerActSelectTab = "select-tab"
+	ViewerActCloseTab  = "close-tab"
+	ViewerActKeepTab   = "keep-tab"
+)
+
+// ArgViewerTab is the zero-based index of a viewer tab.
+const ArgViewerTab = "tab"
 
 // Bounds on a viewer state. The reader cuts a file past these and says so.
 const (
 	MaxViewerLines   = 2000
 	MaxViewerLineLen = 500
+	MaxViewerTabs    = 30
+	MaxViewerTabPath = 4096 // bytes per folder-relative tab path
 )
 
 // ViewerState is the state of a viewer pane.
 type ViewerState struct {
-	Folder  string `json:"folder"`
-	Path    string `json:"path,omitempty"` // from Folder
-	Loading bool   `json:"loading,omitempty"`
-	Binary  bool   `json:"binary,omitempty"`
+	Folder  string      `json:"folder"`
+	Path    string      `json:"path,omitempty"` // from Folder
+	Tabs    []ViewerTab `json:"tabs,omitempty"`
+	Active  int         `json:"active,omitempty"` // index in Tabs, when present
+	Loading bool        `json:"loading,omitempty"`
+	Binary  bool        `json:"binary,omitempty"`
 	// Truncated says the file is larger than the reader shows.
 	Truncated bool `json:"truncated,omitempty"`
 	// Limit says what the reader left out, in words, or "".
@@ -39,6 +51,12 @@ type ViewerState struct {
 	Stale bool `json:"stale,omitempty"`
 	// Error is the last failure, such as a file that could not be read.
 	Error string `json:"error,omitempty"`
+}
+
+// ViewerTab names one file in the viewer. A preview can be replaced.
+type ViewerTab struct {
+	Path    string `json:"path"` // from Folder
+	Preview bool   `json:"preview,omitempty"`
 }
 
 // ViewerLine is one row of the viewer. A removed line has Number 0 and
@@ -58,6 +76,9 @@ func (*ViewerState) Kind() string { return PaneViewer }
 func (st *ViewerState) Validate() error {
 	if st.Path != "" && !validRel(st.Path) {
 		return fmt.Errorf("%w: viewer path %q", ErrInvalidSidePane, st.Path)
+	}
+	if err := st.validateTabs(); err != nil {
+		return err
 	}
 	if len(st.Lines) > MaxViewerLines {
 		return fmt.Errorf("%w: %d viewer lines, at most %d", ErrInvalidSidePane, len(st.Lines), MaxViewerLines)
@@ -84,6 +105,25 @@ func (st *ViewerState) Validate() error {
 	}
 	if strings.ContainsRune(st.Path, '\\') {
 		return fmt.Errorf("%w: viewer path %q", ErrInvalidSidePane, st.Path)
+	}
+	return nil
+}
+
+func (st *ViewerState) validateTabs() error {
+	if len(st.Tabs) == 0 {
+		return nil
+	}
+	if len(st.Tabs) > MaxViewerTabs || st.Active < 0 || st.Active >= len(st.Tabs) || st.Tabs[st.Active].Path != st.Path {
+		return fmt.Errorf("%w: invalid viewer tab selection", ErrInvalidSidePane)
+	}
+	seen := make(map[string]bool, len(st.Tabs))
+	preview := false
+	for _, tab := range st.Tabs {
+		if !validRel(tab.Path) || len(tab.Path) > MaxViewerTabPath || seen[tab.Path] || tab.Preview && preview {
+			return fmt.Errorf("%w: invalid viewer tab", ErrInvalidSidePane)
+		}
+		seen[tab.Path] = true
+		preview = preview || tab.Preview
 	}
 	return nil
 }

@@ -33,10 +33,9 @@ const (
 	// OpLayout arranges the window holding pane Target as a preset from
 	// LayoutPresets.
 	OpLayout = "layout" // name
-	// OpOpenFile opens path, at an optional one-based line, in the window
-	// that holds pane Target. Before the viewer exists the files pane
-	// selects it.
-	OpOpenFile = "open-file" // path; optional line
+	// OpOpenFile shows path in the viewer in the window that holds pane
+	// Target, at an optional one-based line and with optional preview.
+	OpOpenFile = "open-file" // path; optional line, preview
 	// OpDeliverMessage delivers the queued agent message named by
 	// ArgMessage, under the user's explicit action.
 	OpDeliverMessage = "deliver-message" // message
@@ -217,6 +216,9 @@ func (c *Command) Validate() error {
 	case OpOpenFile:
 		if c.Args[ArgPath] == "" {
 			return fmt.Errorf("%w: open-file needs a path", ErrInvalidCommand)
+		}
+		if preview, ok := c.Args[ArgPreview]; ok && preview != "1" {
+			return fmt.Errorf("%w: open-file preview must be 1", ErrInvalidCommand)
 		}
 		if _, ok := c.Args[ArgLine]; ok {
 			line, err := strconv.Atoi(c.Args[ArgLine])

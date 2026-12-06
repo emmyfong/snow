@@ -158,6 +158,14 @@ func (st *state) restoreWindow(sess *session, sw store.Window, divider string, c
 			p = rc.paneFor(int(id), sp.Profile)
 		} else if side {
 			p, err = st.srv.openSide(st, int(id), sp.Kind, sp.Profile, sp.Folder, sp.Conversation, 0)
+			if err == nil {
+				if v, ok := p.side.(*viewerPane); ok {
+					err = v.restoreTabs(sp.Viewer)
+					if err != nil {
+						st.closePane(p)
+					}
+				}
+			}
 		} else {
 			role, hasRole := roles[sp.ID]
 			p, err = st.srv.startPaneArgs(int(id), r.W, r.H, sp.Profile, sp.Folder, preamble(sp.Scrollback, divider), role.args)

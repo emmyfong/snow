@@ -60,6 +60,8 @@ type Pane struct {
 	// that a side pane follows. It is empty for a terminal and for a side
 	// pane that follows none.
 	Conversation string `json:"conversation,omitempty"`
+	// Viewer holds the files open in a viewer pane.
+	Viewer *ViewerTabs `json:"viewer,omitempty"`
 	// Worktree and Branch are the git worktree Snow made for a terminal
 	// pane's agent, and its branch. Empty for other panes. A reader that
 	// does not know them keeps the pane and loses only the link.
@@ -72,6 +74,18 @@ type Pane struct {
 	// styles as ANSI escape sequences: its history, the scrollback then the
 	// screen. A chat pane has none.
 	Scrollback []string `json:"scrollback,omitempty"`
+}
+
+// ViewerTabs is the saved tab order and the index of the shown file.
+type ViewerTabs struct {
+	Tabs   []ViewerTab `json:"tabs"`
+	Active int         `json:"active"`
+}
+
+// ViewerTab stores a folder-relative path and its preview flag.
+type ViewerTab struct {
+	Path    string `json:"path"`
+	Preview bool   `json:"preview,omitempty"`
 }
 
 // DecodeError reports a snapshot file that cannot be read back: bad JSON,

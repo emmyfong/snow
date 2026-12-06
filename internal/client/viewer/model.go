@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"hash/fnv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/emmyfong/snow/internal/client/mouse"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
@@ -16,14 +18,17 @@ import (
 
 // Model is the client half of a viewer pane.
 type Model struct {
-	id     int
-	th     theme.Theme
-	width  int
-	height int
-	st     api.ViewerState
-	loaded bool
-	top    int
-	note   string
+	id            int
+	th            theme.Theme
+	width         int
+	height        int
+	st            api.ViewerState
+	loaded        bool
+	top           int
+	note          string
+	now           func() time.Time
+	clicks        mouse.DoubleClick
+	previewClickX int
 
 	styled []string // styled text for each viewer line, by index
 	hlKey  string   // what styled was built from
@@ -32,7 +37,7 @@ type Model struct {
 
 // New returns a viewer pane for pane id.
 func New(id int, th theme.Theme) *Model {
-	return &Model{id: id, th: th}
+	return &Model{id: id, th: th, now: time.Now}
 }
 
 // SetSize sets the pane's size in cells.
@@ -51,11 +56,14 @@ func (m *Model) SetTheme(th theme.Theme) {
 
 // SetState shows st.
 func (m *Model) SetState(st api.ViewerState) {
+	if st.Path != m.st.Path {
+		m.top, m.seen = 0, ""
+	}
 	m.st = st
 	m.loaded = true
 	m.highlight()
 	key := fmt.Sprintf("%s:%d", st.Path, st.Reveal)
-	if key != m.seen && st.Reveal > 0 {
+	if key != m.seen && st.Reveal > 0 && !st.Loading {
 		m.seen = key
 		m.reveal(st.Reveal)
 	}
@@ -104,11 +112,22 @@ func (m *Model) highlight() {
 
 // bodyHeight is the number of rows the file text shows.
 func (m *Model) bodyHeight() int {
-	h := m.height - 2 // header and hints
-	if m.noteLine() != "" && m.height >= 4 {
+	h := m.height - m.headerHeight() - 1 // hints
+	if m.hasNoteRow() {
 		h--
 	}
 	return max(h, 0)
+}
+
+func (m *Model) headerHeight() int {
+	if len(m.st.Tabs) != 0 {
+		return 2
+	}
+	return 1
+}
+
+func (m *Model) hasNoteRow() bool {
+	return m.height >= m.headerHeight()+3 && m.noteLine() != ""
 }
 
 // reveal scrolls line, one-based, into view.
@@ -147,11 +166,18 @@ func (m *Model) bodyRows() []row {
 
 // Key handles a key. It returns the message to send to the server, or nil.
 func (m *Model) Key(k tea.Key) api.Message {
+	m.clicks.Reset()
 	if !m.loaded {
 		return nil
 	}
 	page := max(m.bodyHeight()-1, 1)
 	switch {
+	case k.Text == "[":
+		return m.nextTab(-1)
+	case k.Text == "]":
+		return m.nextTab(1)
+	case k.Code == 'w' && k.Mod == tea.ModCtrl:
+		return m.tabAction(api.ViewerActCloseTab, m.st.Active)
 	case k.Code == tea.KeyUp || k.Text == "k":
 		m.scrollBy(-1)
 	case k.Code == tea.KeyDown || k.Text == "j":
@@ -176,9 +202,6 @@ func (m *Model) Key(k tea.Key) api.Message {
 func (m *Model) scrollBy(rows int) {
 	m.top = ui.Scroll(m.top, rows, len(m.st.Lines), m.bodyHeight())
 }
-
-// Click selects no line; the viewer's text is read, not chosen.
-func (m *Model) Click(_, _ int) api.Message { return nil }
 
 // Scroll moves the text by rows, toward the start when positive.
 func (m *Model) Scroll(rows int) { m.scrollBy(-rows) }

@@ -82,7 +82,7 @@ func TestViewerRevealScrolls(t *testing.T) {
 	for i := range lines {
 		lines[i] = api.ViewerLine{Number: i + 1, Text: fmt.Sprintf("line %d", i+1)}
 	}
-	m.SetState(api.ViewerState{Path: "big.go", Lines: lines, Reveal: 60})
+	m.SetState(api.ViewerState{Path: "big.go", Tabs: []api.ViewerTab{{Path: "big.go"}}, Lines: lines, Reveal: 60})
 	if m.top != 57 {
 		t.Fatalf("top %d after reveal, want 57", m.top)
 	}

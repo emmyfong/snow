@@ -267,7 +267,7 @@ func (m *Model) openAskedFile(id int) {
 	if path == "" {
 		return
 	}
-	args := map[string]string{api.ArgPath: path}
+	args := map[string]string{api.ArgPath: path, api.ArgPreview: "1"}
 	if line > 0 {
 		args[api.ArgLine] = strconv.Itoa(line)
 	}
