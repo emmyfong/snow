@@ -1,0 +1,60 @@
+Baseline report
+
+Settings
+  Baseline: code test, runtime direct, model fake/model-1, effort unknown, task set 95a62ed7103a, tools builtin
+  Live model: no
+  Latency: unknown (fixture run)
+  Usage source: recorded provider replies
+
+Tasks
+    small-edit: passed
+    ambiguous-scope: passed
+    user-correction: passed
+    large-log: passed
+
+Task small-edit
+    Effort: 1 turn(s), 0 question(s), 0 correction(s), latency unknown (fixture run)
+    Usage: input 110, output 12, cache read 0, cache write 0; cost unknown
+    note: Snow has no price for this model; the cost is unknown.
+    Context: prompt 10 tokens, window unknown
+    note: The model's context window is unknown; only the prompt's token count is shown.
+    note: Per-source token counts are unavailable: tool calls do not report the tokens their content added.
+    note: Repeated reads compare tool result text, not a saved file version. A file change can justify a second read.
+
+Task ambiguous-scope
+    Effort: 1 turn(s), 1 question(s), 0 correction(s), latency unknown (fixture run)
+    Usage: input 110, output 12, cache read 0, cache write 0; cost unknown
+    note: Snow has no price for this model; the cost is unknown.
+    Context: prompt 10 tokens, window unknown
+    note: The model's context window is unknown; only the prompt's token count is shown.
+    note: No successful file reads or changes are saved for this conversation.
+    note: Per-source token counts are unavailable: tool calls do not report the tokens their content added.
+    note: Repeated reads compare tool result text, not a saved file version. A file change can justify a second read.
+
+Task user-correction
+    Effort: 2 turn(s), 0 question(s), 1 correction(s), latency unknown (fixture run)
+    Usage: input 220, output 24, cache read 0, cache write 0; cost unknown
+    note: Snow has no price for this model; the cost is unknown.
+    Context: prompt 10 tokens, window unknown
+    note: The model's context window is unknown; only the prompt's token count is shown.
+    note: Per-source token counts are unavailable: tool calls do not report the tokens their content added.
+    note: Repeated reads compare tool result text, not a saved file version. A file change can justify a second read.
+
+Task large-log
+    Effort: 1 turn(s), 0 question(s), 0 correction(s), latency unknown (fixture run)
+    Usage: input 110, output 12, cache read 0, cache write 0; cost unknown
+    note: Snow has no price for this model; the cost is unknown.
+    Context: prompt 10 tokens, window unknown
+    note: The model's context window is unknown; only the prompt's token count is shown.
+    note: Per-source token counts are unavailable: tool calls do not report the tokens their content added.
+    note: Repeated reads compare tool result text, not a saved file version. A file change can justify a second read.
+
+Total observable usage
+    Total: input 550, output 60, cache read 0, cache write 0; cost unknown
+    note: Snow has no price for this model; the cost is unknown.
+
+Missing data
+  One trial per setting; repeat live trials to measure variance.
+  Preparation and coordination costs are not measured.
+  Child-agent usage: not reported by the direct-API loop.
+  Allowance: unknown; costs are API-equivalent estimates only.

@@ -1,0 +1,30 @@
+Task: large-log
+
+Settings
+  Baseline: code base123, runtime direct, model fake/model-1, effort medium, task set v1, tools builtin
+  Candidate: code cand456, runtime direct, model fake/model-1, effort medium, task set v1, tools builtin
+  Live: yes, connection claude-code-work
+
+Quality
+  Baseline: passed
+  Candidate: failed: the final answer did not name line 4800
+
+Effort
+  Baseline: 3 turn(s), 1 question(s), 0 correction(s), latency 3s
+  Candidate: 2 turn(s), 0 question(s), 0 correction(s), latency 2s
+
+Usage
+  Baseline: input 12000, output 900, cache read 0, cache write 0; cost unknown
+  Candidate: input 4000, output 300, cache read 0, cache write 0; cost unknown
+
+Context
+  Baseline: occupancy unknown
+  Candidate: occupancy unknown
+
+Limits
+  One trial per setting; repeat live trials to measure variance.
+  Preparation and coordination costs are not measured.
+  Child-agent usage: not reported by the direct-API loop.
+  Allowance: unknown; costs are API-equivalent estimates only.
+
+Recommendation: reject: the candidate failed a check the baseline passed
