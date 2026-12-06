@@ -2,6 +2,7 @@ package viewer
 
 import (
 	"path"
+	"slices"
 	"strconv"
 
 	"github.com/emmyfong/snow/internal/client/ui"
@@ -43,18 +44,47 @@ func (m *Model) nextTab(step int) api.Message {
 
 // Click selects a viewer tab or uses its close target.
 func (m *Model) Click(x, y int) api.Message {
-	if y != 0 || len(m.st.Tabs) == 0 || m.height <= 0 {
+	return m.CaptureClick(x, y)()
+}
+
+// CaptureClick remembers the file under the press while a server update
+// can still rearrange the visible tab row before release.
+func (m *Model) CaptureClick(x, y int) func() api.Message {
+	if y == 0 && len(m.st.Tabs) != 0 && m.height > 0 {
+		_, spans := m.tabRow()
+		for _, span := range spans {
+			if x >= span.X && x < span.X+span.W {
+				path := m.st.Tabs[span.Index].Path
+				return func() api.Message { return m.clickTab(path, span.Kind, x) }
+			}
+		}
+	}
+	return func() api.Message {
+		m.clicks.Reset()
 		return nil
 	}
-	_, spans := m.tabRow()
-	for _, span := range spans {
-		if x < span.X || x >= span.X+span.W {
-			continue
-		}
-		if span.Kind == ui.TopBarTabClose {
-			return m.tabAction(api.ViewerActCloseTab, span.Index)
-		}
-		return m.tabAction(api.ViewerActSelectTab, span.Index)
+}
+
+func (m *Model) clickTab(path, kind string, x int) api.Message {
+	index := slices.IndexFunc(m.st.Tabs, func(tab api.ViewerTab) bool { return tab.Path == path })
+	if index < 0 {
+		m.clicks.Reset()
+		return nil
 	}
-	return nil
+	closeTab := kind == ui.TopBarTabClose
+	// Selection can move the close mark under a stationary double-click.
+	if m.st.Tabs[index].Preview && (!closeTab || x == m.previewClickX) {
+		m.previewClickX = x
+		if m.clicks.Press(path, m.now()) {
+			return m.tabAction(api.ViewerActKeepTab, index)
+		}
+	}
+	if closeTab {
+		m.clicks.Reset()
+		return m.tabAction(api.ViewerActCloseTab, index)
+	}
+	if !m.st.Tabs[index].Preview {
+		m.clicks.Reset()
+	}
+	return m.tabAction(api.ViewerActSelectTab, index)
 }

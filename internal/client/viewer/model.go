@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"hash/fnv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/emmyfong/snow/internal/client/mouse"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
@@ -16,14 +18,17 @@ import (
 
 // Model is the client half of a viewer pane.
 type Model struct {
-	id     int
-	th     theme.Theme
-	width  int
-	height int
-	st     api.ViewerState
-	loaded bool
-	top    int
-	note   string
+	id            int
+	th            theme.Theme
+	width         int
+	height        int
+	st            api.ViewerState
+	loaded        bool
+	top           int
+	note          string
+	now           func() time.Time
+	clicks        mouse.DoubleClick
+	previewClickX int
 
 	styled []string // styled text for each viewer line, by index
 	hlKey  string   // what styled was built from
@@ -32,7 +37,7 @@ type Model struct {
 
 // New returns a viewer pane for pane id.
 func New(id int, th theme.Theme) *Model {
-	return &Model{id: id, th: th}
+	return &Model{id: id, th: th, now: time.Now}
 }
 
 // SetSize sets the pane's size in cells.
@@ -161,6 +166,7 @@ func (m *Model) bodyRows() []row {
 
 // Key handles a key. It returns the message to send to the server, or nil.
 func (m *Model) Key(k tea.Key) api.Message {
+	m.clicks.Reset()
 	if !m.loaded {
 		return nil
 	}

@@ -36,6 +36,11 @@ func (v viewerPane) Key(k tea.Key) (api.Message, string) { return v.Model.Key(k)
 
 func (v viewerPane) Click(x, y int) (api.Message, string) { return v.Model.Click(x, y), v.Note() }
 
+func (v viewerPane) prepareClick(x, y int) func() (api.Message, string) {
+	click := v.CaptureClick(x, y)
+	return func() (api.Message, string) { return click(), v.Note() }
+}
+
 func (v viewerPane) Animating() bool { return false }
 
 func (v viewerPane) Tick() {}

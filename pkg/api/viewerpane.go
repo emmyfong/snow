@@ -14,6 +14,7 @@ const (
 	ViewerActRefresh   = "refresh"
 	ViewerActSelectTab = "select-tab"
 	ViewerActCloseTab  = "close-tab"
+	ViewerActKeepTab   = "keep-tab"
 )
 
 // ArgViewerTab is the zero-based index of a viewer tab.

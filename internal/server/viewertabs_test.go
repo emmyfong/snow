@@ -68,6 +68,26 @@ func TestViewerTabCap(t *testing.T) {
 	}
 }
 
+func TestViewerKeepTab(t *testing.T) {
+	for _, kind := range []string{"action", "open"} {
+		t.Run(kind, func(t *testing.T) {
+			p := tabTestPane()
+			openTestTab(t, p, "first.txt", true)
+			if kind == "action" {
+				if err := p.Act(api.ViewerActKeepTab, map[string]string{api.ArgViewerTab: "0"}); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				openTestTab(t, p, "first.txt", false)
+			}
+			openTestTab(t, p, "second.txt", true)
+			want := []api.ViewerTab{{Path: "first.txt"}, {Path: "second.txt", Preview: true}}
+			if !reflect.DeepEqual(p.tabs, want) {
+				t.Fatalf("tabs %+v, want %+v", p.tabs, want)
+			}
+		})
+	}
+}
 func tabTestPane() *viewerPane {
 	return &viewerPane{jobs: make(chan viewerJob, 1)}
 }

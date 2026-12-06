@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -67,6 +68,39 @@ func TestViewerTabClick(t *testing.T) {
 	}
 }
 
+func TestViewerTabDoubleClickKeeps(t *testing.T) {
+	m := tabModel(80, 24)
+	now := time.Unix(10, 0)
+	m.now = func() time.Time { return now }
+	_, spans := m.tabRow()
+	for _, span := range spans {
+		if span.Kind == ui.TopBarTab && span.Index == m.st.Active {
+			checkTabAction(t, m.Click(span.X+1, 0), api.ViewerActSelectTab, 1)
+			now = now.Add(300 * time.Millisecond)
+			checkTabAction(t, m.Click(span.X+1, 0), api.ViewerActKeepTab, 1)
+			return
+		}
+	}
+	t.Fatal("active preview title has no hit target")
+}
+
+func TestViewerTabPressKeepsItsTarget(t *testing.T) {
+	m := tabModel(80, 24)
+	_, spans := m.tabRow()
+	for _, span := range spans {
+		if span.Kind == ui.TopBarTabClose {
+			click := m.CaptureClick(span.X, 0)
+			st := m.st
+			st.Tabs = append([]api.ViewerTab{{Path: "new.go"}}, st.Tabs...)
+			st.Active = 0
+			st.Path = st.Tabs[0].Path
+			m.SetState(st)
+			checkTabAction(t, click(), api.ViewerActCloseTab, 2)
+			return
+		}
+	}
+	t.Fatal("active tab has no close target")
+}
 func TestViewerTabFitsWithActiveAtEnd(t *testing.T) {
 	m := tabModel(80, 24)
 	m.st.Active = len(m.st.Tabs) - 1

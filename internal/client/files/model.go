@@ -5,7 +5,10 @@
 package files
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
+	"github.com/emmyfong/snow/internal/client/mouse"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -24,11 +27,13 @@ type Model struct {
 	lastSelect string // the server's last Selected, so a reveal happens once
 	top        int    // the first visible row
 	note       string
+	now        func() time.Time
+	clicks     mouse.DoubleClick
 }
 
 // New returns a files pane for pane id.
 func New(id int, th theme.Theme) *Model {
-	return &Model{id: id, th: th}
+	return &Model{id: id, th: th, now: time.Now}
 }
 
 // SetSize sets the pane's size in cells.
@@ -169,6 +174,7 @@ func (m *Model) treeHeight() int {
 
 // Key handles a key. It returns the message to send to the server, or nil.
 func (m *Model) Key(k tea.Key) api.Message {
+	m.clicks.Reset()
 	if !m.loaded {
 		return nil
 	}
@@ -288,20 +294,26 @@ func (m *Model) action(action, path string) api.Message {
 // opens or closes it.
 func (m *Model) Click(_ int, y int) api.Message {
 	if !m.loaded || y < 1 {
+		m.clicks.Reset()
 		return nil
 	}
 	rows := m.bodyRows()
 	i := y - 1
 	if i >= len(rows) {
+		m.clicks.Reset()
 		return nil
 	}
 	e := rows[i].entry
 	selected := m.sel == e.Path
 	m.sel = e.Path
-	if e.Dir && !selected {
-		return nil
+	if e.Dir {
+		m.clicks.Reset()
+		if !selected {
+			return nil
+		}
+		return m.activate(e, false)
 	}
-	return m.activate(e, true)
+	return m.activate(e, !m.clicks.Press(e.Path, m.now()))
 }
 
 // Scroll moves the selection by rows, toward older rows when positive.

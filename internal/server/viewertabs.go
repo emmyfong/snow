@@ -13,7 +13,9 @@ func (p *viewerPane) Act(action string, args map[string]string) error {
 	if action == api.ViewerActRefresh {
 		return p.start(p.current)
 	}
-	if action != api.ViewerActSelectTab && action != api.ViewerActCloseTab {
+	switch action {
+	case api.ViewerActSelectTab, api.ViewerActCloseTab, api.ViewerActKeepTab:
+	default:
 		return fmt.Errorf("the viewer has no action %q", action)
 	}
 	tab, err := strconv.Atoi(args[api.ArgViewerTab])
@@ -23,8 +25,12 @@ func (p *viewerPane) Act(action string, args map[string]string) error {
 	if path := args[api.ArgPath]; path != "" && path != p.tabs[tab].Path {
 		return fmt.Errorf("the viewer tab changed. Select it again")
 	}
-	if action == api.ViewerActCloseTab {
+	switch action {
+	case api.ViewerActCloseTab:
 		return p.closeTab(tab)
+	case api.ViewerActKeepTab:
+		p.tabs[tab].Preview = false
+		return nil
 	}
 	if tab == p.active {
 		return nil
@@ -37,6 +43,9 @@ func (p *viewerPane) open(path string, line int, preview bool) error {
 	tabs := slices.Clone(p.tabs)
 	index := slices.IndexFunc(tabs, func(tab api.ViewerTab) bool { return tab.Path == path })
 	if index >= 0 {
+		if !preview {
+			tabs[index].Preview = false
+		}
 		return p.showTab(tabs, index, line)
 	}
 	tab := api.ViewerTab{Path: path, Preview: preview}
