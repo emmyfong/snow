@@ -103,6 +103,7 @@ func folderNoticePaneKind(kind string) bool {
 // save the project layout, so a focus after a restore that did not fit
 // keeps the layout the project saved.
 var changesTree = map[string]bool{
+	api.OpMove:  true,
 	api.OpSplit: true, api.OpClose: true, api.OpCloseWindow: true, api.OpResize: true, api.OpSwap: true,
 	api.OpZoom: true, api.OpEven: true, api.OpNewWindow: true, api.OpOpen: true, api.OpLayout: true,
 }
@@ -169,7 +170,7 @@ func (st *state) apply(sess *session, cmd *api.Command) error {
 
 // applyToPane performs a pane command on pane p of window w.
 func (st *state) applyToPane(sess *session, w *window, p *pane, cmd *api.Command) error {
-	if w.ephemeral && cmd.Op == api.OpSplit {
+	if w.ephemeral && (cmd.Op == api.OpSplit || cmd.Op == api.OpMove) {
 		return errors.New("open a new window while sign-in is running")
 	}
 	id := layout.PaneID(p.id)
@@ -201,11 +202,19 @@ func (st *state) applyToPane(sess *session, w *window, p *pane, cmd *api.Command
 		w.focused = p.id
 		return w.tree.Zoom(id)
 	case api.OpSwap:
+		if named := cmd.With(); named > 0 {
+			return w.tree.Swap(id, layout.PaneID(named))
+		}
 		other, err := layout.Neighbor(w.tree, id, dir, cols, rows)
 		if err != nil {
 			return err
 		}
 		return w.tree.Swap(id, other)
+	case api.OpMove:
+		if named := cmd.With(); named > 0 {
+			return w.tree.MoveWithin(id, layout.PaneID(named), dir, cols, rows)
+		}
+		return w.tree.MoveToEdgeWithin(id, dir, cols, rows)
 	case api.OpFocus:
 		target := id
 		if _, ok := cmd.Args[api.ArgDir]; ok {
