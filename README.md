@@ -504,6 +504,7 @@ Type `/` in the message line to see them. Tab completes, Enter runs.
 | `/logout` | Remove a saved provider key |
 | `/new` | Start a new conversation in this pane, in the same folder |
 | `/resume` | Open a past conversation; `Ctrl+a` lists every folder |
+| `/compact` | Ask an idle Claude Code chat to compact its context when supported |
 | `/rename [title]` | Rename the conversation |
 | `/mode [ask\|auto]` | Set when tools wait for you; with no word, pick from a list |
 | `/effort [level]` | Set the effort from the next turn; `default` lets the provider choose |
@@ -511,6 +512,12 @@ Type `/` in the message line to see them. Tab completes, Enter runs.
 | `/layout [name]` | Arrange the window as `ide`, `focus`, or `review`; with no name, pick from a list |
 | `/agents [new]` | Show the agents board; `new` starts an agent in a worktree |
 | `/help` | Show the commands and keys |
+
+In a Claude Code chat, Snow shows automatic compaction when Claude reports
+it. The transcript shows the token count before compaction when available.
+Claude Code's compaction event does not report a count after compaction.
+Claude Code manages its own history and compaction threshold. Previously
+saved messages and task decisions stay in Snow's conversation.
 
 A layout keeps the panes it reuses running. Panes it does not hold move to
 a background window named after its first pane; nothing closes. Kinds Snow

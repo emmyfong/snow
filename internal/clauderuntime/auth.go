@@ -163,8 +163,10 @@ func Connect(ctx context.Context, launch shell.Launch) (*Client, error) {
 
 func initializeStream(ctx context.Context, stream *Stream) (*Client, error) {
 	client := NewClient(stream)
-	if _, err := client.Initialize(ctx); err != nil {
+	capabilities, err := client.Initialize(ctx)
+	if err != nil {
 		return nil, errors.Join(err, client.Stop())
 	}
+	client.manualCompact = advertisesCompact(capabilities)
 	return client, nil
 }
