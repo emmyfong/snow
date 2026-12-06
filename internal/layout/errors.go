@@ -6,6 +6,7 @@ import "errors"
 // returns one of them leaves the tree unchanged.
 var (
 	ErrNotFound         = errors.New("layout: pane not found")
+	ErrSamePane         = errors.New("layout: cannot move a pane beside itself")
 	ErrDuplicatePane    = errors.New("layout: pane ID already in the tree")
 	ErrInvalidPane      = errors.New("layout: pane ID must be positive")
 	ErrInvalidDirection = errors.New("layout: invalid direction")
