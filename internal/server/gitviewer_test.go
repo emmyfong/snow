@@ -10,7 +10,11 @@ import (
 )
 
 func TestGitOpensViewerPreview(t *testing.T) {
-	repo := t.TempDir()
+	testGitOpensViewerPreview(t, t.TempDir())
+}
+
+func testGitOpensViewerPreview(t *testing.T, repo string) {
+	t.Helper()
 	gittest.Repo(t, repo)
 	dir := filepath.Join(repo, "pkg")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -52,8 +56,12 @@ func TestGitOpensViewerPreview(t *testing.T) {
 	}
 	c.Send(&api.Command{Op: api.OpOpenFile, Target: git, Args: map[string]string{api.ArgPath: "a.txt", api.ArgPreview: "1"}})
 	view = waitViewerPath(t, c, id, "pkg/a.txt")
-	relative, err := filepath.Rel(repo, view.Folder)
-	if err != nil || relative != "." || len(view.Tabs) != 1 {
+	want, err := os.Stat(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.Stat(view.Folder)
+	if err != nil || !os.SameFile(want, got) || len(view.Tabs) != 1 {
 		t.Fatalf("nested file open changed the viewer root: %+v", view)
 	}
 }

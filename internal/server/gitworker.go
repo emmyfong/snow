@@ -37,12 +37,13 @@ const gitStateBudget = api.MaxFrameSize * 3 / 4
 // the state it last built; only the worker touches it. Each state it hands
 // to apply is built anew, never changed afterwards.
 type gitWorker struct {
-	repo   git.Repo
-	cur    api.GitState
-	diff   *git.Change // the change whose diff is open, or nil
-	staged bool
+	repo     git.Repo
+	cur      api.GitState
+	diff     *git.Change // the change whose diff is open, or nil
+	staged   bool
+	checkout string
 	// apply hands a state over; done is set when the state answers a job.
-	apply func(st api.GitState, done bool)
+	apply func(st api.GitState, checkout string, done bool)
 }
 
 // run reads the folder, then does each job, and reads the folder again on
@@ -259,12 +260,13 @@ var gitLineKinds = map[git.LineKind]string{
 // publish hands next over when it differs from the last state, or always
 // when force is set: an action's answer clears the pane's Loading mark.
 func (w *gitWorker) publish(next api.GitState, force, done bool) {
+	checkout := gitViewerRoot(w.repo.Path, w.repo.Distro, next.Worktrees)
 	fitGitState(&next)
-	if !force && reflect.DeepEqual(next, w.cur) {
+	if !force && checkout == w.checkout && reflect.DeepEqual(next, w.cur) {
 		return
 	}
-	w.cur = next
-	w.apply(next, done)
+	w.cur, w.checkout = next, checkout
+	w.apply(next, checkout, done)
 }
 
 // fitGitState cuts st until its JSON fits gitStateBudget: the diff first,
