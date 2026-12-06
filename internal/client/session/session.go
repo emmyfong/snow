@@ -168,6 +168,14 @@ func (m *Model) SetSize(cols, rows int) {
 
 // Update applies server messages and handles keys.
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	if m.move != nil {
+		// A server reply can open a popup between a press and a release.
+		defer func() {
+			if m.modal() {
+				m.move = nil
+			}
+		}()
+	}
 	switch msg := msg.(type) {
 	case *api.Layout:
 		m.applyLayout(msg)

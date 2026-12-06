@@ -18,11 +18,7 @@ func (m *Model) key(k tea.Key) tea.Cmd {
 			return tea.Batch(cmd, m.startPrefix(k))
 		}
 	}
-	cmd := m.dispatch(k)
-	if m.move != nil && m.modal() {
-		m.move = nil
-	}
-	return cmd
+	return m.dispatch(k)
 }
 
 // dispatch sends k to the open popup or mode, the prefix, or the pane.

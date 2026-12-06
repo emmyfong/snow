@@ -152,3 +152,35 @@ func TestNoDropZoneOutsideAMove(t *testing.T) {
 		t.Fatal("drop preview remained after cancellation")
 	}
 }
+
+func TestDelayedModelPickerCancelsMove(t *testing.T) {
+	m, r := threePaneScreen(t)
+	w := *m.shown()
+	w.Panes[1].Kind = api.PaneChat
+	m.Update(&api.Layout{Session: "api", Active: w.Index, Windows: []api.WindowInfo{w}})
+	m.Update(&api.ChatSnapshot{Pane: 2, Agent: "c1", Conversation: "c1", Mode: "ask", State: api.ChatStateIdle})
+	if !sentAuthListRequest(r) || m.modal() {
+		t.Fatal("expected a new chat waiting for the key list")
+	}
+	r.sent = nil
+	m.Update(click(0, 1))
+	m.Update(motion(60, 7))
+	if m.move == nil || m.move.zone.Kind != mouse.SwapZone {
+		t.Fatal("expected a pending drop")
+	}
+	m.Update(&api.AuthList{Providers: []api.ProviderAuth{{Name: "anthropic", Connected: true}}})
+	if m.modelPick == nil || m.move != nil {
+		t.Errorf("key list opened picker %t and left drag active %t", m.modelPick != nil, m.move != nil)
+	}
+	m.Update(release(60, 7))
+	m.Update(click(1, 7))
+	if m.modelPick != nil {
+		t.Fatal("click outside the picker did not close it")
+	}
+	m.Update(release(1, 7))
+	for _, msg := range r.sent {
+		if cmd, ok := msg.(*api.Command); ok {
+			t.Errorf("release after the picker sent a stale command: %+v", cmd)
+		}
+	}
+}
