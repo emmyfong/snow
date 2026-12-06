@@ -10,10 +10,9 @@ import (
 
 // openFile shows cmd's path in the viewer of its window. It selects the
 // file in the files pane when the window has one, opens the viewer beside
-// target when it has none, and gives the viewer the conversation's change
-// evidence for the file.
+// target when it has none, and opens the requested tab.
 func (st *state) openFile(sess *session, cmd *api.Command) error {
-	w, _ := sess.findPane(cmd.Target)
+	w, source := sess.findPane(cmd.Target)
 	if w == nil {
 		return fmt.Errorf("no window holds pane %d", cmd.Target)
 	}
@@ -21,6 +20,11 @@ func (st *state) openFile(sess *session, cmd *api.Command) error {
 	if !validTreePath(rel) {
 		return fmt.Errorf("open-file: %q is not a path below the folder", rel)
 	}
+	if len(rel) > api.MaxViewerTabPath {
+		return fmt.Errorf("open-file: the path is longer than %d bytes", api.MaxViewerTabPath)
+	}
+	preview := cmd.Args[api.ArgPreview] == "1"
+	stayInFiles := preview && source.kind() == api.PaneFiles
 	line := 0
 	if s := cmd.Args[api.ArgLine]; s != "" {
 		line, _ = strconv.Atoi(s)
@@ -33,7 +37,6 @@ func (st *state) openFile(sess *session, cmd *api.Command) error {
 			}
 		}
 	}
-	evidence := windowEvidence(w, logicalAbs(folder, rel))
 	vid, ok := w.paneOfKind(api.PaneViewer)
 	if ok {
 		vp := w.panes[vid]
@@ -43,21 +46,25 @@ func (st *state) openFile(sess *session, cmd *api.Command) error {
 		if w.tree.Zoomed != 0 && int(w.tree.Zoomed) != vid {
 			w.tree.Unzoom()
 		}
-		w.focused = vid
-		sess.active = w.index
-		v, ok := vp.side.(*viewerPane)
-		if !ok {
-			return fmt.Errorf("viewer pane %d is not a viewer", vid)
+	} else {
+		if err := st.splitPane(sess, w, cmd.Target, layout.Right, api.PaneViewer, profile, folder); err != nil {
+			return fmt.Errorf("open the viewer: %w", err)
 		}
-		return v.open(rel, line, evidence)
+		vid = w.focused
 	}
-	if err := st.splitPane(sess, w, cmd.Target, layout.Right, api.PaneViewer, profile, folder); err != nil {
-		return fmt.Errorf("open the viewer: %w", err)
-	}
-	vp := w.panes[w.focused]
+	vp := w.panes[vid]
 	v, ok := vp.side.(*viewerPane)
 	if !ok {
-		return fmt.Errorf("the new viewer pane is not a viewer")
+		return fmt.Errorf("viewer pane %d is not a viewer", vid)
 	}
-	return v.open(rel, line, evidence)
+	if err := v.open(rel, line, preview); err != nil {
+		return err
+	}
+	vp.sideRev++
+	w.focused = vid
+	if stayInFiles {
+		w.focused = cmd.Target
+	}
+	sess.active = w.index
+	return nil
 }

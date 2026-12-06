@@ -145,8 +145,7 @@ func TestFilesServerSelectionReveals(t *testing.T) {
 	}
 }
 
-// TestFilesClickSelectsThenOpens: one click selects, the next opens.
-func TestFilesClickSelectsThenOpens(t *testing.T) {
+func TestFilesClickPreviews(t *testing.T) {
 	m := model(tree(), 80, 24)
 	m.move(m.index("internal"))
 	row := -1
@@ -159,12 +158,10 @@ func TestFilesClickSelectsThenOpens(t *testing.T) {
 		t.Fatal("the file has no row")
 	}
 	y := row - m.top + 1
-	if got := m.Click(0, y); got != nil {
-		t.Fatalf("first click sent %+v, want selection only", got)
-	}
 	cmd, ok := m.Click(0, y).(*api.Command)
-	if !ok || cmd.Args[api.ArgPath] != "internal/server/files.go" {
-		t.Fatalf("second click sent %+v, want open-file", cmd)
+	if !ok || cmd.Op != api.OpOpenFile || cmd.Args[api.ArgPath] != "internal/server/files.go" ||
+		cmd.Args[api.ArgPreview] != "1" || m.sel != "internal/server/files.go" {
+		t.Fatalf("click sent %+v, selected %q, want a preview", cmd, m.sel)
 	}
 }
 

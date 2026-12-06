@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/emmyfong/snow/internal/files"
@@ -39,11 +39,14 @@ func viewerKind() sideKind {
 // viewerPane is the model goroutine's half of a viewer pane. Its worker
 // reads the file and hands each new state over through Apply.
 type viewerPane struct {
-	state   api.ViewerState
-	pending int
-	jobs    chan viewerJob
-	cancel  context.CancelFunc
-	done    chan struct{}
+	state    api.ViewerState
+	tabs     []api.ViewerTab
+	active   int
+	current  viewerJob
+	evidence func(string) []viewer.Evidence
+	jobs     chan viewerJob
+	cancel   context.CancelFunc
+	done     chan struct{}
 }
 
 // viewerJob is one file to read and the evidence that explains its marks.
@@ -51,22 +54,30 @@ type viewerJob struct {
 	path     string
 	line     int
 	evidence []viewer.Evidence
-	refresh  bool
+	revision uint64
+	budget   int
 }
 
 func openViewer(ctx sideContext) (sidePane, error) {
 	runCtx, cancel := context.WithCancel(context.Background())
 	p := &viewerPane{
-		state:  api.ViewerState{Folder: ctx.Folder, Loading: true},
-		jobs:   make(chan viewerJob, viewerJobs),
-		cancel: cancel,
-		done:   make(chan struct{}),
+		state:    api.ViewerState{Folder: ctx.Folder, Loading: true},
+		current:  viewerJob{budget: viewerStateBudget},
+		evidence: ctx.ViewerEvidence,
+		jobs:     make(chan viewerJob, viewerJobs),
+		cancel:   cancel,
+		done:     make(chan struct{}),
 	}
 	w := &viewerWorker{
 		folder:   ctx.Folder,
 		osFolder: files.OSPath(ctx.Folder, ctx.Distro),
-		distro:   ctx.Distro,
-		apply:    func(st api.ViewerState, done bool) { ctx.Apply(func() { p.take(st, done) }) },
+		apply: func(st api.ViewerState, revision uint64) {
+			ctx.Apply(func() {
+				if revision == p.current.revision {
+					p.state = st
+				}
+			})
+		},
 	}
 	go func() {
 		defer close(p.done)
@@ -75,47 +86,21 @@ func openViewer(ctx sideContext) (sidePane, error) {
 	return p, nil
 }
 
-// take makes st the pane's state, on the model goroutine.
-func (p *viewerPane) take(st api.ViewerState, done bool) {
-	if done && p.pending > 0 {
-		p.pending--
-	}
-	st.Loading = p.pending > 0
-	p.state = st
-}
-
 // State implements sidePane.
 func (p *viewerPane) State() api.SideState {
 	st := p.state
+	st.Tabs, st.Active = slices.Clone(p.tabs), p.active
 	return &st
 }
 
-// Act implements sidePane. A client may only ask for a fresh read; opening
-// a file comes from the server's OpOpenFile.
-func (p *viewerPane) Act(action string, _ map[string]string) error {
-	if action != api.ViewerActRefresh {
-		return fmt.Errorf("the viewer has no action %q", action)
-	}
-	return p.refresh()
-}
-
-// refresh reads the current file again.
-func (p *viewerPane) refresh() error {
-	return p.start(viewerJob{refresh: true})
-}
-
-// open shows path, at line, with evidence, on the model goroutine.
-func (p *viewerPane) open(path string, line int, evidence []viewer.Evidence) error {
-	return p.start(viewerJob{path: path, line: line, evidence: evidence})
-}
-
 func (p *viewerPane) start(j viewerJob) error {
+	j.revision = p.current.revision + 1
 	select {
 	case p.jobs <- j:
 	default:
 		return ErrViewerBusy
 	}
-	p.pending++
+	p.current = j
 	p.state.Loading = true
 	return nil
 }
@@ -131,50 +116,45 @@ func (p *viewerPane) Close() error {
 type viewerWorker struct {
 	folder   string
 	osFolder string
-	distro   string
-	path     string
-	line     int
-	evidence []viewer.Evidence
 	cur      api.ViewerState
-	apply    func(api.ViewerState, bool)
+	apply    func(api.ViewerState, uint64)
 }
 
 // run reads the empty viewer, then each job, and reads the file again on
 // each tick, until ctx ends.
 func (w *viewerWorker) run(ctx context.Context, jobs <-chan viewerJob) {
-	w.publish(w.read(), true, true)
+	job := viewerJob{budget: viewerStateBudget}
+	w.publish(job, true)
 	tick := time.NewTicker(viewerPoll)
 	defer tick.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case j := <-jobs:
-			if j.refresh {
-				w.publish(w.read(), true, true)
-				continue
+		case job = <-jobs:
+			for len(jobs) > 0 {
+				job = <-jobs
 			}
-			w.path, w.line, w.evidence = j.path, j.line, j.evidence
-			w.publish(w.read(), true, true)
+			w.publish(job, true)
 		case <-tick.C:
-			w.publish(w.read(), false, false)
+			w.publish(job, false)
 		}
 	}
 }
 
 // read builds a state from the file. A failure is the state's Error, so
 // the last good text stays visible only until the file is read again.
-func (w *viewerWorker) read() api.ViewerState {
-	next := api.ViewerState{Folder: w.folder, Path: w.path, Reveal: w.line}
-	if w.path == "" {
+func (w *viewerWorker) read(job viewerJob) api.ViewerState {
+	next := api.ViewerState{Folder: w.folder, Path: job.path, Reveal: job.line}
+	if job.path == "" {
 		return next
 	}
-	osPath := filepath.Join(w.osFolder, filepath.FromSlash(w.path))
+	osPath := filepath.Join(w.osFolder, filepath.FromSlash(job.path))
 	d, err := viewer.Read(osPath)
 	if err != nil {
 		var pathErr *fs.PathError
 		if errors.As(err, &pathErr) {
-			next.Error = w.path + ": " + pathErr.Err.Error()
+			next.Error = job.path + ": " + pathErr.Err.Error()
 		} else {
 			next.Error = err.Error()
 		}
@@ -182,7 +162,7 @@ func (w *viewerWorker) read() api.ViewerState {
 	}
 	next.Binary, next.Truncated, next.Limit = d.Binary, d.Truncated, d.Limit
 	if !d.Binary {
-		lines, attribution, stale := viewer.Apply(d.Lines, w.evidence)
+		lines, attribution, stale := viewer.Apply(d.Lines, job.evidence)
 		next.Attribution, next.Stale = attribution, stale
 		next.Lines = make([]api.ViewerLine, 0, len(lines))
 		for _, l := range lines {
@@ -194,19 +174,20 @@ func (w *viewerWorker) read() api.ViewerState {
 
 // publish hands next over when it differs from the last state, or always
 // when force is set.
-func (w *viewerWorker) publish(next api.ViewerState, force, done bool) {
-	fitViewerState(&next)
+func (w *viewerWorker) publish(job viewerJob, force bool) {
+	next := w.read(job)
+	fitViewerState(&next, job.budget)
 	if !force && reflect.DeepEqual(next, w.cur) {
 		return
 	}
 	w.cur = next
-	w.apply(next, done)
+	w.apply(next, job.revision)
 }
 
 // fitViewerState cuts st until its JSON fits viewerStateBudget, from the
 // end, so the start of the file survives.
-func fitViewerState(st *api.ViewerState) {
-	for sizeViewer(st) > viewerStateBudget && len(st.Lines) > 1 {
+func fitViewerState(st *api.ViewerState, budget int) {
+	for sizeViewer(st) > budget && len(st.Lines) > 1 {
 		keep := len(st.Lines) * 3 / 4
 		if keep < 1 {
 			keep = 1

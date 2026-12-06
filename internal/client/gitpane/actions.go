@@ -20,6 +20,7 @@ const (
 	actionUnstage
 	actionDiff
 	actionOpen
+	actionOpenViewer
 	actionCommit
 	actionToggle
 	actionStageAll
@@ -58,6 +59,7 @@ var listActions = []actionSpec{
 	{Action: Action{"Unstage", "u", tea.Key{Code: 'u', Text: "u"}}, id: actionUnstage, rule: whenStaged, button: true},
 	{Action: Action{"Diff", "Enter, d", tea.Key{Code: tea.KeyEnter}}, id: actionDiff, rule: whenFile, button: true, alias: "d"},
 	{Action: Action{"Open", "Enter", tea.Key{Code: tea.KeyEnter}}, id: actionOpen, rule: whenWorktree, button: true},
+	{Action: Action{"Open in viewer", "o", tea.Key{Code: 'o', Text: "o"}}, id: actionOpenViewer, rule: whenFile},
 	{Action: Action{"Commit...", "c", tea.Key{Code: 'c', Text: "c"}}, id: actionCommit, button: true},
 	{Action: Action{"Stage or unstage", "Space", tea.Key{Code: tea.KeySpace, Text: " "}}, id: actionToggle, rule: whenFile},
 	{Action: Action{"Stage all", "a", tea.Key{Code: 'a', Text: "a"}}, id: actionStageAll},

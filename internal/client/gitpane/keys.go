@@ -66,6 +66,10 @@ func (m *Model) listKey(k tea.Key) api.Message {
 			return m.stageAll()
 		case actionDiff, actionOpen:
 			return m.openDiff(es, i)
+		case actionOpenViewer:
+			if i >= 0 && es[i].file() {
+				return m.action(api.GitActOpenViewer, map[string]string{api.ArgGitPath: es[i].change.Path})
+			}
 		case actionCommit:
 			m.openCommit()
 		case actionRefresh:

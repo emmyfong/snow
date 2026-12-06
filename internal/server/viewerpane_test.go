@@ -101,3 +101,18 @@ func TestOpenFileRejectsTraversal(t *testing.T) {
 		t.Fatalf("got %+v, want a command failure", e)
 	}
 }
+
+func TestViewerPreviewReplaces(t *testing.T) {
+	c, pane := openViewerPane(t, t.TempDir(), "keep.txt", 0)
+	for _, path := range []string{"first.txt", "second.txt"} {
+		c.Send(&api.Command{Op: api.OpOpenFile, Target: pane, Args: map[string]string{api.ArgPath: path, api.ArgPreview: "1"}})
+	}
+	var st api.ViewerState
+	c.WaitSide(pane, func(s *api.SidePaneState) bool {
+		return api.DecodeSideState(s, &st) == nil && !st.Loading && st.Path == "second.txt"
+	})
+	if len(st.Tabs) != 2 || st.Active != 1 || st.Tabs[0].Path != "keep.txt" ||
+		st.Tabs[0].Preview || st.Tabs[1].Path != "second.txt" || !st.Tabs[1].Preview {
+		t.Fatalf("tabs %+v, active %d", st.Tabs, st.Active)
+	}
+}

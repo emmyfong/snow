@@ -25,6 +25,9 @@ const ArgPath = "path"
 // ArgLine is a one-based line number in a file. It is optional.
 const ArgLine = "line"
 
+// ArgPreview requests a replaceable viewer tab when it is "1".
+const ArgPreview = "preview"
+
 // Bounds on a files pane state. A folder with more entries than
 // MaxFilesEntries says how many it left out.
 const (

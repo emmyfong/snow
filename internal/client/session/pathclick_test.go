@@ -42,7 +42,8 @@ func TestPathClickOpensFile(t *testing.T) {
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 	m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
 	c := lastCommandOf(r, api.OpOpenFile)
-	if c == nil || c.Target != 2 || c.Args[api.ArgPath] != "internal/server/chat.go" || c.Args[api.ArgLine] != "12" {
+	if c == nil || c.Target != 2 || c.Args[api.ArgPath] != "internal/server/chat.go" ||
+		c.Args[api.ArgLine] != "12" || c.Args[api.ArgPreview] != "1" {
 		t.Fatalf("sent %+v, want open-file internal/server/chat.go:12", c)
 	}
 }

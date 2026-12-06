@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/emmyfong/snow/internal/convstore"
+	"github.com/emmyfong/snow/internal/viewer"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -65,6 +66,8 @@ type sideContext struct {
 	// WorktreeInUse reports whether a live pane owns path. It runs on the
 	// model goroutine, where session state is safe to read.
 	WorktreeInUse func(path string) bool
+	// ViewerEvidence finds the current window's edits on the model goroutine.
+	ViewerEvidence func(path string) []viewer.Evidence
 }
 
 // conversationSide is a side pane that follows one conversation, so a saved
@@ -174,7 +177,15 @@ func (s *Server) openSide(st *state, id int, kind, profile, folder, conversation
 		Pane: id, Folder: folder, Profile: profile, Distro: distro, Agent: st.marks.agent,
 		Conversation: conversation, Conversations: conversations,
 		WorktreeInUse: st.worktreeInUse,
-		Changed:       func() { s.post(func(st *state) { st.sideChanged(id) }) },
+		ViewerEvidence: func(rel string) []viewer.Evidence {
+			for _, sess := range st.sessions {
+				if w, _ := sess.findPane(id); w != nil {
+					return windowEvidence(w, logicalAbs(folder, rel))
+				}
+			}
+			return nil
+		},
+		Changed: func() { s.post(func(st *state) { st.sideChanged(id) }) },
 		Apply: func(f func()) {
 			s.send(func(st *state) {
 				f()
@@ -260,6 +271,12 @@ func (st *state) sideAction(c *client, a *api.SidePaneAction) {
 	if p.sideKind == api.PaneAgents && a.Action == api.AgentsActStopTask {
 		st.stopTask(c, p, a)
 		return
+	}
+	if a.Action == api.GitActOpenViewer {
+		if g, ok := p.side.(*gitPane); ok {
+			st.gitOpenViewer(c, p, g, a.Args[api.ArgGitPath])
+			return
+		}
 	}
 	if err := p.side.Act(a.Action, a.Args); err != nil {
 		st.enqueue(c, &api.Error{Code: api.CodeCommandFailed, Message: err.Error()})
