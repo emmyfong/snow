@@ -107,12 +107,23 @@ func TestViewerPreviewReplaces(t *testing.T) {
 	for _, path := range []string{"first.txt", "second.txt"} {
 		c.Send(&api.Command{Op: api.OpOpenFile, Target: pane, Args: map[string]string{api.ArgPath: path, api.ArgPreview: "1"}})
 	}
-	var st api.ViewerState
-	c.WaitSide(pane, func(s *api.SidePaneState) bool {
-		return api.DecodeSideState(s, &st) == nil && !st.Loading && st.Path == "second.txt"
-	})
+	st := waitViewerPath(t, c, pane, "second.txt")
 	if len(st.Tabs) != 2 || st.Active != 1 || st.Tabs[0].Path != "keep.txt" ||
 		st.Tabs[0].Preview || st.Tabs[1].Path != "second.txt" || !st.Tabs[1].Preview {
 		t.Fatalf("tabs %+v, active %d", st.Tabs, st.Active)
 	}
+}
+
+func waitViewerPath(t *testing.T, c *apitest.Client, pane int, path string) api.ViewerState {
+	t.Helper()
+	var result api.ViewerState
+	c.WaitSide(pane, func(s *api.SidePaneState) bool {
+		var st api.ViewerState
+		if err := api.DecodeSideState(s, &st); err != nil {
+			t.Fatal(err)
+		}
+		result = st
+		return !st.Loading && st.Path == path
+	})
+	return result
 }

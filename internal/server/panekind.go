@@ -283,4 +283,7 @@ func (st *state) sideAction(c *client, a *api.SidePaneAction) {
 		return
 	}
 	p.sideRev++
+	if _, ok := p.side.(*viewerPane); ok && a.Action != api.ViewerActRefresh {
+		st.save(st.sessions[c.session])
+	}
 }

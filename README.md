@@ -267,6 +267,17 @@ nothing to a commit message. A commit git refuses, for example because a
 hook failed, keeps your message and shows git's error. The pane has no
 action that discards changes.
 
+### Viewer tabs
+
+Click a file in the Files pane to preview it. The next preview replaces the
+italic tab. Double-click the file or its tab, or press Enter on the file in
+the Files pane, to keep the tab open.
+
+Click a tab or use `[` and `]` in the viewer to switch tabs. Click the shown
+tab's close mark or press Ctrl+w to close it. In Git, choose **Open in viewer**
+or press `o` on a changed file to preview it. Saved sessions remember the tabs
+and which one was open.
+
 ### Desktop notifications
 
 Snow shows a desktop notification when an agent starts to need you or

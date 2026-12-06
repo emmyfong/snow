@@ -32,10 +32,7 @@ func TestGitOpensViewerPreview(t *testing.T) {
 		}
 		return false
 	})
-	var view api.ViewerState
-	c.WaitSide(id, func(s *api.SidePaneState) bool {
-		return api.DecodeSideState(s, &view) == nil && !view.Loading && view.Path == "a.txt"
-	})
+	view := waitViewerPath(t, c, id, "a.txt")
 	if len(view.Tabs) != 1 || !view.Tabs[0].Preview || len(view.Lines) != 1 || view.Lines[0].Text != "inside pkg" {
 		t.Fatalf("git viewer opened %+v", view)
 	}
