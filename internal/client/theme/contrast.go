@@ -38,7 +38,7 @@ func (t Theme) ForBackground(p colorprofile.Profile, painted color.Color) Theme 
 		t.Glyphs.Driven = "*"
 		t.Glyphs.Dropdown, t.Glyphs.Menu = "v", "="
 		t.Glyphs.Model, t.Glyphs.Zoom, t.Glyphs.Close = "v", "+", "x"
-		t.Glyphs.Move = ":"
+		t.Glyphs.Move, t.Glyphs.MovePointer = ":", "+"
 		t.DropZone, t.DropZoneFG = nil, nil
 		return t // no colors to adapt
 	}

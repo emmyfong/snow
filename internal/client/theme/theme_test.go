@@ -283,3 +283,15 @@ func TestMoveGlyphFallsBackWithoutColor(t *testing.T) {
 		}
 	}
 }
+
+func TestMovePointerFits(t *testing.T) {
+	for _, th := range Builtin() {
+		if w := ansi.StringWidth(th.Glyphs.MovePointer); w != 2 {
+			t.Errorf("%s move pointer %q has width %d, want 2", th.Name, th.Glyphs.MovePointer, w)
+		}
+		fallback := th.For(colorprofile.ASCII).Glyphs.MovePointer
+		if len(fallback) != 1 || fallback[0] >= 128 {
+			t.Errorf("%s no-color move pointer %q is not one ASCII cell", th.Name, fallback)
+		}
+	}
+}

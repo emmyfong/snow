@@ -45,3 +45,8 @@ func dropZoneFrame(th theme.Theme, o DropZoneOptions) string {
 	rows[o.Height/2-1] = strings.Repeat(" ", offset) + lipgloss.NewStyle().Bold(true).Render(label)
 	return frameIn(th, nil, "", rows, o.Width)
 }
+
+// DropPointer draws the marker beside the pointer during a pane drag.
+func DropPointer(th theme.Theme) string {
+	return lipgloss.NewStyle().Bold(true).Reverse(true).Render(th.Glyphs.MovePointer)
+}

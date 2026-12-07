@@ -73,7 +73,7 @@ func TestMenuKeyboardMouseParity(t *testing.T) {
 
 func TestMenuCommandRow(t *testing.T) {
 	m := attached(t, 80, 24)
-	chooseWindowRow(m, 5, false)
+	chooseWindowRow(m, 6, false)
 	if m.prompt == nil || m.prompt.mode != modeThemes {
 		t.Fatal("Theme did not run session theme command")
 	}
@@ -92,7 +92,7 @@ func testSessionHelpRow(t *testing.T, row int) {
 	}
 }
 
-func TestHelpRowOpensPanelInSession(t *testing.T) { testSessionHelpRow(t, 6) }
+func TestHelpRowOpensPanelInSession(t *testing.T) { testSessionHelpRow(t, 7) }
 
 func sessionHelpGolden(t *testing.T, cols, rows int) {
 	t.Helper()
@@ -100,7 +100,7 @@ func sessionHelpGolden(t *testing.T, cols, rows int) {
 	panes := threePanes(cols, rows)
 	m.Update(&api.Layout{Session: "work", Active: 1, Windows: []api.WindowInfo{{Index: 1, Name: "dev", Panes: panes}}})
 	fill(m, panes)
-	chooseWindowRow(m, 6, false)
+	chooseWindowRow(m, 7, false)
 	golden.RequireEqual(t, m.View().Content)
 }
 
@@ -109,7 +109,7 @@ func TestSessionHelpGolden120x40(t *testing.T) { sessionHelpGolden(t, 120, 40) }
 
 func TestConnectRowOpensLoginPicker(t *testing.T) {
 	m, r := modelScreen(t, 80, 24, "anthropic/claude-sonnet-5-5")
-	chooseWindowRow(m, 5, false)
+	chooseWindowRow(m, 6, false)
 	if m.authPick == nil || m.authPane != 2 || !sentAuthListRequest(r) {
 		t.Fatal("Connect did not open focused chat login picker")
 	}

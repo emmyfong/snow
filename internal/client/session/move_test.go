@@ -184,3 +184,25 @@ func TestDelayedModelPickerCancelsMove(t *testing.T) {
 		}
 	}
 }
+
+func TestMoveMarkerFollowsDrag(t *testing.T) {
+	m, _ := threePaneScreen(t)
+	m.Update(click(0, 1))
+	if strings.Contains(plain(m), "↔↕") {
+		t.Fatal("a press alone showed the marker")
+	}
+	m.Update(motion(60, 7))
+	rows := strings.Split(plain(m), "\n")
+	if !strings.Contains(rows[7], "swap with Ubuntu") || !strings.Contains(rows[8], "↔↕") {
+		t.Fatal("the marker did not leave the drop label readable")
+	}
+	m.Update(motion(79, 22))
+	rows = strings.Split(plain(m), "\n")
+	if !strings.HasSuffix(rows[22], "↔↕ ") {
+		t.Fatalf("the marker did not fit to the left of the pointer: %q", rows[22])
+	}
+	m.Update(release(79, 22))
+	if strings.Contains(plain(m), "↔↕") {
+		t.Fatal("the drag marker remained after release")
+	}
+}

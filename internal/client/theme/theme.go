@@ -87,6 +87,7 @@ type Glyphs struct {
 	// Model, Zoom, and Close mark the focused pane actions and the shown window tab close. One cell each.
 	Model, Zoom, Close string
 	Move               string // the one-cell pane move grip
+	MovePointer        string // indicates a pane drag beside the pointer
 }
 
 // Default returns the default theme, Frost.
@@ -109,7 +110,7 @@ func defaultGlyphs() Glyphs {
 		Checked: "[x]", Unchecked: "[ ]", Working: "[>]",
 		AgentIdle: "○", AgentWorking: "◐", AgentNeedsYou: "●",
 		Driven: "✎",
-		Model:  "▾", Zoom: "⤢", Close: "✕", Move: "≡",
+		Model:  "▾", Zoom: "⤢", Close: "✕", Move: "≡", MovePointer: "↔↕",
 	}
 }
 
@@ -164,6 +165,9 @@ func (t Theme) Resolve() Theme {
 	}
 	if t.Glyphs.Move == "" {
 		t.Glyphs.Move = d.Glyphs.Move
+	}
+	if t.Glyphs.MovePointer == "" {
+		t.Glyphs.MovePointer = d.Glyphs.MovePointer
 	}
 	return t
 }
