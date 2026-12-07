@@ -309,7 +309,7 @@ func status(p api.ProviderAuth) string {
 		if p.SignIn == "" {
 			return "subscription or API key"
 		}
-		return routeWord(p.SignInAuth) + ", " + signInState(p.SignIn)
+		return routeWord(p.SignInAuth) + ", " + signInState(p.SignIn, p.SignInAuth)
 	case p.NoKey:
 		return "no key needed"
 	case p.Err != "":
@@ -329,12 +329,16 @@ func routeWord(auth string) string {
 	return "Claude plan"
 }
 
-// signInState is the word for a stored check on the login row.
-func signInState(signIn string) string {
+// signInState is the word for a stored check on the login row. An API key
+// with no key reads "none", not "signed out".
+func signInState(signIn, auth string) string {
 	switch signIn {
 	case api.RuntimeStatusSignedIn:
 		return "signed in"
 	case api.RuntimeStatusSignedOut:
+		if auth == "api-key" {
+			return "none"
+		}
 		return "signed out"
 	case api.RuntimeStatusKeySaved:
 		return "saved"

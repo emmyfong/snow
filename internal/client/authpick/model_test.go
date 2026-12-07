@@ -535,3 +535,76 @@ func TestBindRowNeedsRoom(t *testing.T) {
 		t.Fatalf("a narrow key stage lost its key field:\n%s", s)
 	}
 }
+
+// TestStatusNamesRoute: each direct provider rule gives its label. The Claude
+// Code row names its route and state for both routes, and unknown never reads
+// as signed out.
+func TestStatusNamesRoute(t *testing.T) {
+	t.Run("direct providers", func(t *testing.T) {
+		tests := []struct {
+			name string
+			p    api.ProviderAuth
+			want string
+		}{
+			{"no key needed", api.ProviderAuth{Name: "local", NoKey: true}, "no key needed"},
+			{"error", api.ProviderAuth{Name: "bad", Err: "denied"}, "error"},
+			{"saved source", api.ProviderAuth{Name: "a", Source: "OS credential store"}, "API key, saved"},
+			{"saved connected", api.ProviderAuth{Name: "b", Connected: true}, "API key, saved"},
+			{"none", api.ProviderAuth{Name: "c"}, "API key, none"},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				if got := status(tt.p); got != tt.want {
+					t.Fatalf("status(%+v) = %q, want %q", tt.p, got, tt.want)
+				}
+			})
+		}
+	})
+
+	for _, auth := range []string{"subscription", "api-key"} {
+		route := "Claude plan"
+		if auth == "api-key" {
+			route = "API key"
+		}
+		noKey := "signed out"
+		if auth == "api-key" {
+			noKey = "none"
+		}
+		tests := []struct {
+			signIn string
+			want   string
+		}{
+			{api.RuntimeStatusSignedIn, route + ", signed in"},
+			{api.RuntimeStatusSignedOut, route + ", " + noKey},
+			{api.RuntimeStatusKeySaved, route + ", saved"},
+			{api.RuntimeStatusBlocked, route + ", blocked"},
+			{api.RuntimeStatusUnknown, route + ", not checked"},
+			{"", "subscription or API key"},
+		}
+		for _, tt := range tests {
+			t.Run(route+" "+tt.signIn, func(t *testing.T) {
+				p := api.ProviderAuth{Name: "claude-code", Runtime: "claude-code",
+					SignIn: tt.signIn, SignInAuth: auth}
+				if got := status(p); got != tt.want {
+					t.Fatalf("status(%+v) = %q, want %q", p, got, tt.want)
+				}
+				if tt.signIn == api.RuntimeStatusUnknown && strings.Contains(status(p), "signed out") {
+					t.Fatalf("unknown reads as signed out: %q", status(p))
+				}
+			})
+		}
+	}
+}
+
+// TestBindRowClick: a click on the bind row returns Runtime.
+func TestBindRowClick(t *testing.T) {
+	th := theme.Default()
+	m := bindOpen(t)
+	l, ok := m.layout(th, 80, 24)
+	if !ok || l.bindY == 0 {
+		t.Fatal("the key stage has no bind row")
+	}
+	if got := m.Click(th, 80, 24, l.x+3, l.bindY); got != Runtime {
+		t.Fatalf("click on the bind row = %v, want Runtime", got)
+	}
+}

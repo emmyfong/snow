@@ -19,7 +19,7 @@ type signInCheck struct {
 // check.
 const signInMaxAge = 5 * time.Minute
 
-// signInNow reads the clock. Tests replace it.
+// signInNow reads the clock.
 var signInNow = time.Now
 
 // signInCached reads the stored results and the ready flags of response's
