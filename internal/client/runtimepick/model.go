@@ -5,6 +5,7 @@ package runtimepick
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/emmyfong/snow/internal/client/authpick"
@@ -31,6 +32,7 @@ func (a Action) Format(f fmt.State, _ rune) {
 
 type choice struct {
 	label, hint string
+	detail      []string
 	action      Action
 }
 
@@ -98,11 +100,11 @@ func (m *Model) rebuild() {
 	} else {
 		m.rebuildList()
 	}
-	var rows [][]string
-	for _, choice := range m.choices {
-		rows = append(rows, []string{choice.label, choice.hint})
+	items := make([]ui.ListItem, len(m.choices))
+	for i, choice := range m.choices {
+		items[i] = ui.ListItem{Cols: []string{choice.label, choice.hint}, Detail: choice.detail}
 	}
-	m.list.SetRows(rows)
+	m.list.SetItems(items)
 }
 
 // rebuildList shows every connection with its state and billing, then the
@@ -118,24 +120,24 @@ func (m *Model) rebuildList() {
 		detail += " Snow ignores " + strings.Join(m.ignored, ", ") + " from this machine."
 	}
 	m.list.SetDetail(m.withFailure(detail))
+	now := time.Now()
 	for _, connection := range m.connections {
-		short := "Claude plan"
-		if connection.Auth == "api-key" {
-			short = "API billing"
-		}
 		m.choices = append(m.choices, choice{label: name(connection) + "  " + statusText(connection),
-			hint: short + ", " + connection.Environment, action: Action{Kind: "open", Connection: connection.ID}})
+			hint: connection.Environment, detail: connectionDetail(connection, now),
+			action: Action{Kind: "open", Connection: connection.ID}})
 	}
+	// The route is already in each add row's label, so the hint stays short
+	// enough for both columns at 80 columns.
 	m.choices = append(m.choices,
-		choice{label: "Add: sign in with a Claude plan", hint: billing("subscription"), action: Action{Kind: api.RuntimeCreate, Auth: "subscription"}},
-		choice{label: "Add: use an API key", hint: billing("api-key"), action: Action{Kind: "add-key"}})
+		choice{label: "Add: sign in with a Claude plan", hint: "Uses your plan", action: Action{Kind: api.RuntimeCreate, Auth: "subscription"}},
+		choice{label: "Add: use an API key", hint: "Billed per token", action: Action{Kind: "add-key"}})
 }
 
 // rebuildActions shows what the user can do with one connection. A
 // connection the policy blocks offers no way to use or sign in to it.
 func (m *Model) rebuildActions(connection api.RuntimeConnection) {
 	m.list.SetTitle(name(connection) + ", " + connection.Environment)
-	detail := billing(connection.Auth) + ". " + statusText(connection) + "."
+	detail := billing(connection.Auth) + ". " + stateDetail(connection) + "."
 	if connection.Reason != "" {
 		detail += " " + connection.Reason
 	}
@@ -195,19 +197,32 @@ func billing(auth string) string {
 	return "Uses your Claude plan"
 }
 
-// statusText says a connection's state. Signed in and ready are separate:
-// ready needs a runtime that started. Unknown never reads as signed out.
+// statusText names a connection's route and state. Ready comes after the
+// label, because it needs a runtime that started. Unknown never reads as
+// signed out.
 func statusText(c api.RuntimeConnection) string {
+	label := routeWord(c.Auth) + ", " + connectionState(c)
+	if Ready(c) {
+		label += ", ready"
+	}
+	return label
+}
+
+// routeWord names a connection's route.
+func routeWord(auth string) string {
+	if auth == "api-key" {
+		return "API key"
+	}
+	return "Claude plan"
+}
+
+// stateDetail describes a connection's state in the actions view, where
+// the billing line already names the route.
+func stateDetail(c api.RuntimeConnection) string {
 	switch c.Status {
 	case api.RuntimeStatusSignedIn:
-		if Ready(c) {
-			return "Signed in, ready"
-		}
 		return "Signed in"
 	case api.RuntimeStatusKeySaved:
-		if Ready(c) {
-			return "Key saved, ready"
-		}
 		return "Key saved"
 	case api.RuntimeStatusSignedOut:
 		if c.Auth == "api-key" {
@@ -221,6 +236,42 @@ func statusText(c api.RuntimeConnection) string {
 		return "Status unknown"
 	}
 	return "Not checked yet"
+}
+
+// connectionState is the word for a connection's stored status. An API key
+// with no key reads "none", not "signed out".
+func connectionState(c api.RuntimeConnection) string {
+	switch c.Status {
+	case api.RuntimeStatusSignedIn:
+		return "signed in"
+	case api.RuntimeStatusKeySaved:
+		return "saved"
+	case api.RuntimeStatusSignedOut:
+		if c.Auth == "api-key" {
+			return "none"
+		}
+		return "signed out"
+	case api.RuntimeStatusBlocked:
+		return "blocked"
+	default:
+		return "not checked"
+	}
+}
+
+// connectionDetail says when a connection was checked, who pays when it is
+// signed in, and why it is blocked or unknown.
+func connectionDetail(c api.RuntimeConnection, now time.Time) []string {
+	var out []string
+	if !c.CheckedAt.IsZero() {
+		out = append(out, "checked "+ui.Ago(now.Sub(c.CheckedAt)))
+	}
+	if c.Status == api.RuntimeStatusSignedIn {
+		out = append(out, authpick.SignedInSentence(c.Name))
+	}
+	if c.Reason != "" {
+		out = append(out, c.Reason)
+	}
+	return out
 }
 
 // Action returns the operation selected by the most recent Accepted result.

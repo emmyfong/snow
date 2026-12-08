@@ -161,10 +161,16 @@ func (s *Server) runtimeOperation(c *client, request *api.RuntimeRequest, facts 
 			message, saveErr = s.saveRuntimeKey(connection, request.Key)
 			return saveErr
 		})
+		if err == nil {
+			s.refreshSignIn(facts, request.Connection)
+		}
 	case api.RuntimeLogout:
 		err = s.changeRuntimeAuth(ctx, facts, request.Connection, func(connection clauderuntime.Connection) error {
 			return s.logoutRuntime(ctx, facts, connection)
 		})
+		if err == nil {
+			s.refreshSignIn(facts, request.Connection)
+		}
 	case api.RuntimeLogin:
 		status, message, err = s.signIn(ctx, c, request, facts, login)
 	case api.RuntimeCancelLogin:
@@ -177,16 +183,31 @@ func (s *Server) runtimeOperation(c *client, request *api.RuntimeRequest, facts 
 		var connection clauderuntime.Connection
 		connection, err = s.runtimeConnection(facts, request.Connection)
 		if err == nil {
+			var gen uint64
+			s.call(func(st *state) { gen = st.runtimeSignInGen[connection.ID] })
 			var info api.RuntimeConnection
 			info, err = s.connectionStatus(ctx, facts, connection)
 			status = &info
+			if err == nil {
+				s.post(func(st *state) {
+					if st.runtimeSignInGen[connection.ID] != gen {
+						return
+					}
+					if st.runtimeSignIn == nil {
+						st.runtimeSignIn = map[string]signInCheck{}
+					}
+					st.runtimeSignIn[connection.ID] = signInCheck{status: info.Status, reason: info.Reason, at: signInNow()}
+				})
+			}
 		}
 	default:
 		err = fmt.Errorf("%w: this connection operation is not available", clauderuntime.ErrControl)
 	}
 	response := s.runtimeConnectionList(facts, request.Pane, selected)
-	if request.Action == api.RuntimeList && request.Pane == 0 {
-		s.checkRuntimeList(ctx, facts, response)
+	if request.Action == api.RuntimeList {
+		for _, id := range s.signInCached(response) {
+			s.refreshSignIn(facts, id)
+		}
 	}
 	response.RequestID = request.RequestID
 	if responseAgent != "" {
@@ -205,30 +226,6 @@ func (s *Server) runtimeOperation(c *client, request *api.RuntimeRequest, facts 
 		response.State, response.Message = "updated", message
 	}
 	s.reply(c, response)
-}
-
-func (s *Server) checkRuntimeList(ctx context.Context, facts runtimeFacts, response *api.RuntimeConnections) {
-	for i := range response.Connections {
-		var ready bool
-		s.call(func(st *state) { ready = st.runtimeReady[response.Connections[i].ID] })
-		if !ready {
-			continue
-		}
-		connection, err := clauderuntime.LoadConnection(s.opts.Chat.Runtime.Root, response.Connections[i].ID)
-		if err != nil {
-			response.Connections[i].Reason = err.Error()
-			continue
-		}
-		info, err := s.connectionStatus(ctx, facts, connection)
-		if err != nil {
-			response.Connections[i].Reason = err.Error()
-			continue
-		}
-		response.Connections[i] = info
-		if info.Ready {
-			return
-		}
-	}
 }
 
 func (s *Server) runtimeConnection(facts runtimeFacts, id string) (clauderuntime.Connection, error) {

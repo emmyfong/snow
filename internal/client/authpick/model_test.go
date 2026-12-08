@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -253,15 +254,44 @@ func TestKeyStageShowsTheEnvironmentKey(t *testing.T) {
 	}
 }
 
-// TestLoginPickerGolden draws the provider list, the key field, and a
-// refused key.
+// TestLoginPickerGolden draws the provider list with a Claude Code row, the
+// key field, and a refused key.
 func TestLoginPickerGolden(t *testing.T) {
 	th := theme.Default()
-	t.Run("List", func(t *testing.T) {
-		m := open(t)
-		box, _, _ := m.View(th, 80, 24)
-		golden.RequireEqual(t, box)
-	})
+	list := func() *Model {
+		m := New()
+		m.SetList([]api.ProviderAuth{
+			{Name: "anthropic", Title: "Anthropic", Connected: true},
+			{Name: "openai", Title: "OpenAI", Connected: true},
+			{Name: "claude-code", Title: "Claude Code", Runtime: "claude-code",
+				SignIn: api.RuntimeStatusSignedIn, SignInAuth: "subscription",
+				SignInAt: time.Now().Add(-3 * time.Minute)},
+		})
+		return m
+	}
+	for _, size := range []struct{ cols, rows int }{{80, 24}, {120, 40}} {
+		t.Run(fmt.Sprintf("List_%dx%d", size.cols, size.rows), func(t *testing.T) {
+			box, _, _ := list().View(th, size.cols, size.rows)
+			golden.RequireEqual(t, box)
+		})
+	}
+	keyStage := func(bindable bool) *Model {
+		m := New()
+		m.SetBindable(bindable)
+		m.SetList(bindProviders())
+		m.Key(key(tea.KeyEnter))
+		return m
+	}
+	for _, size := range []struct{ cols, rows int }{{80, 24}, {120, 40}} {
+		t.Run(fmt.Sprintf("Bind_%dx%d", size.cols, size.rows), func(t *testing.T) {
+			box, _, _ := keyStage(true).View(th, size.cols, size.rows)
+			golden.RequireEqual(t, box)
+		})
+		t.Run(fmt.Sprintf("KeyNoRow_%dx%d", size.cols, size.rows), func(t *testing.T) {
+			box, _, _ := keyStage(false).View(th, size.cols, size.rows)
+			golden.RequireEqual(t, box)
+		})
+	}
 	t.Run("Key", func(t *testing.T) {
 		m := open(t)
 		m.Key(key(tea.KeyEnter))
@@ -385,5 +415,196 @@ func TestRuntimeKeyClicks(t *testing.T) {
 	}
 	if r := m.Key(key(tea.KeyEnter)); r != Runtime {
 		t.Fatalf("runtime provider Enter: %v, want Runtime", r)
+	}
+}
+
+// bindProviders is a direct Anthropic row and a signed-in Claude Code row.
+func bindProviders() []api.ProviderAuth {
+	return []api.ProviderAuth{
+		{Name: "anthropic", Title: "Anthropic"},
+		{Name: "claude-code", Title: "Claude Code", Runtime: "claude-code",
+			SignIn: api.RuntimeStatusSignedIn, SignInAuth: "subscription"},
+	}
+}
+
+// bindOpen opens the Anthropic key stage with the bind row focusable.
+func bindOpen(t *testing.T) *Model {
+	t.Helper()
+	m := New()
+	m.SetBindable(true)
+	m.SetList(bindProviders())
+	m.Key(key(tea.KeyEnter))
+	if box, _, _ := m.View(theme.Default(), 80, 24); box == "" {
+		t.Fatal("the key stage did not draw")
+	}
+	return m
+}
+
+// TestDirectChatKeyStage: the bind row takes Enter and returns Runtime.
+// Down moves to the key field, and typing or a paste goes to the field.
+func TestDirectChatKeyStage(t *testing.T) {
+	m := bindOpen(t)
+	if !strings.Contains(ansi.Strip(bindBox(t, m)), "Bind this chat to 'Claude Code'") {
+		t.Fatalf("key stage:\n%s", ansi.Strip(bindBox(t, m)))
+	}
+	if got := m.Key(key(tea.KeyEnter)); got != Runtime {
+		t.Fatalf("Enter on the bind row = %v, want Runtime", got)
+	}
+
+	m = bindOpen(t)
+	if got := m.Key(key(tea.KeyDown)); got != Open {
+		t.Fatalf("Down = %v, want Open", got)
+	}
+	typeText(m, "sk-typed")
+	if m.KeyValue() != "sk-typed" {
+		t.Fatalf("typed key = %q, want the key field", m.KeyValue())
+	}
+	if got := m.Key(key(tea.KeyEnter)); got != Submit {
+		t.Fatalf("Enter in the key field = %v, want Submit", got)
+	}
+
+	m = bindOpen(t)
+	m.Paste("sk-pasted")
+	if m.KeyValue() != "sk-pasted" {
+		t.Fatalf("pasted key = %q, want the bind row to yield to the field", m.KeyValue())
+	}
+
+	m = bindOpen(t)
+	typeText(m, "x")
+	if m.KeyValue() != "x" {
+		t.Fatalf("typing with the bind row focused gave %q, want the key field", m.KeyValue())
+	}
+}
+
+// TestKeyStageWithoutClaudeCodeUnchanged: no signed-in Claude Code row, or
+// no SetBindable, leaves the key field alone.
+func TestKeyStageWithoutClaudeCodeUnchanged(t *testing.T) {
+	providers := []api.ProviderAuth{
+		{Name: "anthropic", Title: "Anthropic"},
+		{Name: "claude-code", Title: "Claude Code", Runtime: "claude-code",
+			SignIn: api.RuntimeStatusSignedOut, SignInAuth: "subscription"},
+	}
+	tests := []struct {
+		name     string
+		bindable bool
+		list     []api.ProviderAuth
+	}{
+		{"signed out", true, providers},
+		{"not bindable", false, bindProviders()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := New()
+			m.SetBindable(tt.bindable)
+			m.SetList(tt.list)
+			m.Key(key(tea.KeyEnter))
+			box := ansi.Strip(bindBox(t, m))
+			if strings.Contains(box, "Bind this chat") || strings.Contains(box, SignedInSentence("Claude Code")) {
+				t.Fatalf("key stage offered a bind row:\n%s", box)
+			}
+			if !strings.Contains(box, "key ") {
+				t.Fatalf("key stage has no key field:\n%s", box)
+			}
+			if got := m.Key(key(tea.KeyEnter)); got != Open {
+				t.Fatalf("Enter on the empty key field = %v, want Open", got)
+			}
+		})
+	}
+}
+
+// bindBox draws m at 80x24 and returns its box.
+func bindBox(t *testing.T, m *Model) string {
+	t.Helper()
+	box, _, _ := m.View(theme.Default(), 80, 24)
+	return box
+}
+
+// TestBindRowNeedsRoom: a window too narrow for the whole row shows the key
+// field only.
+func TestBindRowNeedsRoom(t *testing.T) {
+	m := bindOpen(t)
+	box, _, _ := m.View(theme.Default(), 36, 24)
+	if box == "" {
+		t.Fatal("no key stage")
+	}
+	s := ansi.Strip(box)
+	if strings.Contains(s, "Bind this chat") || strings.Contains(s, "Your Snow connection") {
+		t.Fatalf("a narrow key stage drew the offer:\n%s", s)
+	}
+	if !strings.Contains(s, "key ") {
+		t.Fatalf("a narrow key stage lost its key field:\n%s", s)
+	}
+}
+
+// TestStatusNamesRoute: each direct provider rule gives its label. The Claude
+// Code row names its route and state for both routes, and unknown never reads
+// as signed out.
+func TestStatusNamesRoute(t *testing.T) {
+	t.Run("direct providers", func(t *testing.T) {
+		tests := []struct {
+			name string
+			p    api.ProviderAuth
+			want string
+		}{
+			{"no key needed", api.ProviderAuth{Name: "local", NoKey: true}, "no key needed"},
+			{"error", api.ProviderAuth{Name: "bad", Err: "denied"}, "error"},
+			{"saved source", api.ProviderAuth{Name: "a", Source: "OS credential store"}, "API key, saved"},
+			{"saved connected", api.ProviderAuth{Name: "b", Connected: true}, "API key, saved"},
+			{"none", api.ProviderAuth{Name: "c"}, "API key, none"},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				if got := status(tt.p); got != tt.want {
+					t.Fatalf("status(%+v) = %q, want %q", tt.p, got, tt.want)
+				}
+			})
+		}
+	})
+
+	for _, auth := range []string{"subscription", "api-key"} {
+		route := "Claude plan"
+		if auth == "api-key" {
+			route = "API key"
+		}
+		noKey := "signed out"
+		if auth == "api-key" {
+			noKey = "none"
+		}
+		tests := []struct {
+			signIn string
+			want   string
+		}{
+			{api.RuntimeStatusSignedIn, route + ", signed in"},
+			{api.RuntimeStatusSignedOut, route + ", " + noKey},
+			{api.RuntimeStatusKeySaved, route + ", saved"},
+			{api.RuntimeStatusBlocked, route + ", blocked"},
+			{api.RuntimeStatusUnknown, route + ", not checked"},
+			{"", "subscription or API key"},
+		}
+		for _, tt := range tests {
+			t.Run(route+" "+tt.signIn, func(t *testing.T) {
+				p := api.ProviderAuth{Name: "claude-code", Runtime: "claude-code",
+					SignIn: tt.signIn, SignInAuth: auth}
+				if got := status(p); got != tt.want {
+					t.Fatalf("status(%+v) = %q, want %q", p, got, tt.want)
+				}
+				if tt.signIn == api.RuntimeStatusUnknown && strings.Contains(status(p), "signed out") {
+					t.Fatalf("unknown reads as signed out: %q", status(p))
+				}
+			})
+		}
+	}
+}
+
+// TestBindRowClick: a click on the bind row returns Runtime.
+func TestBindRowClick(t *testing.T) {
+	th := theme.Default()
+	m := bindOpen(t)
+	l, ok := m.layout(th, 80, 24)
+	if !ok || l.bindY == 0 {
+		t.Fatal("the key stage has no bind row")
+	}
+	if got := m.Click(th, 80, 24, l.x+3, l.bindY); got != Runtime {
+		t.Fatalf("click on the bind row = %v, want Runtime", got)
 	}
 }

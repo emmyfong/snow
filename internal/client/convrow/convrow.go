@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/emmyfong/snow/internal/client/sessionlist"
 	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -36,7 +35,7 @@ func Columns(it api.ConversationInfo, now time.Time, withFolder bool) []string {
 	if it.Open {
 		open = "open"
 	}
-	cols = append(cols, sessionlist.Ago(max(now.Sub(it.LastActivity), 0)), turns, open)
+	cols = append(cols, ui.Ago(max(now.Sub(it.LastActivity), 0)), turns, open)
 	for i, c := range cols {
 		cols[i] = ui.PlainLine(c)
 	}

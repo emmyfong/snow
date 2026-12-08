@@ -44,7 +44,7 @@ func (c *modelCache) setStatuses(in []api.ProviderModels) {
 			continue
 		}
 		c.statuses = append(c.statuses, api.ProviderModels{
-			Name: p.Name, Title: p.Title, Connected: p.Connected,
+			Name: p.Name, Title: p.Title, Connected: p.Connected, NoKey: p.NoKey,
 			Status: p.Status, Err: p.Err,
 		})
 	}

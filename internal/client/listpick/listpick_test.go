@@ -82,6 +82,22 @@ func TestClick(t *testing.T) {
 	}
 }
 
+func TestClickOnDetailSelectsItsRow(t *testing.T) {
+	th := theme.Default()
+	m := New("T", nil)
+	m.SetItems([]ui.ListItem{
+		{Cols: []string{"first"}, Detail: []string{"checked just now"}},
+		{Cols: []string{"second"}},
+	})
+	_, x, y := m.View(th, 80, 24)
+	if got := m.Click(th, 80, 24, x+4, y+2); got != picker.Accepted || m.Selected() != 0 {
+		t.Fatalf("click on detail: %v, selected %d", got, m.Selected())
+	}
+	if got := m.Click(th, 80, 24, x+4, y+3); got != picker.Accepted || m.Selected() != 1 {
+		t.Fatalf("click on the second row: %v, selected %d", got, m.Selected())
+	}
+}
+
 func TestSmallWindowDrawsNothing(t *testing.T) {
 	m := New("T", nil)
 	m.SetRows(rows(3))

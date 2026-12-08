@@ -96,6 +96,16 @@ func LoadConnection(root, id string) (Connection, error) {
 // substitute for the current project's connection. Saved connections Snow
 // cannot read come back apart, with the reason.
 func ListConnections(root, distro string) ([]Connection, []Unreadable, error) {
+	return listConnections(root, func(c Connection) bool { return c.Distro == distro })
+}
+
+// ListAllConnections returns the connections of every distribution, in store
+// order, and the unreadable ones with the reason.
+func ListAllConnections(root string) ([]Connection, []Unreadable, error) {
+	return listConnections(root, func(Connection) bool { return true })
+}
+
+func listConnections(root string, match func(Connection) bool) ([]Connection, []Unreadable, error) {
 	if !filepath.IsAbs(root) {
 		return nil, nil, ErrProfile
 	}
@@ -121,7 +131,7 @@ func ListConnections(root, distro string) ([]Connection, []Unreadable, error) {
 			unreadable = append(unreadable, Unreadable{ID: dir.Name(), Err: err})
 			continue
 		}
-		if c.Distro == distro {
+		if match(c) {
 			connections = append(connections, c)
 		}
 	}

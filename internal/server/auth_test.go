@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"github.com/emmyfong/snow/internal/apitest"
+	"github.com/emmyfong/snow/internal/clauderuntime"
 	"github.com/emmyfong/snow/internal/convstore"
 	"github.com/emmyfong/snow/internal/credential"
 	"github.com/emmyfong/snow/internal/provider"
@@ -90,6 +92,124 @@ func TestAuthList(t *testing.T) {
 	}
 	if p := list.Providers[0]; p.Name != "anthropic" || p.Title == "" || p.KeyURL == "" || p.Connected {
 		t.Fatalf("anthropic %+v, want a disconnected provider with a key page", p)
+	}
+}
+
+// claudeCodeOptions returns auth options that also have a runtime, so the
+// login list carries the Claude Code row.
+func claudeCodeOptions(t *testing.T) Options {
+	t.Helper()
+	opts, _, _, _ := authOptions(t)
+	opts.Chat.Runtime = runtimeOptions(t, "conversation")
+	return opts
+}
+
+// claudeCodeRow asks for the provider list and returns its Claude Code row.
+func claudeCodeRow(t *testing.T, c *apitest.Client) api.ProviderAuth {
+	t.Helper()
+	c.Send(&api.AuthListRequest{})
+	m := waitAuth(t, c, "the provider list", func(m api.Message) bool {
+		l, ok := m.(*api.AuthList)
+		return ok && len(l.Providers) > 0 && l.Providers[0].Runtime == "claude-code"
+	})
+	return m.(*api.AuthList).Providers[0]
+}
+
+func seedClaudeCodeState(t *testing.T, s *Server, id, status string, at time.Time) {
+	t.Helper()
+	s.call(func(st *state) {
+		if st.runtimeSignIn == nil {
+			st.runtimeSignIn = map[string]signInCheck{}
+		}
+		st.runtimeSignIn[id] = signInCheck{status: status, at: at}
+	})
+}
+
+// TestAuthListShowsClaudeCodeState: the Claude Code row carries the stored
+// state, its route, and the time. It stays disconnected.
+func TestAuthListShowsClaudeCodeState(t *testing.T) {
+	opts := claudeCodeOptions(t)
+	connection, err := clauderuntime.CreateConnection(opts.Chat.Runtime.Root, "", clauderuntime.Subscription)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(opts)
+	t.Cleanup(s.Close)
+	at := time.Now().Add(-time.Minute)
+	seedClaudeCodeState(t, s, connection.ID, api.RuntimeStatusSignedIn, at)
+	c := connect(t, s, 80, 24)
+
+	row := claudeCodeRow(t, c)
+	if row.SignIn != api.RuntimeStatusSignedIn || row.SignInAuth != "subscription" ||
+		row.SignInAt.UnixNano() != at.UnixNano() || row.Connected {
+		t.Fatalf("Claude Code row %+v, want the stored signed-in subscription state", row)
+	}
+}
+
+// TestAuthListPrefersSignedInConnection: the row shows the first signed-in
+// connection, not the first connection.
+func TestAuthListPrefersSignedInConnection(t *testing.T) {
+	opts := claudeCodeOptions(t)
+	one, err := clauderuntime.CreateConnection(opts.Chat.Runtime.Root, "", clauderuntime.Subscription)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := clauderuntime.CreateConnection(opts.Chat.Runtime.Root, "", clauderuntime.Subscription)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{one.ID, two.ID}
+	slices.Sort(ids)
+	signedOutAt := time.Now().Add(-2 * time.Minute)
+	signedInAt := time.Now().Add(-time.Minute)
+	s := New(opts)
+	t.Cleanup(s.Close)
+	seedClaudeCodeState(t, s, ids[0], api.RuntimeStatusSignedOut, signedOutAt)
+	seedClaudeCodeState(t, s, ids[1], api.RuntimeStatusSignedIn, signedInAt)
+	c := connect(t, s, 80, 24)
+
+	row := claudeCodeRow(t, c)
+	if row.SignIn != api.RuntimeStatusSignedIn || row.SignInAt.UnixNano() != signedInAt.UnixNano() {
+		t.Fatalf("Claude Code row %+v, want the second connection's signed-in state", row)
+	}
+}
+
+// TestAuthListFirstStateWhenNoneSignedIn: with no signed-in connection, the
+// row shows the first connection's state. With no stored result, it is empty.
+func TestAuthListFirstStateWhenNoneSignedIn(t *testing.T) {
+	opts := claudeCodeOptions(t)
+	one, err := clauderuntime.CreateConnection(opts.Chat.Runtime.Root, "", clauderuntime.Subscription)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := clauderuntime.CreateConnection(opts.Chat.Runtime.Root, "", clauderuntime.APIKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{one.ID, two.ID}
+	slices.Sort(ids)
+	firstAt := time.Now().Add(-2 * time.Minute)
+	laterAt := time.Now().Add(-time.Minute)
+	s := New(opts)
+	t.Cleanup(s.Close)
+	seedClaudeCodeState(t, s, ids[0], api.RuntimeStatusSignedOut, firstAt)
+	seedClaudeCodeState(t, s, ids[1], api.RuntimeStatusKeySaved, laterAt)
+	c := connect(t, s, 80, 24)
+
+	wantAuth := "subscription"
+	if ids[0] == two.ID {
+		wantAuth = "api-key"
+	}
+	row := claudeCodeRow(t, c)
+	if row.SignIn != api.RuntimeStatusSignedOut || row.SignInAuth != wantAuth ||
+		row.SignInAt.UnixNano() != firstAt.UnixNano() {
+		t.Fatalf("Claude Code row %+v, want the first connection's state", row)
+	}
+
+	s.call(func(st *state) { delete(st.runtimeSignIn, ids[0]); delete(st.runtimeSignIn, ids[1]) })
+	row = claudeCodeRow(t, c)
+	if row.SignIn != "" || !row.SignInAt.IsZero() {
+		t.Fatalf("Claude Code row %+v, want no state when nothing is stored", row)
 	}
 }
 

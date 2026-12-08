@@ -2,12 +2,17 @@
 [38;2;127;184;230m│[m [38;2;138;155;171mEach connection has its own Claude Code sign-in, separate from the[m       [38;2;127;184;230m│[m
 [38;2;127;184;230m│[m [38;2;138;155;171mclaude command.[m                                                          [38;2;127;184;230m│[m
 [38;2;127;184;230m│[m                                                                          [38;2;127;184;230m│[m
-[38;2;127;184;230m│[m [1;38;2;255;255;255;48;2;45;74;102m> Claude Code (k3j9qa)  Signed in, ready    Claude plan, This machine    [m[38;2;127;184;230m│[m
-[38;2;127;184;230m│[m   Claude Code (p0x7d3)  Key saved           API billing, This machine    [38;2;127;184;230m│[m
-[38;2;127;184;230m│[m   Claude Code (u2vb6t)  Not checked yet     Claude plan, WSL Ubuntu      [38;2;127;184;230m│[m
-[38;2;127;184;230m│[m   Claude Code (b7c4f9)  Blocked by policy   API billing, This machine    [38;2;127;184;230m│[m
-[38;2;127;184;230m│[m   Add: sign in with a Claude plan           Uses your Claude plan        [38;2;127;184;230m│[m
-[38;2;127;184;230m│[m   Add: use an API key                       Billed to your API account   [38;2;127;184;230m│[m
+[38;2;127;184;230m│[m [1;38;2;255;255;255;48;2;45;74;102m> Claude Code (k3j9qa)  Claude plan, signed in, ready   This machine     [m[38;2;127;184;230m│[m
+[38;2;127;184;230m│[m   [38;2;138;155;171mchecked 3m ago[m                                                         [38;2;127;184;230m│[m
+[38;2;127;184;230m│[m   [38;2;138;155;171mYour Snow connection 'Claude Code' is signed in. It uses your Claude[m   [38;2;127;184;230m│[m
+[38;2;127;184;230m│[m   [38;2;138;155;171mplan allowance. An API key bills per token.[m                            [38;2;127;184;230m│[m
+[38;2;127;184;230m│[m   Claude Code (p0x7d3)  API key, saved                  This machine     [38;2;127;184;230m│[m
+[38;2;127;184;230m│[m   Claude Code (u2vb6t)  Claude plan, not checked        WSL Ubuntu       [38;2;127;184;230m│[m
+[38;2;127;184;230m│[m   Claude Code (b7c4f9)  API key, blocked                This machine     [38;2;127;184;230m│[m
+[38;2;127;184;230m│[m   [38;2;138;155;171mYour organization requires Claude subscription sign-in, and Claude[m     [38;2;127;184;230m│[m
+[38;2;127;184;230m│[m   [38;2;138;155;171mCode refuses API keys.[m                                                 [38;2;127;184;230m│[m
+[38;2;127;184;230m│[m   Add: sign in with a Claude plan                       Uses your plan   [38;2;127;184;230m│[m
+[38;2;127;184;230m│[m   Add: use an API key                                   Billed per token [38;2;127;184;230m│[m
 [38;2;127;184;230m│[m                                                                          [38;2;127;184;230m│[m
 [38;2;127;184;230m│[m [38;2;127;184;230mEnter[m [38;2;138;155;171mchoose[m   [38;2;127;184;230mEsc[m [38;2;138;155;171mcancel[m                                                [38;2;127;184;230m│[m
 [38;2;127;184;230m└──────────────────────────────────────────────────────────────────────────┘[m

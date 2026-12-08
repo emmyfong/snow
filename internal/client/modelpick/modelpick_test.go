@@ -1,6 +1,7 @@
 package modelpick
 
 import (
+	"fmt"
 	"image/color"
 	"strings"
 	"testing"
@@ -342,14 +343,16 @@ func TestModelPickerGolden(t *testing.T) {
 		name string
 		th   theme.Theme
 	}{{"Dark", theme.Default()}, {"Light", lightTheme()}} {
-		t.Run(tt.name, func(t *testing.T) {
-			m := open(t, "anthropic/claude-opus-5-5", "high")
-			for _, r := range "opus" {
-				m.Key(text(string(r)))
-			}
-			box, _, _ := m.View(tt.th, 80, 24)
-			golden.RequireEqual(t, box)
-		})
+		for _, size := range []struct{ cols, rows int }{{80, 24}, {120, 40}} {
+			t.Run(fmt.Sprintf("%s_%dx%d", tt.name, size.cols, size.rows), func(t *testing.T) {
+				m := open(t, "anthropic/claude-opus-5-5", "high")
+				for _, r := range "opus" {
+					m.Key(text(string(r)))
+				}
+				box, _, _ := m.View(tt.th, size.cols, size.rows)
+				golden.RequireEqual(t, box)
+			})
+		}
 	}
 }
 
@@ -421,4 +424,49 @@ func TestClick(t *testing.T) {
 	if r := m.Click(th, 80, 24, 0, 0); r != picker.Cancelled {
 		t.Fatalf("outside click: %v, want Cancelled", r)
 	}
+}
+
+// TestProviderItemsNameRoute: each direct provider row names its route and
+// state. Loading, starting, and error keep their words, and a Claude Code
+// chat asks for no route label.
+func TestProviderItemsNameRoute(t *testing.T) {
+	tests := []struct {
+		name     string
+		provider api.ProviderModels
+		want     string
+	}{
+		{"saved key", api.ProviderModels{Name: "saved", Title: "Saved", Connected: true}, "Saved (API key, saved)"},
+		{"no key", api.ProviderModels{Name: "none", Title: "None"}, "None (API key, none)"},
+		{"takes no key", api.ProviderModels{Name: "local", Title: "Local", Connected: true, NoKey: true}, "Local"},
+		{"loading", api.ProviderModels{Name: "load", Title: "Load", Refreshing: true}, "Load (loading)"},
+		{"starting", api.ProviderModels{Name: "start", Title: "Start", Connected: true, Status: api.GatewayStarting}, "Start (starting)"},
+		{"failed", api.ProviderModels{Name: "failed", Title: "Failed", Connected: true, Status: api.GatewayFailed}, "Failed (error)"},
+		{"error", api.ProviderModels{Name: "error", Title: "Error", Connected: true, Err: "denied"}, "Error (error)"},
+		{"key-free error", api.ProviderModels{Name: "free", Title: "Free", Connected: true, NoKey: true, Err: "denied"}, "Free (error)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := New("", "")
+			m.SetList([]api.ProviderModels{tt.provider})
+			if got := m.providerItems()[0].Cols[0]; got != tt.want {
+				t.Fatalf("row = %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	t.Run("Claude Code chat", func(t *testing.T) {
+		m := New("", "")
+		m.NoSave()
+		m.SetList([]api.ProviderModels{
+			{Name: "claude-code", Title: "Claude Code", Connected: true},
+			{Name: "load", Title: "Load", Refreshing: true},
+		})
+		items := m.providerItems()
+		if got := items[0].Cols[0]; got != "Claude Code" {
+			t.Fatalf("Claude Code row = %q, want no route label", got)
+		}
+		if got := items[1].Cols[0]; got != "Load (loading)" {
+			t.Fatalf("loading row = %q, want its word", got)
+		}
+	})
 }

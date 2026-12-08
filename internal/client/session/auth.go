@@ -9,6 +9,12 @@ import (
 	"github.com/emmyfong/snow/pkg/api"
 )
 
+// turnChooser reports whether a chat has not started a turn. Only such a
+// chat can bind to a runtime connection.
+type turnChooser interface {
+	NoTurn() bool
+}
+
 // openLoginPicker shows the login picker over pane id and asks the server
 // for a fresh provider list.
 func (m *Model) openLoginPicker(id int) tea.Cmd {
@@ -26,6 +32,9 @@ func (m *Model) openLoginPicker(id int) tea.Cmd {
 	}
 	pick := authpick.New()
 	pick.SetList(m.authList.Providers)
+	if t, ok := m.own[id].(turnChooser); ok {
+		pick.SetBindable(t.NoTurn())
+	}
 	if box, _, _ := pick.View(m.theme, m.cols, m.windowRows()); box == "" {
 		return m.ShowError("Window too small for the login picker")
 	}

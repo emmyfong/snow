@@ -43,6 +43,48 @@ func TestConnectionsKeepAccountsAndEnvironmentsSeparate(t *testing.T) {
 	}
 }
 
+// TestListAllConnections: the login row needs every environment. The list
+// returns every distribution, with the unreadable ones apart.
+func TestListAllConnections(t *testing.T) {
+	root := t.TempDir()
+	want := map[string]string{}
+	for _, tc := range []struct {
+		distro string
+		auth   AuthMode
+	}{
+		{"", Subscription}, {"", APIKey}, {"Ubuntu", Subscription}, {"Debian", APIKey},
+	} {
+		connection, err := CreateConnection(root, tc.distro, tc.auth)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[connection.ID] = tc.distro
+	}
+	dir := filepath.Join(root, "connections", "broken1")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "connection.json"), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	connections, unreadable, err := ListAllConnections(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(connections) != len(want) {
+		t.Fatalf("%d connections, want %d", len(connections), len(want))
+	}
+	for _, connection := range connections {
+		distro, ok := want[connection.ID]
+		if !ok || connection.Distro != distro {
+			t.Fatalf("unexpected connection %+v", connection)
+		}
+	}
+	if len(unreadable) != 1 || unreadable[0].ID != "broken1" || unreadable[0].Err == nil {
+		t.Fatalf("unreadable connections: %+v", unreadable)
+	}
+}
+
 func TestConnectionCannotRedirectItsIdentity(t *testing.T) {
 	root := t.TempDir()
 	connection, err := CreateConnection(root, "", Subscription)

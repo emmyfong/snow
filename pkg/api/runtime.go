@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"time"
 )
 
 // RuntimeInfo identifies the external runtime behind a chat. Its session belongs
@@ -129,6 +130,8 @@ type RuntimeConnection struct {
 	// as signed out.
 	Status string `json:"status"`
 	Reason string `json:"reason,omitempty"`
+	// CheckedAt is when Status was checked. It is zero when never checked.
+	CheckedAt time.Time `json:"checkedAt"`
 	// Ready means a runtime started on this connection since its last
 	// sign-in change. Signed in alone does not prove the runtime works.
 	Ready bool `json:"ready,omitempty"`

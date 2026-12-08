@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/emmyfong/snow/internal/clauderuntime"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -44,9 +45,42 @@ func (s *Server) authList(c *client) {
 	}
 	providers := auth.Providers()
 	if s.opts.Chat.Runtime != nil {
-		providers = append([]api.ProviderAuth{{Name: "claude-code", Title: "Claude Code", Runtime: "claude-code"}}, providers...)
+		row := api.ProviderAuth{Name: "claude-code", Title: "Claude Code", Runtime: "claude-code"}
+		s.fillClaudeCodeSignIn(&row)
+		providers = append([]api.ProviderAuth{row}, providers...)
 	}
 	s.reply(c, &api.AuthList{Providers: providers})
+}
+
+// fillClaudeCodeSignIn sets the Claude Code row's sign-in state from the
+// stored results. It starts no check: the login list must answer at once.
+func (s *Server) fillClaudeCodeSignIn(row *api.ProviderAuth) {
+	connections, _, err := clauderuntime.ListAllConnections(s.opts.Chat.Runtime.Root)
+	if err != nil || len(connections) == 0 {
+		return
+	}
+	checks := make(map[string]signInCheck, len(connections))
+	s.call(func(st *state) {
+		for _, connection := range connections {
+			if check, ok := st.runtimeSignIn[connection.ID]; ok {
+				checks[connection.ID] = check
+			}
+		}
+	})
+	chosen := connections[0]
+	for _, connection := range connections {
+		if check, ok := checks[connection.ID]; ok && check.status == api.RuntimeStatusSignedIn {
+			chosen = connection
+			break
+		}
+	}
+	check, ok := checks[chosen.ID]
+	if !ok {
+		return
+	}
+	row.SignIn = check.status
+	row.SignInAuth = string(chosen.Auth)
+	row.SignInAt = check.at
 }
 
 // login checks a key with its provider and saves it when the provider

@@ -57,7 +57,8 @@ func withGatewayStatuses(next func() []api.ProviderModels, gw gatewayStates) fun
 		for _, st := range gw.Statuses() {
 			i := slices.IndexFunc(out, func(p api.ProviderModels) bool { return p.Name == st.Name })
 			if i < 0 {
-				out = append(out, api.ProviderModels{Name: st.Name, Title: st.Name, Connected: true})
+				// A gateway Snow starts takes no key from the list.
+				out = append(out, api.ProviderModels{Name: st.Name, Title: st.Name, Connected: true, NoKey: true})
 				i = len(out) - 1
 			}
 			out[i].Status = st.Word()

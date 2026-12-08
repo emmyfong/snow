@@ -76,7 +76,11 @@ func (s *Server) removeRuntime(ctx context.Context, facts runtimeFacts, id strin
 		return s.deleteConnection(ctx, facts, connection, true)
 	})
 	if err == nil {
-		s.call(func(st *state) { delete(st.runtimeModels, id) })
+		s.call(func(st *state) {
+			delete(st.runtimeModels, id)
+			delete(st.runtimeSignIn, id)
+			delete(st.runtimeChecking, id)
+		})
 	}
 	return err
 }
