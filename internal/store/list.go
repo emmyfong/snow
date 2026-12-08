@@ -17,6 +17,7 @@ type Info struct {
 	Name    string
 	Saved   time.Time
 	Windows int
+	Chats   []string // the snapshot’s chat history
 }
 
 // List reads every snapshot in the folder, sorted by session name. A file
@@ -41,7 +42,7 @@ func (s *Store) List() ([]Info, []error) {
 			errs = append(errs, fmt.Errorf("list sessions: %w", err))
 			continue
 		}
-		infos = append(infos, Info{Name: snap.Name, Saved: snap.Saved, Windows: len(snap.Windows)})
+		infos = append(infos, Info{Name: snap.Name, Saved: snap.Saved, Windows: len(snap.Windows), Chats: snap.Chats})
 	}
 	slices.SortFunc(infos, func(a, b Info) int { return strings.Compare(a.Name, b.Name) })
 	return infos, errs

@@ -209,6 +209,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.setConversationList(msg)
 		if p := m.own[msg.Pane]; p != nil {
 			p.Feed(msg)
+			m.sendListRequest(msg.Pane)
 		}
 	case *api.AuthList:
 		return m.setAuthList(msg)

@@ -18,7 +18,7 @@ func conv(id, title string, turns int, ago time.Duration) api.ConversationInfo {
 
 // sampleList is a list of three conversations in the chat's folder.
 func sampleList() *api.ConversationList {
-	return &api.ConversationList{Pane: 2, Items: []api.ConversationInfo{
+	return &api.ConversationList{Pane: 2, Scope: api.ConversationScopeSession, Items: []api.ConversationInfo{
 		conv("c3", "fix the rename command", 4, 5*time.Minute),
 		conv("c2", "why is the build slow", 2, 3*time.Hour),
 		conv("c1", "explain the layout package", 1, 26*time.Hour),
@@ -30,8 +30,8 @@ func sampleList() *api.ConversationList {
 // pane, and never once it holds messages.
 func TestEmptyChatAsksForTheList(t *testing.T) {
 	m, _ := newChat(80, 24)
-	if r := m.ListRequest(); r == nil || r.Pane != 2 || r.All {
-		t.Fatalf("first request %+v, want this folder of pane 2", r)
+	if r := m.ListRequest(); r == nil || r.Pane != 2 || r.EffectiveScope() != api.ConversationScopeSession {
+		t.Fatalf("first request %+v, want this session of pane 2", r)
 	}
 	if r := m.ListRequest(); r != nil {
 		t.Fatalf("second request %+v, want none", r)
@@ -53,7 +53,7 @@ func TestEmptyChatShowsTheList(t *testing.T) {
 	m, _ := newChat(100, 24)
 	m.Conversations(sampleList())
 	s := screen(m)
-	for _, want := range []string{"Recent conversations in this folder", "fix the rename command", "claude-sonnet-5-5", "5m ago", "4 turns", "1 turn", "Enter"} {
+	for _, want := range []string{"This session", "fix the rename command", "claude-sonnet-5-5", "5m ago", "4 turns", "1 turn", "Enter"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("no %q in\n%s", want, s)
 		}
@@ -105,32 +105,41 @@ func TestEmptyChatTypeStartsNew(t *testing.T) {
 	}
 }
 
-// TestEmptyChatAllFolders: Ctrl+a asks for every folder, shows the folder
-// of each row, and asks for this folder again the next time. A reply for the
-// scope the user left is ignored.
-func TestEmptyChatAllFolders(t *testing.T) {
+func TestEmptyChatScopeCycle(t *testing.T) {
 	m, _ := newChat(100, 24)
 	m.ListRequest()
 	m.Conversations(sampleList())
-	m.Key(key('a', tea.ModCtrl, ""))
-	r := m.ListRequest()
-	if r == nil || !r.All || r.Pane != 2 {
-		t.Fatalf("Ctrl+a asked %+v, want every folder", r)
-	}
-	m.Conversations(sampleList()) // the reply to the old question
-	if s := screen(m); strings.Contains(s, "fix the rename") {
-		t.Fatalf("a reply for this folder showed in the every-folder list:\n%s", s)
-	}
-	m.Conversations(&api.ConversationList{Pane: 2, All: true, Items: []api.ConversationInfo{conv("x", "in another folder", 3, time.Hour)}})
-	s := screen(m)
-	for _, want := range []string{"every folder", "in another folder", "snow"} {
-		if !strings.Contains(s, want) {
-			t.Fatalf("no %q in\n%s", want, s)
+	for _, scope := range []string{api.ConversationScopeFolder, api.ConversationScopeAll, api.ConversationScopeSession} {
+		m.Key(key('a', tea.ModCtrl, ""))
+		if r := m.ListRequest(); r == nil || r.Pane != 2 || r.EffectiveScope() != scope {
+			t.Fatalf("Ctrl+a asked %+v, want %s", r, scope)
+		}
+		if scope != api.ConversationScopeSession {
+			m.Conversations(sampleList())
+			if strings.Contains(screen(m), "fix the rename") {
+				t.Fatal("a reply for the previous scope was shown")
+			}
+		}
+		it := conv("x", "a saved chat", 3, time.Hour)
+		it.Session = "workbench"
+		m.Conversations(&api.ConversationList{Pane: 2, Scope: scope, Items: []api.ConversationInfo{it}})
+		if view := screen(m); !strings.Contains(view, it.Title) ||
+			strings.Contains(view, it.Session) != (scope != api.ConversationScopeSession) {
+			t.Fatalf("scope %s shows unexpected rows:\n%s", scope, view)
 		}
 	}
-	m.Key(key('a', tea.ModCtrl, ""))
-	if r := m.ListRequest(); r == nil || r.All {
-		t.Fatalf("second Ctrl+a asked %+v, want this folder", r)
+}
+
+func TestEmptyChatSessionEmptyFallsBack(t *testing.T) {
+	m, _ := newChat(80, 24)
+	m.ListRequest()
+	m.Conversations(&api.ConversationList{Pane: 2, Scope: api.ConversationScopeSession})
+	if r := m.ListRequest(); r == nil || r.EffectiveScope() != api.ConversationScopeFolder {
+		t.Fatalf("fallback request %+v", r)
+	}
+	m.Conversations(&api.ConversationList{Pane: 2, Scope: api.ConversationScopeFolder, Items: sampleList().Items})
+	if s := screen(m); !strings.Contains(s, "No chats in this session yet.") || !strings.Contains(s, "fix the rename") {
+		t.Fatalf("fallback view:\n%s", s)
 	}
 }
 

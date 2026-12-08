@@ -165,5 +165,8 @@ func (m *Model) openHelp(id int) tea.Cmd {
 func (m *Model) setConversationList(l *api.ConversationList) {
 	if m.resume != nil {
 		m.resume.SetList(l)
+		if req := m.resume.Request(); req != nil {
+			m.send(req)
+		}
 	}
 }

@@ -1,10 +1,10 @@
-// Package resumepick is the picker /resume opens: the past conversations of
-// the chat's folder, newest first, or of every folder. It asks the server
-// for the list and shows the reply; the session sends what it asks.
+// Package resumepick is the picker /resume opens. It asks for conversations
+// in the session, folder, or all folders; the session sends its requests.
 package resumepick
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -22,35 +22,33 @@ type Model struct {
 	now     func() time.Time
 	list    *listpick.Model
 	items   []api.ConversationInfo
-	all     bool
+	scope   string
 	pending *api.ConversationListRequest
 }
 
-// New opens the picker for chat pane. It starts with the pane's folder, and
+// New opens the picker for chat pane. It starts with this session, and
 // Request holds the first request for the list.
 func New(pane int, now func() time.Time) *Model {
 	m := &Model{pane: pane, now: now}
 	m.list = listpick.New("Resume", nil)
-	m.ask(false)
+	m.ask(api.ConversationScopeSession)
 	return m
 }
 
-// ask clears the rows and queues a request for this folder or all of them.
-func (m *Model) ask(all bool) {
-	m.all, m.items = all, nil
+// ask clears the rows and requests a scope.
+func (m *Model) ask(scope string) {
+	m.scope, m.items = scope, nil
 	m.list.SetRows(nil)
 	m.list.SetNote("Loading conversations...")
-	m.list.SetTitle(title(all, 0))
-	m.pending = &api.ConversationListRequest{Pane: m.pane, All: all}
+	m.list.SetDetail("")
+	m.list.SetTitle(title(scope, 0))
+	m.pending = convrow.Request(m.pane, scope)
 }
 
 // title names the list and, when the server left conversations out, says
 // how many.
-func title(all bool, left int) string {
-	t := "Resume · this folder"
-	if all {
-		t = "Resume · every folder"
-	}
+func title(scope string, left int) string {
+	t := "Resume · " + convrow.ScopeName(scope)
 	if left > 0 {
 		t += fmt.Sprintf(" · %d older not shown", left)
 	}
@@ -67,30 +65,34 @@ func (m *Model) Request() *api.ConversationListRequest {
 // SetList shows a server reply. A reply for the other scope, such as one
 // that crossed a Ctrl+a, is ignored.
 func (m *Model) SetList(l *api.ConversationList) {
-	if l.Pane != m.pane || l.All != m.all {
+	if l.Pane != m.pane || !convrow.Matches(l, m.scope) {
 		return
 	}
-	m.items = l.Items
-	m.list.SetTitle(title(m.all, l.Truncated))
-	sel := m.list.Selected()
-	rows := make([][]string, len(l.Items))
-	for i, it := range l.Items {
-		rows[i] = convrow.Columns(it, m.now(), m.all)
+	if l.EffectiveScope() == api.ConversationScopeSession && len(l.Items) == 0 {
+		m.ask(api.ConversationScopeFolder)
+		m.list.SetDetail(convrow.EmptySession)
+		return
 	}
-	m.list.SetRows(rows)
+	m.scope, m.items = l.EffectiveScope(), l.Items
+	m.list.SetTitle(title(m.scope, l.Truncated))
+	sel := m.list.Selected()
+	rows := make([]ui.ListItem, len(l.Items))
+	for i, it := range l.Items {
+		rows[i] = convrow.Item(it, m.now(), m.scope)
+	}
+	m.list.SetItems(rows)
 	m.list.Select(max(sel, 0))
-	if m.all {
+	if m.scope == api.ConversationScopeAll {
 		m.list.SetNote("No saved conversations.")
 	} else {
-		m.list.SetNote("No saved conversations in this folder. Ctrl+a shows every folder.")
+		m.list.SetNote("No saved conversations in this folder.")
 	}
 }
 
-// Key handles one key press. Ctrl+a switches between this folder and every
-// folder.
+// Key handles one key press. Ctrl+a cycles the scope.
 func (m *Model) Key(k tea.Key) picker.Result {
 	if k.Code == 'a' && k.Mod == tea.ModCtrl {
-		m.ask(!m.all)
+		m.ask(convrow.NextScope(m.scope))
 		return picker.Open
 	}
 	return m.list.Key(k)
@@ -105,17 +107,10 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
 	m.list.SetHints([]ui.Hint{
 		{Key: "Enter", Desc: "resume"},
-		{Key: "Ctrl+a", Desc: scopeHint(m.all)},
+		{Key: "Ctrl+a", Desc: strings.ToLower(convrow.ScopeName(convrow.NextScope(m.scope)))},
 		{Key: "Esc", Desc: "close"},
 	})
 	return m.list.View(th, cols, rows)
-}
-
-func scopeHint(all bool) string {
-	if all {
-		return "this folder"
-	}
-	return "every folder"
 }
 
 // Choice returns the selected conversation, and false with none.

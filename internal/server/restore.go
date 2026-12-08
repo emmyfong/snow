@@ -98,6 +98,9 @@ func (st *state) restore(snap *store.Snapshot, chats map[int]*restoredChat, role
 	for i := len(snap.Chats) - 1; i >= 0; i-- {
 		sess.noteChat(snap.Chats[i])
 	}
+	for _, id := range sess.chats {
+		sess.chatOpened[id] = snap.Saved
+	}
 	divider := restoredDivider(snap.Saved)
 	for _, sw := range snap.Windows {
 		w, err := st.restoreWindow(sess, sw, divider, chats, roles)
@@ -193,8 +196,13 @@ func (st *state) restoreWindow(sess *session, sw store.Window, divider string, c
 			return nil, err
 		}
 		w.panes[int(id)] = p
-		if p.chat != nil && !slices.Contains(sess.chats, p.chat.savedID()) {
-			sess.noteChat(p.chat.savedID())
+		if p.chat != nil {
+			id := p.chat.savedID()
+			if slices.Contains(sess.chats, id) {
+				sess.chatOpened[id] = time.Now()
+			} else {
+				sess.noteChat(id)
+			}
 		}
 	}
 	if w.panes[w.focused] == nil {

@@ -11,17 +11,17 @@ import (
 	"github.com/emmyfong/snow/pkg/api"
 )
 
-// recentList is the past conversations an empty chat offers: those of its
-// folder, or of every folder.
+// recentList holds the past conversations an empty chat offers.
 type recentList struct {
-	agent  string // the conversation the list belongs to; "" while there is none
-	all    bool
-	items  []api.ConversationInfo
-	left   int  // older conversations the server left out to fit a frame
-	loaded bool // the server answered for the current scope
-	sel    int
-	want   *api.ConversationListRequest // what the session sends next, once
-	shown  bool                         // the last draw had room for the list; keys act only on a list on screen
+	agent    string // the conversation the list belongs to; "" while there is none
+	scope    string
+	fallback bool // the session had no chats, so this is the folder list
+	items    []api.ConversationInfo
+	left     int  // older conversations the server left out to fit a frame
+	loaded   bool // the server answered for the current scope
+	sel      int
+	want     *api.ConversationListRequest // what the session sends next, once
+	shown    bool                         // the last draw had room for the list; keys act only on a list on screen
 }
 
 // empty reports whether the conversation has no message yet, so the chat
@@ -39,8 +39,14 @@ func (m *Model) syncRecent() {
 	case !m.empty():
 		m.recent = recentList{}
 	case m.recent.agent != m.snap.Agent:
-		m.recent = recentList{agent: m.snap.Agent, want: &api.ConversationListRequest{Pane: m.snap.Pane}}
+		m.recent = recentList{agent: m.snap.Agent}
+		m.askRecent(api.ConversationScopeSession)
 	}
+}
+
+func (m *Model) askRecent(scope string) {
+	m.recent = recentList{agent: m.recent.agent, scope: scope, want: convrow.Request(m.snap.Pane, scope)}
+	m.invalidate()
 }
 
 // ListRequest returns the request for the list of past conversations that
@@ -55,16 +61,21 @@ func (m *Model) ListRequest() *api.ConversationListRequest {
 // left, or for another pane, is dropped.
 func (m *Model) Conversations(l *api.ConversationList) {
 	r := &m.recent
-	if !m.empty() || l.Pane != m.snap.Pane || l.All != r.all {
+	if !m.empty() || l.Pane != m.snap.Pane || !convrow.Matches(l, r.scope) {
 		return
 	}
+	if l.EffectiveScope() == api.ConversationScopeSession && len(l.Items) == 0 {
+		m.askRecent(api.ConversationScopeFolder)
+		m.recent.fallback = true
+		return
+	}
+	r.scope = l.EffectiveScope()
 	r.items, r.left, r.loaded = l.Items, l.Truncated, true
 	r.sel = min(r.sel, max(len(r.items)-1, 0))
 	m.invalidate()
 }
 
-// recentKey handles the keys of the list. Ctrl+a switches between this
-// folder and every folder. Up, Down, and Enter work on the rows while
+// recentKey handles the keys of the list. Ctrl+a cycles the scope. Up, Down, and Enter work on the rows while
 // nothing is typed, so a message that starts with a key the list uses is
 // still typed.
 func (m *Model) recentKey(k tea.Key) (*api.ChatInput, bool) {
@@ -78,8 +89,7 @@ func (m *Model) recentKey(k tea.Key) (*api.ChatInput, bool) {
 	}
 	switch {
 	case k.Code == 'a' && k.Mod == tea.ModCtrl:
-		*r = recentList{agent: r.agent, all: !r.all, want: &api.ConversationListRequest{Pane: m.snap.Pane, All: !r.all}}
-		m.invalidate()
+		m.askRecent(convrow.NextScope(r.scope))
 		return nil, true
 	case len(m.input) > 0 || len(r.items) == 0 || k.Mod != 0:
 		return nil, false
@@ -124,10 +134,6 @@ func (m *Model) drawRecent(indent int) {
 	}
 	muted := lipgloss.NewStyle().Foreground(m.th.Muted)
 	lead := strings.Repeat(" ", indent)
-	scope := "this folder"
-	if r.all {
-		scope = "every folder"
-	}
 	emit := func(row string, h hit) {
 		if row != "" {
 			row = lead + row
@@ -136,36 +142,44 @@ func (m *Model) drawRecent(indent int) {
 		m.drawn.hits = append(m.drawn.hits, h)
 	}
 	emit("", hit{})
-	emit(muted.Render("Recent conversations in "+scope), hit{})
+	emit(muted.Render(convrow.ScopeName(r.scope)), hit{})
+	if r.fallback && room >= 4 {
+		emit(muted.Render(convrow.EmptySession), hit{})
+		room--
+	}
+	r.shown = true
+	toggle := ui.Hint{Key: "Ctrl+a", Desc: strings.ToLower(convrow.ScopeName(convrow.NextScope(r.scope)))}
 	if len(r.items) == 0 {
-		if r.all {
-			emit(muted.Render("No conversations yet."), hit{})
-		} else {
-			emit(muted.Render("No conversations in this folder yet."), hit{})
+		empty := "No conversations in this folder yet."
+		if r.scope == api.ConversationScopeAll {
+			empty = "No conversations yet."
 		}
+		emit(muted.Render(empty), hit{})
+		emit(ui.KeyHints(m.th, []ui.Hint{toggle}, width), hit{})
 		return
 	}
 	items := make([]ui.ListItem, len(r.items))
 	for i, it := range r.items {
 		it.Model = shortModel(it.Model)
-		items[i] = ui.ListItem{Cols: convrow.Columns(it, m.now(), r.all)}
+		items[i] = convrow.Item(it, m.now(), r.scope)
 	}
-	fit := room - 2 // the heading and the keys
-	if len(items) > fit || r.left > 0 {
-		fit-- // the "more" row
+	opts := ui.ListOptions{Items: items, Selected: r.sel, Width: width, Height: room - 2}
+	view, idx := ui.ListRows(m.th, opts)
+	more := len(items) + r.left - (idx[len(idx)-1] - idx[0] + 1)
+	if more > 0 && opts.Height > 1 {
+		opts.Height--
+		view, idx = ui.ListRows(m.th, opts)
+		more = len(items) + r.left - (idx[len(idx)-1] - idx[0] + 1)
+	} else {
+		more = 0
 	}
-	if fit < 1 {
-		return
-	}
-	r.shown = true
-	view, idx := ui.ListRows(m.th, ui.ListOptions{Items: items, Selected: r.sel, Width: width, Height: fit})
 	for i, row := range strings.Split(view, "\n") {
 		emit(row, hit{recent: idx[i] + 1})
 	}
-	if more := len(items) - len(idx) + r.left; more > 0 {
+	if more > 0 {
 		emit(muted.Render(fmt.Sprintf("... %d more", more)), hit{})
 	}
-	emit(ui.KeyHints(m.th, []ui.Hint{{Key: "Enter", Desc: "resume"}, {Key: "Ctrl+a", Desc: scopeWord(r.all)}}, width), hit{})
+	emit(ui.KeyHints(m.th, []ui.Hint{{Key: "Enter", Desc: "resume"}, toggle}, width), hit{})
 }
 
 // shortModel drops the provider from a model name: the row has little room,
@@ -175,12 +189,4 @@ func shortModel(name string) string {
 		return model
 	}
 	return name
-}
-
-// scopeWord names the list that Ctrl+a switches to.
-func scopeWord(all bool) string {
-	if all {
-		return "this folder"
-	}
-	return "every folder"
 }

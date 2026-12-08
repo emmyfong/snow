@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/emmyfong/snow/internal/convstore"
 	"github.com/emmyfong/snow/pkg/api"
@@ -41,22 +42,27 @@ func (s *Server) conversations(c *client, req *api.ConversationListRequest) {
 		s.refuse(c, api.CodeCommandFailed, ErrNoChat)
 		return
 	}
+	scope := req.EffectiveScope()
 	var folder, profile string
 	var found bool
-	open := map[string]bool{}
+	var ids []string
+	var owners map[string]chatOwner
+	open := make(map[string]bool)
 	s.call(func(st *state) {
 		if p := st.paneOf(c, req.Pane); p != nil && p.chat != nil {
 			folder, profile, found = p.chat.folder, p.chat.profile, true
 		}
-		for _, sess := range st.sessions {
-			for _, w := range sess.windows {
-				for _, p := range w.panes {
-					if p.chat != nil {
-						open[p.chat.snap.Conversation] = true
-					}
-				}
+		if scope == api.ConversationScopeSession {
+			if sess := st.sessions[c.session]; sess != nil {
+				ids = slices.Clone(sess.chats)
+			} else {
+				scope = api.ConversationScopeFolder
 			}
 		}
+		st.eachOpenChat(func(_ *session, p *chatPane) {
+			open[p.snap.Conversation] = true
+		})
+		owners = st.conversationOwners()
 	})
 	if !found {
 		s.refuse(c, api.CodeCommandFailed, fmt.Errorf("no chat in pane %d", req.Pane))
@@ -64,9 +70,12 @@ func (s *Server) conversations(c *client, req *api.ConversationListRequest) {
 	}
 	var entries []convstore.Entry
 	var err error
-	if req.All {
+	switch scope {
+	case api.ConversationScopeSession:
+		entries, err = o.Store.ListIDs(ids)
+	case api.ConversationScopeAll:
 		entries, err = o.Store.ListAll()
-	} else {
+	default:
 		entries, err = o.Store.List(folder, profile)
 	}
 	if err != nil {
@@ -77,11 +86,14 @@ func (s *Server) conversations(c *client, req *api.ConversationListRequest) {
 	// session and /new makes one. A file that cannot be read stays, so the
 	// user can see it.
 	entries = slices.DeleteFunc(entries, func(e convstore.Entry) bool { return e.Err == nil && e.Turns == 0 })
-	list := &api.ConversationList{Pane: req.Pane, All: req.All, Items: make([]api.ConversationInfo, 0, len(entries))}
+	list := &api.ConversationList{Pane: req.Pane, All: scope == api.ConversationScopeAll, Items: make([]api.ConversationInfo, 0, len(entries))}
+	if req.Scope != "" {
+		list.Scope = scope
+	}
 	size := 0
 	for _, e := range entries {
 		it := api.ConversationInfo{
-			ID: e.ID, Title: cutRunes(e.Title, maxListText), Folder: cutRunes(e.Folder, maxListText),
+			ID: e.ID, Session: cutRunes(owners[e.ID].name, maxListText), Title: cutRunes(e.Title, maxListText), Folder: cutRunes(e.Folder, maxListText),
 			Model: cutRunes(e.Model, maxListModel), LastActivity: e.LastActivity, Turns: e.Turns, Open: open[e.ID],
 		}
 		if e.Err != nil {
@@ -96,4 +108,46 @@ func (s *Server) conversations(c *client, req *api.ConversationListRequest) {
 	}
 	list.Truncated = len(entries) - len(list.Items)
 	s.reply(c, list)
+}
+
+type chatOwner struct {
+	name    string
+	at      time.Time
+	running bool
+}
+
+func (st *state) conversationOwners() map[string]chatOwner {
+	owners := make(map[string]chatOwner)
+	add := func(id string, cur chatOwner) {
+		old := owners[id]
+		if old.name == "" || (cur.running && !old.running) ||
+			(cur.running == old.running && (cur.at.After(old.at) || cur.at.Equal(old.at) && cur.name < old.name)) {
+			owners[id] = cur
+		}
+	}
+	for name, saved := range st.saved {
+		if st.sessions[name] == nil {
+			for _, id := range saved.Chats {
+				add(id, chatOwner{name: name, at: saved.Saved})
+			}
+		}
+	}
+	for name, sess := range st.sessions {
+		for _, id := range sess.chats {
+			add(id, chatOwner{name: name, at: sess.chatOpened[id], running: true})
+		}
+	}
+	return owners
+}
+
+func (st *state) eachOpenChat(f func(*session, *chatPane)) {
+	for _, sess := range st.sessions {
+		for _, w := range sess.windows {
+			for _, p := range w.panes {
+				if p.chat != nil {
+					f(sess, p.chat)
+				}
+			}
+		}
+	}
 }

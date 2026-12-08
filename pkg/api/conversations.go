@@ -10,20 +10,38 @@ import (
 // ErrInvalidConversationList is returned by ConversationListRequest.Validate.
 var ErrInvalidConversationList = errors.New("api: invalid conversation list request")
 
+// Conversation list scopes.
+const (
+	ConversationScopeSession = "session"
+	ConversationScopeFolder  = "folder"
+	ConversationScopeAll     = "all"
+)
+
 // ConversationListRequest asks for the past conversations of a chat pane:
-// those of its folder, or of every folder with All. The server answers
+// those of its session, folder, or all folders. The server answers
 // with a ConversationList.
 type ConversationListRequest struct {
-	Pane int  `json:"pane"`
-	All  bool `json:"all,omitempty"`
+	Pane  int    `json:"pane"`
+	All   bool   `json:"all,omitempty"` // legacy folder/all toggle
+	Scope string `json:"scope,omitempty"`
 }
 
-// Validate checks that r names a pane.
+// Validate checks that r names a pane and a known scope.
 func (r *ConversationListRequest) Validate() error {
 	if r.Pane <= 0 {
 		return fmt.Errorf("%w: no pane", ErrInvalidConversationList)
 	}
-	return nil
+	switch r.EffectiveScope() {
+	case ConversationScopeSession, ConversationScopeFolder, ConversationScopeAll:
+		return nil
+	default:
+		return fmt.Errorf("%w: unknown scope %q", ErrInvalidConversationList, r.Scope)
+	}
+}
+
+// EffectiveScope resolves the scope of both current and older requests.
+func (r ConversationListRequest) EffectiveScope() string {
+	return listScope(r.Scope, r.All)
 }
 
 // ConversationList is the server's answer to ConversationListRequest,
@@ -32,6 +50,7 @@ func (r *ConversationListRequest) Validate() error {
 type ConversationList struct {
 	Pane  int                `json:"pane"`
 	All   bool               `json:"all,omitempty"`
+	Scope string             `json:"scope,omitempty"`
 	Items []ConversationInfo `json:"items"`
 	// Truncated counts the older conversations left out so the list fits a
 	// frame. The newest are always kept.
@@ -41,7 +60,8 @@ type ConversationList struct {
 // ConversationInfo describes one past conversation.
 type ConversationInfo struct {
 	ID           string    `json:"id"`
-	Title        string    `json:"title,omitempty"` // the user's, else the start of the first message
+	Session      string    `json:"session,omitempty"` // a session that opened the chat
+	Title        string    `json:"title,omitempty"`   // the user's, else the start of the first message
 	Folder       string    `json:"folder,omitempty"`
 	Model        string    `json:"model,omitempty"` // "provider/model", the latest in the file
 	LastActivity time.Time `json:"lastActivity"`
@@ -52,6 +72,21 @@ type ConversationInfo struct {
 	// Err is why the file cannot be read; the file is kept and can be
 	// listed but not resumed.
 	Err string `json:"err,omitempty"`
+}
+
+// EffectiveScope resolves the scope of both current and older replies.
+func (l ConversationList) EffectiveScope() string {
+	return listScope(l.Scope, l.All)
+}
+
+func listScope(scope string, all bool) string {
+	if scope != "" {
+		return scope
+	}
+	if all {
+		return ConversationScopeAll
+	}
+	return ConversationScopeFolder
 }
 
 // MarshalJSON writes Items as [] when it is empty.
