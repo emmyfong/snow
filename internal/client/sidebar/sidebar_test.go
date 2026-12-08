@@ -24,10 +24,23 @@ func TestSidebarSwitchKeys(t *testing.T) {
 
 func TestSidebarSwitchClick(t *testing.T) {
 	m := New(5, theme.Default())
-	m.SetSize(16, 21)
-	for _, span := range m.switchSpans() {
-		msg, _ := m.Click(span.X+1, 0)
-		wantView(t, msg, views[span.Index])
+	for _, width := range []int{2, 3, 8, 10, 11, 12, 16, 24} {
+		m.SetSize(width, 21)
+		spans := m.switchSpans()
+		if len(spans) != len(views) {
+			t.Fatalf("width %d has %d view buttons, want both", width, len(spans))
+		}
+		row := ansi.Strip(m.View()[0])
+		if ansi.StringWidth(row) != width {
+			t.Fatalf("width %d has switch row %q", width, row)
+		}
+		for _, span := range spans {
+			if !strings.Contains(row[span.X:span.X+span.W], choices[span.Index][:1]) {
+				t.Fatalf("width %d hides button %s at %+v in %q", width, choices[span.Index], span, row)
+			}
+			msg, _ := m.Click(span.X, 0)
+			wantView(t, msg, views[span.Index])
+		}
 	}
 }
 

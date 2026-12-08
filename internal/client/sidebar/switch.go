@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -16,7 +17,20 @@ func (m *Model) switchView(view string) api.Message {
 }
 
 func (m *Model) switchSpans() []ui.ButtonSpan {
-	return ui.ButtonRowSpans(ui.ButtonRowOptions{Width: m.width, Choices: choices})
+	spans := ui.ButtonRowSpans(ui.ButtonRowOptions{Width: m.width, Choices: choices})
+	if len(spans) == len(choices) || m.width < 2 {
+		return spans
+	}
+	// Drop the padding before shortening the labels, so both views stay
+	// clickable in a narrow pane.
+	filesWidth, gitWidth := ansi.StringWidth(choices[0]), ansi.StringWidth(choices[1])
+	if m.width >= filesWidth+1+gitWidth {
+		return []ui.ButtonSpan{
+			{Index: 0, W: filesWidth},
+			{Index: 1, X: filesWidth + 1, W: gitWidth},
+		}
+	}
+	return []ui.ButtonSpan{{Index: 0, W: 1}, {Index: 1, X: min(2, m.width-1), W: 1}}
 }
 
 // View draws the switch row above the active pane.
@@ -32,7 +46,11 @@ func (m *Model) View() []string {
 			style = style.Foreground(m.th.Accent).Bold(true)
 		}
 		row.WriteString(strings.Repeat(" ", span.X-x))
-		row.WriteString(style.Render(" " + choices[span.Index] + " "))
+		label := choices[span.Index]
+		if span.W == ansi.StringWidth(label)+2 {
+			label = " " + label + " "
+		}
+		row.WriteString(style.Render(ansi.Truncate(label, span.W, "")))
 		x = span.X + span.W
 	}
 	row.WriteString(strings.Repeat(" ", m.width-x))
