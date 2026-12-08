@@ -95,6 +95,9 @@ func (s *Server) loadSaved(session string) (*store.Snapshot, error) {
 // role from roles, which restoreRoles made there too.
 func (st *state) restore(snap *store.Snapshot, chats map[int]*restoredChat, roles map[int]restoredRole, cols, rows int) (*session, error) {
 	sess := &session{name: snap.Name, lastUsed: time.Now(), cols: cols, rows: rows}
+	for i := len(snap.Chats) - 1; i >= 0; i-- {
+		sess.noteChat(snap.Chats[i])
+	}
 	divider := restoredDivider(snap.Saved)
 	for _, sw := range snap.Windows {
 		w, err := st.restoreWindow(sess, sw, divider, chats, roles)
@@ -190,6 +193,9 @@ func (st *state) restoreWindow(sess *session, sw store.Window, divider string, c
 			return nil, err
 		}
 		w.panes[int(id)] = p
+		if p.chat != nil && !slices.Contains(sess.chats, p.chat.savedID()) {
+			sess.noteChat(p.chat.savedID())
+		}
 	}
 	if w.panes[w.focused] == nil {
 		w.focused = int(tree.Panes()[0])

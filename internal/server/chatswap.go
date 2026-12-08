@@ -237,6 +237,7 @@ func (st *state) replaceChatSnapshot(sess *session, p *pane, conv conversation, 
 	p.chat = &chatPane{conv: conv, snap: snap, folder: dir, profile: p.chat.profile}
 	p.dir = dir
 	if sess != nil {
+		sess.notePaneChat(p)
 		st.syncAgentsPane(sess)
 	}
 }

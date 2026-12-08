@@ -89,6 +89,7 @@ type session struct {
 	windows    []*window // ordered by index
 	active     int       // index of the shown window
 	lastUsed   time.Time
+	chats      []string // saved chat IDs, newest opened first
 	cols, rows int
 	// needsYou is the count of waiting agents the clients last heard of.
 	needsYou int

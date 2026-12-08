@@ -113,6 +113,7 @@ func (st *state) addWindow(sess *session, p *pane, ephemeral bool) *window {
 		focused:   p.id,
 		ephemeral: ephemeral,
 	}
+	sess.notePaneChat(p)
 	sess.windows = append(sess.windows, w)
 	slices.SortFunc(sess.windows, func(a, b *window) int { return a.index - b.index })
 	sess.active = w.index
@@ -141,6 +142,7 @@ func (st *state) splitPane(sess *session, w *window, target int, d layout.Direct
 	}
 	st.nextPane++
 	w.panes[id] = p
+	sess.notePaneChat(p)
 	w.focused = id
 	return nil
 }
