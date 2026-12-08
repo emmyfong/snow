@@ -198,10 +198,10 @@ func waitConversations(t *testing.T, c *apitest.Client, ok func(*api.Conversatio
 	return nil
 }
 
-// TestListConversations: the list holds the pane's folder, newest first,
+// The old requests still list the pane's folder, newest first,
 // with the title, the turns, and which ones a pane shows; All adds the
 // other folders.
-func TestListConversations(t *testing.T) {
+func TestListConversationsOldRequest(t *testing.T) {
 	s, _, store := newChatServer(t, reply("ok"), reply("ok"))
 	c := connect(t, s, 100, 30)
 	first := openChat(t, c)
@@ -221,11 +221,13 @@ func TestListConversations(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := w.ID()
-	_ = w.Close()
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	c.Send(&api.ConversationListRequest{Pane: first})
 	l := waitConversations(t, c, func(l *api.ConversationList) bool { return l.Pane == first })
-	if len(l.Items) != 1 || l.All {
+	if len(l.Items) != 1 || l.All || l.Scope != "" {
 		t.Fatalf("this folder: %+v", l)
 	}
 	if it := l.Items[0]; it.ID != own || !it.Open || it.Turns != 1 || !strings.Contains(it.Title, "rename") || it.Model != chatModel {
@@ -234,7 +236,7 @@ func TestListConversations(t *testing.T) {
 
 	c.Send(&api.ConversationListRequest{Pane: first, All: true})
 	l = waitConversations(t, c, func(l *api.ConversationList) bool { return l.All })
-	if len(l.Items) != 2 || l.Items[0].ID != other || l.Items[0].Open {
+	if len(l.Items) != 2 || l.Items[0].ID != other || l.Items[0].Open || l.Scope != "" {
 		t.Fatalf("all folders: %+v", l.Items)
 	}
 

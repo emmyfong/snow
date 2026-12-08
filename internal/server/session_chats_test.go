@@ -64,7 +64,37 @@ func TestSessionNotesChats(t *testing.T) {
 	second := openSecondChat(t, c, first)
 	now := c.Chat(second).Conversation
 	waitCount(3)
-	saved(t, st, "work", func(s store.Snapshot) bool { return slices.Equal(s.Chats, []string{now, old, fresh}) })
+	want := []string{now, old, fresh}
+	saved(t, st, "work", func(s store.Snapshot) bool { return slices.Equal(s.Chats, want) })
+
+	stopBySignal(srv)
+	restored := New(srv.opts)
+	t.Cleanup(restored.Close)
+	viewer := connect(t, restored, 100, 30)
+	viewer.Send(&api.Attach{Session: "work"})
+	nextLayout(t, viewer, func(l *api.Layout) bool { return l.Session == "work" })
+	var got []string
+	restored.call(func(st *state) { got = slices.Clone(st.sessions["work"].chats) })
+	if !slices.Equal(got, want) {
+		t.Fatalf("restored history %v, want %v", got, want)
+	}
+}
+
+func TestSessionNotesRuntimeChat(t *testing.T) {
+	opts, _, _ := chatOptions(t)
+	opts.Chat.Runtime = runtimeOptions(t, "conversation")
+	opts.SessionsDir = t.TempDir()
+	opts.saveDelay = 10 * time.Millisecond
+	srv := New(opts)
+	t.Cleanup(srv.Close)
+	st := openStore(t, opts.SessionsDir)
+	c := connect(t, srv, 100, 30)
+	pane := openChat(t, c)
+	old := c.Chat(pane).Conversation
+	runtime := useTestRuntime(t, srv, c, pane)
+	saved(t, st, "work", func(s store.Snapshot) bool {
+		return slices.Equal(s.Chats, []string{runtime.Conversation, old})
+	})
 }
 
 func TestRenameKeepsChats(t *testing.T) {
