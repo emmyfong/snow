@@ -35,6 +35,7 @@ func TestPaneMenuItems(t *testing.T) {
 		{"Even out", "Ctrl+b E", "even-out"},
 		{"Layout...", "Ctrl+b Space", "layout-picker"},
 		{"Move pane...", "", "move-pane"},
+		{"Copy pane reference", "", keys.CopyPaneReference},
 		{"New window", "Ctrl+b c", "new-window"},
 		{"Rename window", "Ctrl+b ,", "rename-window"},
 		{"Close pane", "Ctrl+b x", "close-pane"},
@@ -52,6 +53,29 @@ func TestPaneMenuItems(t *testing.T) {
 		if items[i] != want[i] {
 			t.Errorf("item %d = %+v, want %+v", i, items[i], want[i])
 		}
+	}
+}
+
+// TestCopyPaneReferenceItem: the pane menu offers the reference copy, with no
+// default key, so it is found with the mouse.
+func TestCopyPaneReferenceItem(t *testing.T) {
+	tab := keys.Default()
+	found := 0
+	for _, it := range PaneItems(tab) {
+		if it.Action != keys.CopyPaneReference {
+			continue
+		}
+		found++
+		want := Item{Label: "Copy pane reference", Action: keys.CopyPaneReference}
+		if it != want {
+			t.Errorf("item = %+v, want %+v", it, want)
+		}
+	}
+	if found != 1 {
+		t.Fatalf("%d copy items, want 1", found)
+	}
+	if ks := tab.KeysOf(keys.CopyPaneReference); len(ks) != 0 {
+		t.Errorf("copy has default keys %q, want none", ks)
 	}
 }
 
@@ -102,7 +126,7 @@ func TestPlacementStaysOnScreen(t *testing.T) {
 
 func TestPlacementStartsAtTheClick(t *testing.T) {
 	m := New(PaneItems(keys.Default()), 12, 3)
-	_, x, y := m.View(theme.Default(), 80, 23)
+	_, x, y := m.View(theme.Default(), 80, 24)
 	if x != 12 || y != 3 {
 		t.Fatalf("placed at %d,%d, want the click at 12,3", x, y)
 	}

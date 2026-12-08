@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // The pane tools let an agent that runs in a pane, such as Claude Code
@@ -68,6 +69,14 @@ type PaneSummary struct {
 	Agent      bool   `json:"agent,omitempty"`
 	AgentState string `json:"agentState,omitempty"`
 	Ended      bool   `json:"ended,omitempty"`
+}
+
+// PaneReference names one pane the way list_panes does: its ID and the window
+// that holds it. An agent can pass the ID to read_pane. The window name stays
+// on one line so the next field is never mistaken for part of it.
+func PaneReference(pane, window int, windowName string) string {
+	name := strings.Join(strings.Fields(windowName), " ")
+	return fmt.Sprintf("pane %d: window %d %q", pane, window, name)
 }
 
 // Type implements Message.

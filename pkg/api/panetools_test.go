@@ -46,6 +46,27 @@ func TestPaneToolsWire(t *testing.T) {
 	}
 }
 
+// TestPaneReference pins the reference a user copies for an external agent.
+func TestPaneReference(t *testing.T) {
+	tests := []struct {
+		name             string
+		pane, window     int
+		windowName, want string
+	}{
+		{"plain", 2, 1, "dev", `pane 2: window 1 "dev"`},
+		{"empty", 3, 0, "", `pane 3: window 0 ""`},
+		{"one line", 4, 2, " my\nwindow\tname ", `pane 4: window 2 "my window name"`},
+		{"quotes", 5, 1, `say "hi"`, `pane 5: window 1 "say \"hi\""`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := PaneReference(tt.pane, tt.window, tt.windowName); got != tt.want {
+				t.Errorf("PaneReference = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestPaneToolsRoundTrip: each pane tool message survives a frame.
 func TestPaneToolsRoundTrip(t *testing.T) {
 	msgs := []Message{

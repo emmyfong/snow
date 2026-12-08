@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/emmyfong/snow/internal/client/command"
+	"github.com/emmyfong/snow/internal/client/keys"
 	"github.com/emmyfong/snow/internal/client/menu"
 	"github.com/emmyfong/snow/internal/client/ui"
 )
@@ -20,14 +21,23 @@ func (m *Model) openMenu(x, y int) {
 
 func (m *Model) paneMenuItems() []menu.Item {
 	var items []menu.Item
-	if pane := m.focused(); pane != nil {
+	pane := m.focused()
+	if pane != nil {
 		if git, ok := m.own[pane.ID].(gitPane); ok {
 			for _, a := range git.MenuActions() {
 				items = append(items, menu.Item{Label: a.Label, Shortcut: a.Shortcut, Action: "git-key:" + a.Key.String()})
 			}
 		}
 	}
-	return append(items, menu.PaneItems(m.keys)...)
+	for _, it := range menu.PaneItems(m.keys) {
+		// read_pane reaches terminal panes only, and the client-drawn panes
+		// scroll by themselves.
+		if it.Action == keys.CopyPaneReference && (pane == nil || m.own[pane.ID] != nil) {
+			continue
+		}
+		items = append(items, it)
+	}
+	return items
 }
 
 func (m *Model) openWindowMenu() {

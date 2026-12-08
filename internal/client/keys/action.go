@@ -59,6 +59,7 @@ func buildActions() []Action {
 		Action{Name: "even-out", Desc: "Even out", Group: "arrange"},
 		Action{Name: "layout-picker", Desc: "Layout...", Group: "arrange"},
 		Action{Name: "move-pane", Desc: "Move pane...", Group: "arrange"},
+		Action{Name: CopyPaneReference, Desc: "Copy pane reference"},
 	)
 	for _, d := range directions {
 		as = append(as, Action{Name: "focus-" + d, Desc: "Focus " + d, Group: "focus"})
@@ -97,6 +98,10 @@ func ActionByName(name string) (Action, bool) {
 
 // SendPrefix is the action that types the prefix key into the pane.
 const SendPrefix = "send-prefix"
+
+// CopyPaneReference is the action that copies a terminal pane reference for
+// an external agent.
+const CopyPaneReference = "copy-pane-reference"
 
 // defaults are tmux's bindings, in the order which-key lists them.
 var defaults = buildDefaults()

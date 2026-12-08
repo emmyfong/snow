@@ -145,7 +145,8 @@ func TestMenuDismissed(t *testing.T) {
 	}
 	m, _ := pickerScreen(t, 80, 24)
 	m.Update(rightClick(50, 3))
-	m.Update(click(51, 3)) // the top border
+	_, x, y := m.menu.View(m.theme, m.cols, m.windowRows())
+	m.Update(click(x+1, y+m.areaTop())) // the top border
 	if m.menu == nil {
 		t.Error("a click on the frame closed the menu")
 	}
