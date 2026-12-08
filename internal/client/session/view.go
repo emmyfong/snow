@@ -23,6 +23,7 @@ func (m *Model) View() tea.View {
 	content = m.overlayOver(content, area)
 	content = m.overlayPrompt(content)
 	content = m.overlayHint(content, area)
+	content = m.overlayDrop(content)
 	content = m.overlayMenu(content, area)
 	content = m.overlayConfirm(content, area)
 	windowBar := ui.WindowBar(m.theme, m.windowBarOptions())
@@ -39,7 +40,7 @@ func (m *Model) View() tea.View {
 	}
 	v := tea.NewView(strings.Join(rows, "\n"))
 	v.MouseMode = tea.MouseModeCellMotion
-	if p := m.focused(); p != nil && m.picker == nil && m.switcher == nil && m.modelPick == nil && m.authPick == nil && m.over == nil && m.prompt == nil {
+	if p := m.focused(); p != nil && m.move == nil && m.picker == nil && m.switcher == nil && m.modelPick == nil && m.authPick == nil && m.over == nil && m.prompt == nil {
 		if x, y, ok := m.copyCursor(p.ID); ok {
 			v.Cursor = tea.NewCursor(p.Rect.X+x, p.Rect.Y+y+m.areaTop())
 		} else if c := m.own[p.ID]; c != nil {
@@ -72,15 +73,27 @@ const promptHint = "Esc: cancel"
 const scrollModeName = "Scroll mode"
 const scrollModeLabel = scrollModeName + "  Esc: exit"
 
-// windowPanes returns the shown window's panes with the rows each one draws,
-// for View and the pane controls' hit targets.
-func (m *Model) windowPanes() []ui.WindowPane {
+// paneFrames describes the shown pane headers and their hit targets.
+func (m *Model) paneFrames() []ui.WindowPane {
 	w := m.shown()
 	if w == nil {
 		return nil
 	}
-	panes := make([]ui.WindowPane, 0, len(w.Panes))
-	for _, p := range w.Panes {
+	panes := make([]ui.WindowPane, len(w.Panes))
+	for i, p := range w.Panes {
+		r := p.Rect
+		panes[i] = ui.WindowPane{Name: paneDisplayName(p), Kind: p.Kind, X: r.X, Y: r.Y, W: r.W, H: r.H, Focused: p.Focused, Driven: p.Driven}
+	}
+	return panes
+}
+
+// windowPanes adds the content each pane draws to its frame.
+func (m *Model) windowPanes() []ui.WindowPane {
+	panes := m.paneFrames()
+	if len(panes) == 0 {
+		return panes
+	}
+	for i, p := range m.shown().Panes {
 		st := m.panes[p.ID]
 		var lines []string
 		var mode string
@@ -94,15 +107,16 @@ func (m *Model) windowPanes() []ui.WindowPane {
 		if o := m.own[p.ID]; o != nil {
 			lines = o.View()
 		}
-		name := p.Profile
-		if p.Kind != "" && p.Kind != api.PaneTerminal && p.Kind != api.PaneChat {
-			name = p.Kind
-		} else if name == "" {
-			name = p.Kind
-		}
-		panes = append(panes, ui.WindowPane{Name: name, Mode: mode, Kind: p.Kind, X: p.Rect.X, Y: p.Rect.Y, W: p.Rect.W, H: p.Rect.H, Lines: lines, Focused: p.Focused, Driven: p.Driven})
+		panes[i].Lines, panes[i].Mode = lines, mode
 	}
 	return panes
+}
+
+func paneDisplayName(p api.PaneInfo) string {
+	if p.Profile == "" || (p.Kind != "" && p.Kind != api.PaneTerminal && p.Kind != api.PaneChat) {
+		return p.Kind
+	}
+	return p.Profile
 }
 
 // statusOptions describes the quiet bottom status line.

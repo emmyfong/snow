@@ -35,7 +35,7 @@ func palette(name, bg, fg, border, focus, markBG, markFG, currentBG, currentFG, 
 		// Both bars share the marker colors. The shown window uses the accent block.
 		Name: name, Background: c(bg), Text: c(fg), Border: c(border), FocusBorder: c(focus), BarBG: c(markBG), BarFG: c(markFG),
 		TabActiveBG: c(accent), TabActive: onAccent, PromptBG: c(promptBG), PromptFG: c(promptFG),
-		Accent: c(accent), Muted: c(muted), Success: c(success), Error: c(errColor),
+		Accent: c(accent), DropZone: c(accent), DropZoneFG: onAccent, Muted: c(muted), Success: c(success), Error: c(errColor),
 		ErrorFG: ink(colorprofile.TrueColor, c(errColor)), Selection: c(selection),
 		SelectionFG: ink(colorprofile.TrueColor, c(selection)),
 		// Copy mode has its own marker and current-match pairs; matches look

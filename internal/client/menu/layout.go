@@ -6,6 +6,7 @@ var layoutRows = []rowSpec{
 	{"New chat", "new-chat"},
 	{"New terminal", "new-window"},
 	{"Split", "split-right"},
+	{"Move pane...", "move-pane"},
 	{"Sessions", "sessions"},
 	{"Agents", "choose-agent"},
 	{"Connect", "connect"},

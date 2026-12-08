@@ -38,6 +38,8 @@ func (t Theme) ForBackground(p colorprofile.Profile, painted color.Color) Theme 
 		t.Glyphs.Driven = "*"
 		t.Glyphs.Dropdown, t.Glyphs.Menu = "v", "="
 		t.Glyphs.Model, t.Glyphs.Zoom, t.Glyphs.Close = "v", "+", "x"
+		t.Glyphs.Move, t.Glyphs.MovePointer = ":", "+"
+		t.DropZone, t.DropZoneFG = nil, nil
 		return t // no colors to adapt
 	}
 	fix := func(fg *color.Color, bg color.Color) {
@@ -62,6 +64,7 @@ func (t Theme) ForBackground(p colorprofile.Profile, painted color.Color) Theme 
 		t.TabActiveBG = ink(p, t.BarBG)
 	}
 	fix(&t.TabActive, t.TabActiveBG)
+	fix(&t.DropZoneFG, t.DropZone)
 	fix(&t.PromptFG, t.PromptBG)
 	fix(&t.ErrorFG, t.Error)
 	fix(&t.IndicatorFG, t.IndicatorBG)

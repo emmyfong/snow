@@ -83,6 +83,7 @@ type Model struct {
 	confirm              *confirmation             // a question waiting for y or n
 	rename               *renaming                 // the window name being typed
 	menu                 *menu.Model               // the right-click menu
+	move                 *moveDrag                 // a pane grip held by the pointer
 	drag                 *mouse.Drag               // a border held by the pointer
 	grab                 *grab                     // the pane a held button belongs to
 	pending              api.Command               // the command the open picker completes
@@ -153,6 +154,7 @@ func New(send func(api.Message), opts ...Option) *Model {
 // SetSize sets the screen size in cells.
 func (m *Model) SetSize(cols, rows int) {
 	m.cols, m.rows = cols, rows
+	m.syncMove()
 	if m.over == nil {
 		return
 	}
@@ -166,6 +168,14 @@ func (m *Model) SetSize(cols, rows int) {
 
 // Update applies server messages and handles keys.
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	if m.move != nil {
+		// A server reply can open a popup between a press and a release.
+		defer func() {
+			if m.modal() {
+				m.move = nil
+			}
+		}()
+	}
 	switch msg := msg.(type) {
 	case *api.Layout:
 		m.applyLayout(msg)

@@ -58,6 +58,7 @@ func buildActions() []Action {
 		Action{Name: "zoom", Desc: "Zoom"},
 		Action{Name: "even-out", Desc: "Even out", Group: "arrange"},
 		Action{Name: "layout-picker", Desc: "Layout...", Group: "arrange"},
+		Action{Name: "move-pane", Desc: "Move pane...", Group: "arrange"},
 	)
 	for _, d := range directions {
 		as = append(as, Action{Name: "focus-" + d, Desc: "Focus " + d, Group: "focus"})

@@ -14,7 +14,8 @@ const (
 	OpClose        = "close"         // close pane Target; optional worktree
 	OpResize       = "resize"        // dir, cells: move Target's edge on side dir
 	OpZoom         = "zoom"          // toggle zoom on Target
-	OpSwap         = "swap"          // dir: swap Target with its neighbor
+	OpSwap         = "swap"          // dir or with: swap Target with another pane
+	OpMove         = "move"          // dir; optional with: put Target beside a pane or on a window edge
 	OpFocus        = "focus"         // optional dir: focus Target, or its neighbor
 	OpEven         = "even"          // even out the row or column holding Target
 	OpNewWindow    = "new-window"    // optional profile, folder, kind, host-shell
@@ -63,6 +64,7 @@ var LayoutPresets = []LayoutPreset{
 // Command argument keys.
 const (
 	ArgDir     = "dir"
+	ArgWith    = "with"    // the pane beside a move, or the pane to swap with
 	ArgProfile = "profile" // a name from ProfileList; empty means the default
 	ArgFolder  = "folder"  // empty means the target pane's folder
 	ArgCells   = "cells"   // a positive whole number
@@ -172,8 +174,26 @@ func (c *Command) Validate() error {
 		}
 	}
 	switch c.Op {
-	case OpSplit, OpSwap:
+	case OpSplit:
 		return errors.Join(needTarget(), needDir(false))
+	case OpMove, OpSwap:
+		_, named := c.Args[ArgWith]
+		if !named {
+			return errors.Join(needTarget(), needDir(false))
+		}
+		if c.With() <= 0 {
+			return fmt.Errorf("%w: %s needs a positive pane in with", ErrInvalidCommand, c.Op)
+		}
+		if c.Op == OpMove {
+			if c.Target == c.With() {
+				return fmt.Errorf("%w: a pane cannot move beside itself", ErrInvalidCommand)
+			}
+			return errors.Join(needTarget(), needDir(false))
+		}
+		if _, supplied := c.Args[ArgDir]; supplied {
+			return fmt.Errorf("%w: swap takes with or dir", ErrInvalidCommand)
+		}
+		return needTarget()
 	case OpResize:
 		if err := errors.Join(needTarget(), needDir(false)); err != nil {
 			return err
@@ -246,6 +266,15 @@ func (c *Command) Validate() error {
 func (c *Command) Cells() int {
 	n, err := strconv.Atoi(c.Args[ArgCells])
 	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// With returns the named pane, or zero when with is absent or invalid.
+func (c *Command) With() int {
+	n, err := strconv.Atoi(c.Args[ArgWith])
+	if err != nil || n <= 0 {
 		return 0
 	}
 	return n

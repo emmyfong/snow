@@ -15,14 +15,16 @@ func TestLayoutMenuRows(t *testing.T) {
 	}{
 		{name: "connect available", connect: true, want: []Item{
 			{"New chat", "", "new-chat"}, {"New terminal", "Ctrl+b c", "new-window"},
-			{"Split", "Ctrl+b %", "split-right"}, {"Sessions", "Ctrl+b s", "sessions"},
+			{"Split", "Ctrl+b %", "split-right"}, {"Move pane...", "", "move-pane"},
+			{"Sessions", "Ctrl+b s", "sessions"},
 			{"Agents", "Ctrl+b w", "choose-agent"}, {"Connect", "", "connect"},
 			{"Theme", "", "/theme"}, {"Help", "", "/help"},
 			{"Leave Snow running", "Ctrl+b d", "detach"},
 		}},
 		{name: "connect unavailable", want: []Item{
 			{"New chat", "", "new-chat"}, {"New terminal", "Ctrl+b c", "new-window"},
-			{"Split", "Ctrl+b %", "split-right"}, {"Sessions", "Ctrl+b s", "sessions"},
+			{"Split", "Ctrl+b %", "split-right"}, {"Move pane...", "", "move-pane"},
+			{"Sessions", "Ctrl+b s", "sessions"},
 			{"Agents", "Ctrl+b w", "choose-agent"}, {"Theme", "", "/theme"},
 			{"Help", "", "/help"},
 			{"Leave Snow running", "Ctrl+b d", "detach"},

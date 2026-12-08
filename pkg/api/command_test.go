@@ -93,3 +93,50 @@ func TestCommandCells(t *testing.T) {
 		t.Fatalf("Cells() = %d, want 7", n)
 	}
 }
+
+func TestValidateMove(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		id   int
+		args map[string]string
+		ok   bool
+	}{
+		{"edge", 1, map[string]string{ArgDir: DirLeft}, true},
+		{"beside", 1, map[string]string{ArgDir: DirDown, ArgWith: "2"}, true},
+		{"missing target", 0, map[string]string{ArgDir: DirLeft}, false},
+		{"missing side", 1, map[string]string{ArgWith: "2"}, false},
+		{"invalid side", 1, map[string]string{ArgDir: "center"}, false},
+		{"same pane", 1, map[string]string{ArgDir: DirRight, ArgWith: "1"}, false},
+		{"zero partner", 1, map[string]string{ArgDir: DirRight, ArgWith: "0"}, false},
+		{"bad partner", 1, map[string]string{ArgDir: DirRight, ArgWith: "2.5"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := Command{Op: OpMove, Target: tc.id, Args: tc.args}
+			err := cmd.Validate()
+			if (tc.ok && err != nil) || (!tc.ok && !errors.Is(err, ErrInvalidCommand)) {
+				t.Fatalf("Validate = %v; valid = %t", err, tc.ok)
+			}
+		})
+	}
+}
+
+func TestValidateSwapWithPartner(t *testing.T) {
+	for _, tc := range []struct {
+		args    map[string]string
+		partner int
+		ok      bool
+	}{
+		{map[string]string{ArgWith: "2"}, 2, true},
+		{map[string]string{ArgDir: DirLeft}, 0, true},
+		{nil, 0, false},
+		{map[string]string{ArgWith: "2", ArgDir: DirRight}, 2, false},
+		{map[string]string{ArgWith: "-1"}, 0, false},
+		{map[string]string{ArgWith: "bad"}, 0, false},
+	} {
+		cmd := Command{Op: OpSwap, Target: 1, Args: tc.args}
+		err := cmd.Validate()
+		if (tc.ok && err != nil) || (!tc.ok && !errors.Is(err, ErrInvalidCommand)) || cmd.With() != tc.partner {
+			t.Errorf("args %v: Validate = %v, With = %d; valid = %t, partner = %d", tc.args, err, cmd.With(), tc.ok, tc.partner)
+		}
+	}
+}

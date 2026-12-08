@@ -13,7 +13,7 @@ import (
 	"github.com/emmyfong/snow/internal/client/theme"
 )
 
-// TestPaneNameOnBorder: a name keeps one rule cell before it, one space on
+// TestPaneNameOnBorder: a name keeps the grip cell before it, one space on
 // each side, and the rule after it; control characters turn into spaces.
 func TestPaneNameOnBorder(t *testing.T) {
 	for _, tt := range []struct {
@@ -21,10 +21,10 @@ func TestPaneNameOnBorder(t *testing.T) {
 		width int
 		want  string
 	}{
-		{"long-name", 8, "─ lon… ─"},
-		{"漢字界abc", 7, "─ 漢… ─"},
-		{"\x1b[31mdev\x1b[0m\x00\r\napi\t!", 30, "─ dev api    ! " + strings.Repeat("─", 15)},
-		{"\u0301", 4, "────"},
+		{"long-name", 8, "≡ lon… ─"},
+		{"漢字界abc", 7, "≡ 漢… ─"},
+		{"\x1b[31mdev\x1b[0m\x00\r\napi\t!", 30, "≡ dev api    ! " + strings.Repeat("─", 15)},
+		{"\u0301", 4, "≡───"},
 	} {
 		panes := []WindowPane{{Y: 1, W: tt.width, H: 2, Name: tt.name, Lines: []string{"body"}}}
 		rows := plain(Window(theme.Default(), WindowOptions{Width: tt.width, Height: 3, Panes: panes}))
@@ -42,7 +42,7 @@ func TestPaneNameOnBorder(t *testing.T) {
 	}
 }
 
-// TestPaneNameKeepsSpaces: each name on a top rule has one rule cell, one
+// TestPaneNameKeepsSpaces: each name on a top rule has a grip cell, one
 // space, the name, one space, and then rule cells up to the next junction.
 func TestPaneNameKeepsSpaces(t *testing.T) {
 	g := theme.Default().Glyphs
@@ -60,7 +60,7 @@ func TestPaneNameKeepsSpaces(t *testing.T) {
 				{X: 0, Y: 1, W: 15, H: 2, Name: "sh"},
 				{X: 16, Y: 1, W: 15, H: 2, Name: "logs"},
 			},
-			want: "─ sh ──────────┬─ logs ────────",
+			want: "≡ sh ──────────┬≡ logs ────────",
 		},
 		{
 			desc: "below a divider", width: 20, height: 4, row: 2,
@@ -68,7 +68,7 @@ func TestPaneNameKeepsSpaces(t *testing.T) {
 				{X: 0, Y: 1, W: 20, H: 1, Name: "top"},
 				{X: 0, Y: 3, W: 20, H: 1, Name: "low"},
 			},
-			want: "─ low " + strings.Repeat("─", 14),
+			want: "≡ low " + strings.Repeat("─", 14),
 		},
 		{
 			// Rectangles describe content, so a pane at row 0 has no top
@@ -83,12 +83,12 @@ func TestPaneNameKeepsSpaces(t *testing.T) {
 		{
 			desc: "fills the run", width: 8, height: 3,
 			panes: []WindowPane{{Y: 1, W: 8, H: 2, Name: "abcd"}},
-			want:  "─ abcd ─",
+			want:  "≡ abcd ─",
 		},
 		{
 			desc: "before buttons", width: 30, height: 3,
 			panes: []WindowPane{{Y: 1, W: 30, H: 2, Name: "chat", Focused: true, Kind: "chat"}},
-			want: "─ chat " + strings.Repeat("─", 11) +
+			want: "≡ chat " + strings.Repeat("─", 11) +
 				"[" + g.Model + "]─[" + g.Zoom + "]─[" + g.Close + "]─",
 		},
 	} {
@@ -111,16 +111,16 @@ func TestPaneNameEllipsis(t *testing.T) {
 		panes []WindowPane
 		want  string
 	}{
-		{"ascii", 8, []WindowPane{{Y: 1, W: 8, H: 2, Name: "long-name"}}, "─ lon… ─"},
-		{"wide glyph at the cut", 6, []WindowPane{{Y: 1, W: 6, H: 2, Name: "漢字界abc"}}, "─ … ──"},
-		{"one cell left", 5, []WindowPane{{Y: 1, W: 5, H: 2, Name: "long-name"}}, "─ … ─"},
-		{"no room", 4, []WindowPane{{Y: 1, W: 4, H: 2, Name: "long-name"}}, "────"},
+		{"ascii", 8, []WindowPane{{Y: 1, W: 8, H: 2, Name: "long-name"}}, "≡ lon… ─"},
+		{"wide glyph at the cut", 6, []WindowPane{{Y: 1, W: 6, H: 2, Name: "漢字界abc"}}, "≡ … ──"},
+		{"one cell left", 5, []WindowPane{{Y: 1, W: 5, H: 2, Name: "long-name"}}, "≡ … ─"},
+		{"no room", 4, []WindowPane{{Y: 1, W: 4, H: 2, Name: "long-name"}}, "≡───"},
 		{"beside a junction", 19, []WindowPane{
 			{X: 0, Y: 1, W: 9, H: 2, Name: "long-name"},
 			{X: 10, Y: 1, W: 9, H: 2, Name: "x"},
-		}, "─ long… ─┬─ x ─────"},
+		}, "≡ long… ─┬≡ x ─────"},
 		{"at the buttons", 30, []WindowPane{{Y: 1, W: 30, H: 2, Name: strings.Repeat("n", 50), Focused: true, Kind: "chat"}},
-			"─ " + strings.Repeat("n", 13) + "… ─" + "[" + g.Model + "]─[" + g.Zoom + "]─[" + g.Close + "]─"},
+			"≡ " + strings.Repeat("n", 13) + "… ─" + "[" + g.Model + "]─[" + g.Zoom + "]─[" + g.Close + "]─"},
 	} {
 		t.Run(tt.desc, func(t *testing.T) {
 			rows := plain(Window(theme.Default(), WindowOptions{Width: tt.width, Height: 3, Panes: tt.panes}))
@@ -211,7 +211,7 @@ func TestPaneNameNoColor(t *testing.T) {
 				t.Fatal(err)
 			}
 			scr := cellsOf(buf.String(), 31, 3)
-			if got := strings.TrimRight(scr.Line(0).String(), " "); !strings.HasPrefix(got, "─ sh ") || !strings.Contains(got, "─ logs ") {
+			if got := strings.TrimRight(scr.Line(0).String(), " "); !strings.HasPrefix(got, ": sh ") || !strings.Contains(got, ": logs ") {
 				t.Fatalf("header %q lacks padded names", got)
 			}
 			for _, x := range []int{1, 2, 3, 4, 17, 18, 19, 20, 21, 22} {
