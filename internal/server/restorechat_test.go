@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -350,6 +351,9 @@ func TestRestoreFailureKeepsSavedConversation(t *testing.T) {
 			if saved := savedChatID(t, d, since); saved != gone {
 				t.Fatalf("session names %s, want %s until the chat has a message", saved, gone)
 			}
+			saved(t, openStore(t, d.sessions), "work", func(s store.Snapshot) bool {
+				return slices.Equal(s.Chats, []string{got.Conversation, gone})
+			})
 
 			say(c, id, "hello")
 			c.WaitChat(id, func(s *api.ChatSnapshot) bool { return lastReply(s) == "ok" && idle(s) })
@@ -357,6 +361,13 @@ func TestRestoreFailureKeepsSavedConversation(t *testing.T) {
 				snap, err := openStore(t, d.sessions).Load("work")
 				return err == nil && snap.Windows[0].Panes[0].Conversation == got.Conversation
 			})
+			c.Send(&api.ConversationListRequest{Pane: id, Scope: api.ConversationScopeSession})
+			list := waitConversations(t, c, func(l *api.ConversationList) bool {
+				return l.Scope == api.ConversationScopeSession
+			})
+			if len(list.Items) == 0 || list.Items[0].ID != got.Conversation {
+				t.Fatalf("replacement chat missing from the start of session history: %+v", list.Items)
+			}
 		})
 	}
 }

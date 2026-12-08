@@ -203,6 +203,11 @@ func (st *state) restoreWindow(sess *session, sw store.Window, divider string, c
 			} else {
 				sess.noteChat(id)
 			}
+			// A fallback pane keeps the old saved reference until its first
+			// message. Its new conversation still belongs to the session.
+			if current := p.chat.snap.Conversation; current != id {
+				sess.noteChat(current)
+			}
 		}
 	}
 	if w.panes[w.focused] == nil {
