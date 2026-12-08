@@ -69,7 +69,8 @@ func (st *state) save(sess *session) {
 		st.unsave(sess.name)
 		return
 	}
-	st.saved[sess.name] = store.Info{Name: sess.name, Saved: time.Now(), Windows: len(snap.Windows)}
+	snap.Saved = time.Now()
+	st.saved[sess.name] = snap.Info()
 	st.srv.saver.Changed(snap)
 }
 

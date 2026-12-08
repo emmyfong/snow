@@ -19,7 +19,7 @@ var now = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 func items() []api.ConversationInfo {
 	return []api.ConversationInfo{
 		{ID: "c3", Title: "Fix the rename bug", Folder: "/home/u/snow", Model: "anthropic/claude-opus-5-5", LastActivity: now.Add(-5 * time.Minute), Turns: 7, Open: true},
-		{ID: "c2", Title: "Explain the picker", Folder: "/home/u/snow", Model: "openai/gpt-6.1", LastActivity: now.Add(-30 * time.Hour), Turns: 1},
+		{ID: "c2", Session: "workspace", Title: "Explain the picker", Folder: "/home/u/snow", Model: "openai/gpt-6.1", LastActivity: now.Add(-30 * time.Hour), Turns: 1},
 		{ID: "c1", Folder: "/home/u/docs", Model: "anthropic/claude-opus-5-5", LastActivity: now.Add(-72 * time.Hour)},
 		{ID: "c0", Err: "line 1: damaged", Folder: "/home/u/old", LastActivity: now.Add(-100 * time.Hour)},
 	}
@@ -28,13 +28,13 @@ func items() []api.ConversationInfo {
 func opened() *Model {
 	m := New(4, func() time.Time { return now })
 	m.Request()
-	m.SetList(&api.ConversationList{Pane: 4, Items: items()})
+	m.SetList(&api.ConversationList{Pane: 4, Scope: api.ConversationScopeSession, Items: items()})
 	return m
 }
 
-func TestAsksForThisFolderFirst(t *testing.T) {
+func TestAsksForThisSessionFirst(t *testing.T) {
 	m := New(4, func() time.Time { return now })
-	if r := m.Request(); r == nil || r.Pane != 4 || r.All {
+	if r := m.Request(); r == nil || r.Pane != 4 || r.EffectiveScope() != api.ConversationScopeSession {
 		t.Fatalf("first request %+v", r)
 	}
 	if m.Request() != nil {
@@ -42,29 +42,27 @@ func TestAsksForThisFolderFirst(t *testing.T) {
 	}
 }
 
-func TestCtrlAAsksForEveryFolderAndBack(t *testing.T) {
+func TestResumePickScopeCycle(t *testing.T) {
 	m := opened()
 	ctrlA := tea.Key{Code: 'a', Mod: tea.ModCtrl}
-	if r := m.Key(ctrlA); r != picker.Open {
-		t.Fatalf("result %v", r)
-	}
-	if r := m.Request(); r == nil || !r.All || r.Pane != 4 {
-		t.Fatalf("request %+v", r)
-	}
-	if _, ok := m.Choice(); ok {
-		t.Fatal("old rows stayed while the new list loads")
-	}
-	m.SetList(&api.ConversationList{Pane: 4, All: false, Items: items()}) // a reply that crossed
-	if _, ok := m.Choice(); ok {
-		t.Fatal("a reply for the other scope was shown")
-	}
-	m.SetList(&api.ConversationList{Pane: 4, All: true, Items: items()})
-	if it, ok := m.Choice(); !ok || it.ID != "c3" {
-		t.Fatalf("choice %+v, %v", it, ok)
-	}
-	m.Key(ctrlA)
-	if r := m.Request(); r == nil || r.All {
-		t.Fatalf("back request %+v", r)
+	for _, scope := range []string{api.ConversationScopeFolder, api.ConversationScopeAll, api.ConversationScopeSession} {
+		if got := m.Key(ctrlA); got != picker.Open {
+			t.Fatalf("result %v", got)
+		}
+		if r := m.Request(); r == nil || r.Pane != 4 || r.EffectiveScope() != scope {
+			t.Fatalf("request %+v, want %s", r, scope)
+		}
+		if _, ok := m.Choice(); ok {
+			t.Fatal("old rows stayed while the new list loads")
+		}
+		m.SetList(&api.ConversationList{Pane: 4, Scope: convrow.NextScope(scope), Items: items()})
+		if _, ok := m.Choice(); ok {
+			t.Fatal("a reply for another scope was shown")
+		}
+		m.SetList(&api.ConversationList{Pane: 4, Scope: scope, Items: items()})
+		if it, ok := m.Choice(); !ok || it.ID != "c3" {
+			t.Fatalf("choice %+v, %v", it, ok)
+		}
 	}
 }
 
@@ -87,7 +85,9 @@ func TestRowsHoldNoEscapeSequences(t *testing.T) {
 		ID: "c1", Title: "a\x1b]52;c;AAAA\x07b", Model: "m\x1b[2Jx", Folder: "/f\x1b[H",
 		LastActivity: now, Turns: 1,
 	}}})
-	m.Key(tea.Key{Code: 'a', Mod: tea.ModCtrl})
+	for m.scope != api.ConversationScopeAll {
+		m.Key(tea.Key{Code: 'a', Mod: tea.ModCtrl})
+	}
 	m.SetList(&api.ConversationList{Pane: 4, All: true, Items: []api.ConversationInfo{{
 		ID: "c1", Title: "a\x1b]52;c;AAAA\x07b", Model: "m\x1b[2Jx", Folder: "/f\x1b[H",
 		LastActivity: now, Turns: 1,
@@ -144,8 +144,7 @@ func TestOtherPaneListIsIgnored(t *testing.T) {
 	}
 }
 
-// TestResumePickerGolden: the list for this folder, every folder, no
-// conversations, and the wait for the server.
+// TestResumePickerGolden covers each scope, an empty list, and loading.
 func TestResumePickerGolden(t *testing.T) {
 	th := theme.Default()
 	ctrlA := tea.Key{Code: 'a', Mod: tea.ModCtrl}
@@ -153,24 +152,39 @@ func TestResumePickerGolden(t *testing.T) {
 		name string
 		make func() *Model
 	}{
-		{"ThisFolder", opened},
+		{"ThisSession", opened},
+		{"ThisFolder", func() *Model {
+			m := opened()
+			m.Key(ctrlA)
+			m.SetList(&api.ConversationList{Pane: 4, Scope: api.ConversationScopeFolder, Items: items()})
+			return m
+		}},
 		{"EveryFolder", func() *Model {
 			m := opened()
+			m.Key(ctrlA)
 			m.Key(ctrlA)
 			m.SetList(&api.ConversationList{Pane: 4, All: true, Items: items()})
 			return m
 		}},
 		{"Empty", func() *Model {
 			m := New(4, func() time.Time { return now })
-			m.SetList(&api.ConversationList{Pane: 4, Items: []api.ConversationInfo{}})
+			m.SetList(&api.ConversationList{Pane: 4, Scope: api.ConversationScopeSession})
+			m.SetList(&api.ConversationList{Pane: 4, Scope: api.ConversationScopeFolder})
 			return m
 		}},
 		{"Loading", func() *Model { return New(4, func() time.Time { return now }) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			box, _, _ := tt.make().View(th, 100, 24)
-			golden.RequireEqual(t, box)
+			for _, size := range []struct {
+				name       string
+				cols, rows int
+			}{{"80x24", 80, 24}, {"120x40", 120, 40}} {
+				t.Run(size.name, func(t *testing.T) {
+					box, _, _ := tt.make().View(th, size.cols, size.rows)
+					golden.RequireEqual(t, box)
+				})
+			}
 		})
 	}
 }

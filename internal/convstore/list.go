@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,6 +30,7 @@ type Entry struct {
 	Title   string
 	Folder  string
 	Profile string
+	Runtime string
 	Model   string // "provider/model": the latest switch, else the meta model
 	// LastActivity is the time of the latest record; for a file that cannot
 	// be read, its modification time.
@@ -75,6 +78,41 @@ func (s *Store) ListAll() ([]Entry, error) {
 		}
 		ids, dirs = append(ids, id), append(dirs, f)
 	}
+	entries := s.readEntries(ids, dirs)
+	slices.SortStableFunc(entries, func(a, b Entry) int {
+		return cmp.Or(b.LastActivity.Compare(a.LastActivity), strings.Compare(a.ID, b.ID))
+	})
+	return entries, nil
+}
+
+// ListIDs returns the requested conversations in order, skipping missing files.
+func (s *Store) ListIDs(ids []string) ([]Entry, error) {
+	present := make([]string, 0, len(ids))
+	dirs := make([]os.DirEntry, 0, len(ids))
+	for _, id := range ids {
+		path, err := s.Path(id)
+		if err != nil {
+			return nil, err
+		}
+		f, err := os.Stat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("list conversation %s: %w", id, err)
+		}
+		if f.IsDir() || f.Size() == 0 {
+			continue
+		}
+		present = append(present, id)
+		dirs = append(dirs, fs.FileInfoToDirEntry(f))
+	}
+	return slices.DeleteFunc(s.readEntries(present, dirs), func(e Entry) bool {
+		return errors.Is(e.Err, fs.ErrNotExist)
+	}), nil
+}
+
+func (s *Store) readEntries(ids []string, dirs []os.DirEntry) []Entry {
 	entries := make([]Entry, len(ids))
 	// Files are read in parallel: on a slow disk, waiting dominates.
 	var wg sync.WaitGroup
@@ -91,10 +129,7 @@ func (s *Store) ListAll() ([]Entry, error) {
 	}
 	close(next)
 	wg.Wait()
-	slices.SortStableFunc(entries, func(a, b Entry) int {
-		return cmp.Or(b.LastActivity.Compare(a.LastActivity), strings.Compare(a.ID, b.ID))
-	})
-	return entries, nil
+	return entries
 }
 
 // partialPrefix starts every line that Encode writes for a Partial.
@@ -192,6 +227,9 @@ func (s *Store) entry(id string, f os.DirEntry) Entry {
 		e.LastActivity = meta.Created
 	}
 	e.Folder, e.Profile = meta.Folder, meta.Profile
+	if meta.Runtime != nil {
+		e.Runtime = meta.Runtime.Kind
+	}
 	return e
 }
 

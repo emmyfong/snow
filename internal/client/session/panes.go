@@ -305,6 +305,12 @@ func (m *Model) ownResult(id int, p ownPane, msg api.Message, note string) tea.C
 			return m.askLogout(id)
 		case chat.AskResume:
 			return m.openResume(id)
+		case chat.AskDeleteChat:
+			if c, ok := p.(chatPane); ok {
+				if it, ok := c.RecentChoice(); ok {
+					return m.confirmConversationDelete(it)
+				}
+			}
 		case chat.AskPickMode:
 			return m.openModePicker(id)
 		case chat.AskHelp:

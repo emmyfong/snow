@@ -1,7 +1,6 @@
 package home
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -199,7 +198,7 @@ func (m *Model) cmdKill(rest string) tea.Cmd {
 	}
 	m.done()
 	m.killing = name
-	m.confirm = confirm.New("Kill session", fmt.Sprintf("Kill session %s and its programs?", name), "Kill")
+	m.confirm = confirm.NewKillSession(name, m.sessions)
 	return nil
 }
 
@@ -228,8 +227,8 @@ func (m *Model) confirmResult(r confirm.Result) tea.Cmd {
 	}
 	name := m.killing
 	m.confirm, m.killing = nil, ""
-	if r == confirm.Yes {
-		return sendCmd(&api.KillSession{Session: name})
+	if r == confirm.Yes || r == confirm.Alt {
+		return sendCmd(&api.KillSession{Session: name, DeleteChats: r == confirm.Alt})
 	}
 	return nil
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"time"
 )
 
@@ -28,13 +29,19 @@ func (s *Server) releasing(p *pane) (released func()) {
 // a resume right after the user closes a pane finds the file free. It
 // returns at once for a conversation nothing is closing.
 func (s *Server) awaitRelease(id string) {
+	ctx, cancel := context.WithTimeout(context.Background(), releaseWait)
+	defer cancel()
+	s.awaitReleaseUntil(ctx, id)
+}
+
+func (s *Server) awaitReleaseUntil(ctx context.Context, id string) {
 	v, ok := s.releases.Load(id)
 	if !ok {
 		return
 	}
 	select {
 	case <-v.(chan struct{}):
-	case <-time.After(releaseWait):
+	case <-ctx.Done():
 	case <-s.quit:
 	}
 }

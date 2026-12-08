@@ -34,6 +34,7 @@ type Snapshot struct {
 	Saved   time.Time `json:"saved"` // set by Save
 	Active  int       `json:"active"`
 	Windows []Window  `json:"windows"`
+	Chats   []string  `json:"chats,omitempty"` // most recently opened first
 }
 
 // Window is one window of a session.

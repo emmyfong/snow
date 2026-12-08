@@ -199,6 +199,15 @@ func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
 	return l.box, l.x, l.y
 }
 
+// HintAt returns the bottom-row hint at window cell x, y.
+func (m *Model) HintAt(th theme.Theme, cols, rows, x, y int) (ui.Hint, bool) {
+	l, ok := m.layout(th, cols, rows)
+	if !ok || y != l.y+l.h-2 {
+		return ui.Hint{}, false
+	}
+	return ui.HintAt(m.hints, l.w-3, x-l.x-2)
+}
+
 // Click handles a left click at window cell x, y. A click on a row accepts
 // it; a click outside the popup cancels; a click on its frame does nothing.
 func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {

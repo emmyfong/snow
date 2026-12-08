@@ -89,6 +89,8 @@ type session struct {
 	windows    []*window // ordered by index
 	active     int       // index of the shown window
 	lastUsed   time.Time
+	chats      []string // saved chat IDs, newest opened first
+	chatOpened map[string]time.Time
 	cols, rows int
 	// needsYou is the count of waiting agents the clients last heard of.
 	needsYou int
@@ -243,6 +245,7 @@ func (st *state) sessionList() []api.SessionInfo {
 			LastUsed:           sess.lastUsed,
 			NeedsYou:           needsYou(sess),
 			RunningClaudeChats: runningClaudeChats(sess),
+			Chats:              len(sess.chats),
 		})
 	}
 	slices.SortFunc(out, func(a, b api.SessionInfo) int { return cmp.Compare(a.Name, b.Name) })

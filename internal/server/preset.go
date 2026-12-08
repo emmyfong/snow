@@ -184,8 +184,9 @@ func (st *state) applyTemplate(sess *session, w *window, tmpl layout.Template, n
 		}
 		notices = append(notices, fmt.Sprintf("Moved %d %s to a new window: %s.", len(plan.moved), paneWord, windowName))
 	}
-	for id, p := range opened {
-		w.panes[id] = p
+	for _, leaf := range plan.open {
+		p := opened[leaf.id]
+		w.panes[leaf.id] = p
 	}
 	w.tree = plan.tree
 	if _, kept := w.panes[w.focused]; !kept {
@@ -196,6 +197,9 @@ func (st *state) applyTemplate(sess *session, w *window, tmpl layout.Template, n
 	}
 	if len(plan.skipped) > 0 {
 		notices = append(notices, fmt.Sprintf("Snow cannot open these panes yet, so the %s layout leaves them out: %s.", name, strings.Join(plan.skipped, ", ")))
+	}
+	for _, leaf := range plan.open {
+		st.notePaneChat(sess, opened[leaf.id])
 	}
 	return strings.Join(notices, " "), nil
 }
