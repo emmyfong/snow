@@ -61,6 +61,7 @@ type ConversationList struct {
 type ConversationInfo struct {
 	ID           string    `json:"id"`
 	Session      string    `json:"session,omitempty"` // a session that opened the chat
+	Runtime      string    `json:"runtime,omitempty"` // runtime that owns a separate transcript
 	Title        string    `json:"title,omitempty"`   // the user's, else the start of the first message
 	Folder       string    `json:"folder,omitempty"`
 	Model        string    `json:"model,omitempty"` // "provider/model", the latest in the file

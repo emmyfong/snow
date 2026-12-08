@@ -94,7 +94,8 @@ func (s *Server) conversations(c *client, req *api.ConversationListRequest) {
 	for _, e := range entries {
 		it := api.ConversationInfo{
 			ID: e.ID, Session: cutRunes(owners[e.ID].name, maxListText), Title: cutRunes(e.Title, maxListText), Folder: cutRunes(e.Folder, maxListText),
-			Model: cutRunes(e.Model, maxListModel), LastActivity: e.LastActivity, Turns: e.Turns, Open: open[e.ID],
+			Runtime: cutRunes(e.Runtime, maxListModel), Model: cutRunes(e.Model, maxListModel),
+			LastActivity: e.LastActivity, Turns: e.Turns, Open: open[e.ID],
 		}
 		if e.Err != nil {
 			it.Err = cutRunes(e.Err.Error(), maxListText)

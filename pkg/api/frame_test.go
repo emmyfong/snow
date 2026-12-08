@@ -53,6 +53,8 @@ func everyMessage() []Message {
 		&ChatEvent{Pane: 2, Agent: "c1", Kind: ChatEventText, Text: "hi"},
 		&ChatInput{Pane: 2, Agent: "c1", Kind: ChatInputMessage, Text: "go"},
 		&ConversationListRequest{Pane: 2, All: true},
+		&ConversationDelete{RequestID: "delete-1", ID: "c9"},
+		&ConversationDeleted{RequestID: "delete-1", ID: "c9"},
 		&ConversationList{Pane: 2, Items: []ConversationInfo{{ID: "c1", Title: "t", LastActivity: time.Date(2026, 10, 26, 9, 14, 0, 0, time.UTC), Turns: 2, Open: true}}},
 	}
 }

@@ -57,6 +57,22 @@ func (m *Model) ListRequest() *api.ConversationListRequest {
 	return r
 }
 
+// RefreshConversations asks again for the empty chat's current list.
+func (m *Model) RefreshConversations() {
+	if m.empty() && m.recent.scope != "" {
+		m.recent.want = convrow.Request(m.snap.Pane, m.recent.scope)
+	}
+}
+
+// RecentChoice returns the selected row when the recent list is visible.
+func (m *Model) RecentChoice() (api.ConversationInfo, bool) {
+	r := &m.recent
+	if r.shown && r.sel >= 0 && r.sel < len(r.items) {
+		return r.items[r.sel], true
+	}
+	return api.ConversationInfo{}, false
+}
+
 // Conversations takes the server's list. A list for the scope the user has
 // left, or for another pane, is dropped.
 func (m *Model) Conversations(l *api.ConversationList) {
@@ -75,9 +91,8 @@ func (m *Model) Conversations(l *api.ConversationList) {
 	m.invalidate()
 }
 
-// recentKey handles the keys of the list. Ctrl+a cycles the scope. Up, Down, and Enter work on the rows while
-// nothing is typed, so a message that starts with a key the list uses is
-// still typed.
+// recentKey handles the keys of the list. Ctrl+a cycles the scope.
+// The row keys work while nothing is typed.
 func (m *Model) recentKey(k tea.Key) (*api.ChatInput, bool) {
 	r := &m.recent
 	if !m.empty() || m.cmdOpen {
@@ -99,6 +114,9 @@ func (m *Model) recentKey(k tea.Key) (*api.ChatInput, bool) {
 		r.sel = min(r.sel+1, len(r.items)-1)
 	case k.Code == tea.KeyEnter:
 		return m.resumeRow(r.sel), true
+	case k.Code == tea.KeyDelete:
+		m.asked = AskDeleteChat
+		return nil, true
 	default:
 		return nil, false
 	}
@@ -179,7 +197,12 @@ func (m *Model) drawRecent(indent int) {
 	if more > 0 {
 		emit(muted.Render(fmt.Sprintf("... %d more", more)), hit{})
 	}
-	emit(ui.KeyHints(m.th, []ui.Hint{{Key: "Enter", Desc: "resume"}, toggle}, width), hit{})
+	del := ui.Hint{Key: "Del", Desc: "delete"}
+	hints := []ui.Hint{{Key: "Enter", Desc: "resume"}, del, toggle}
+	if len(ui.HintSpans(hints, width)) < len(hints) {
+		hints = []ui.Hint{{Key: "Ctrl+a", Desc: "scope"}, del}
+	}
+	emit(ui.KeyHints(m.th, hints, width), hit{})
 }
 
 // shortModel drops the provider from a model name: the row has little room,

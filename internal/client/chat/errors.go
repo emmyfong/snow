@@ -21,6 +21,7 @@ const (
 	AskLogout      = "logout"       // remove a provider key
 	AskPickModel   = "pick-model"   // choose another model
 	AskResume      = "resume"       // choose a past conversation
+	AskDeleteChat  = "delete-chat"  // confirm deletion of the selected conversation
 	AskPickMode    = "pick-mode"    // choose the approval mode
 	AskHelp        = "help"         // show the commands and keys
 	AskAgentNew    = "agent-new"    // start a Claude Code agent in its own worktree

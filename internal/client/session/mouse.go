@@ -33,6 +33,10 @@ func (m *Model) mouseMsg(msg tea.MouseMsg) tea.Cmd {
 	if m.copy != nil && m.layout != nil {
 		return m.copyMouse(msg)
 	}
+	if m.confirm != nil {
+		m.confirmMouse(msg)
+		return nil
+	}
 	if m.menu != nil {
 		return m.menuMouse(msg)
 	}
@@ -50,10 +54,6 @@ func (m *Model) mouseMsg(msg tea.MouseMsg) tea.Cmd {
 	}
 	if m.prompt != nil {
 		return m.promptMouse(msg)
-	}
-	if m.confirm != nil {
-		m.confirmMouse(msg)
-		return nil
 	}
 	if m.modal() {
 		return nil

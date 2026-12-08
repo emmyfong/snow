@@ -30,6 +30,7 @@ type Entry struct {
 	Title   string
 	Folder  string
 	Profile string
+	Runtime string
 	Model   string // "provider/model": the latest switch, else the meta model
 	// LastActivity is the time of the latest record; for a file that cannot
 	// be read, its modification time.
@@ -226,6 +227,9 @@ func (s *Store) entry(id string, f os.DirEntry) Entry {
 		e.LastActivity = meta.Created
 	}
 	e.Folder, e.Profile = meta.Folder, meta.Profile
+	if meta.Runtime != nil {
+		e.Runtime = meta.Runtime.Kind
+	}
 	return e
 }
 

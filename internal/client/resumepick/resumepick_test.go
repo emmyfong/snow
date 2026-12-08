@@ -144,8 +144,7 @@ func TestOtherPaneListIsIgnored(t *testing.T) {
 	}
 }
 
-// TestResumePickerGolden: the list for this folder, every folder, no
-// conversations, and the wait for the server.
+// TestResumePickerGolden covers each scope, an empty list, and loading.
 func TestResumePickerGolden(t *testing.T) {
 	th := theme.Default()
 	ctrlA := tea.Key{Code: 'a', Mod: tea.ModCtrl}
@@ -153,6 +152,7 @@ func TestResumePickerGolden(t *testing.T) {
 		name string
 		make func() *Model
 	}{
+		{"ThisSession", opened},
 		{"ThisFolder", func() *Model {
 			m := opened()
 			m.Key(ctrlA)

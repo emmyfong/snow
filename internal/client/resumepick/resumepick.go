@@ -62,6 +62,11 @@ func (m *Model) Request() *api.ConversationListRequest {
 	return r
 }
 
+// Refresh asks again for the current list.
+func (m *Model) Refresh() {
+	m.pending = convrow.Request(m.pane, m.scope)
+}
+
 // SetList shows a server reply. A reply for the other scope, such as one
 // that crossed a Ctrl+a, is ignored.
 func (m *Model) SetList(l *api.ConversationList) {
@@ -105,11 +110,14 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 
 // View draws the picker centered on a window of cols by rows cells.
 func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
-	m.list.SetHints([]ui.Hint{
-		{Key: "Enter", Desc: "resume"},
-		{Key: "Ctrl+a", Desc: strings.ToLower(convrow.ScopeName(convrow.NextScope(m.scope)))},
-		{Key: "Esc", Desc: "close"},
-	})
+	hints := []ui.Hint{{Key: "Enter", Desc: "resume"}}
+	if len(m.items) > 0 {
+		hints = append(hints, ui.Hint{Key: "Del", Desc: "delete"})
+	}
+	m.list.SetHints(append(hints,
+		ui.Hint{Key: "Ctrl+a", Desc: strings.ToLower(convrow.ScopeName(convrow.NextScope(m.scope)))},
+		ui.Hint{Key: "Esc", Desc: "close"},
+	))
 	return m.list.View(th, cols, rows)
 }
 

@@ -24,6 +24,9 @@ func (m *Model) key(k tea.Key) tea.Cmd {
 // dispatch sends k to the open popup or mode, the prefix, or the pane.
 func (m *Model) dispatch(k tea.Key) tea.Cmd {
 	switch {
+	case m.confirm != nil:
+		m.confirmKey(k)
+		return nil
 	case m.authPick != nil:
 		return m.authKey(k)
 	case m.over != nil:
@@ -39,9 +42,6 @@ func (m *Model) dispatch(k tea.Key) tea.Cmd {
 		return m.promptKey(k)
 	case m.copy != nil:
 		return m.copyKey(k)
-	case m.confirm != nil:
-		m.confirmKey(k)
-		return nil
 	case m.rename != nil:
 		m.renameKey(k)
 		return nil

@@ -147,6 +147,8 @@ func (s *Server) read(c *client) {
 			s.modelList(c, m)
 		case *api.ConversationListRequest:
 			s.conversations(c, m)
+		case *api.ConversationDelete:
+			s.conversationDelete(c, m)
 		case *api.FileListRequest:
 			s.fileList(c, m)
 		case *api.AuthListRequest:
