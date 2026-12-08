@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/emmyfong/snow/internal/apitest"
 	"github.com/emmyfong/snow/internal/convstore"
 	"github.com/emmyfong/snow/internal/store"
 	"github.com/emmyfong/snow/pkg/api"
@@ -21,11 +22,17 @@ func TestKillDeletesChats(t *testing.T) {
 	if msg := nextError(t, c); msg.Code != api.CodeSessionEnded {
 		t.Fatalf("kill: %+v", msg)
 	}
+	// The connection reads this request after the cleanup. Opening the chat
+	// file before then can block deletion on Windows.
+	c.Send(&api.EnvironmentListRequest{RequestID: "after-kill"})
+	list, problem := apitest.Reply[*api.EnvironmentList](c)
+	if problem != nil || list.RequestID != "after-kill" {
+		t.Fatalf("after kill: reply %+v, problem %+v", list, problem)
+	}
 	for _, id := range []string{id, old} {
-		eventually(t, "chat "+id+" to be deleted", func() bool {
-			_, err := srv.opts.Chat.Store.Load(id)
-			return errors.Is(err, os.ErrNotExist)
-		})
+		if _, err := srv.opts.Chat.Store.Load(id); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("chat %s was not deleted: %v", id, err)
+		}
 	}
 }
 
