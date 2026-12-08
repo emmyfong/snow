@@ -245,6 +245,7 @@ func (st *state) sessionList() []api.SessionInfo {
 			LastUsed:           sess.lastUsed,
 			NeedsYou:           needsYou(sess),
 			RunningClaudeChats: runningClaudeChats(sess),
+			Chats:              len(sess.chats),
 		})
 	}
 	slices.SortFunc(out, func(a, b api.SessionInfo) int { return cmp.Compare(a.Name, b.Name) })

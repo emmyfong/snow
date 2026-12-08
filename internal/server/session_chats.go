@@ -7,9 +7,14 @@ import (
 
 const maxSessionChats = 500
 
-func (sess *session) notePaneChat(p *pane) {
-	if p.chat != nil {
-		sess.noteChat(p.chat.snap.Conversation)
+func (st *state) notePaneChat(sess *session, p *pane) {
+	if p.chat == nil {
+		return
+	}
+	count := len(sess.chats)
+	sess.noteChat(p.chat.snap.Conversation)
+	if len(sess.chats) != count && st.sessions[sess.name] == sess {
+		st.sessionsChanged()
 	}
 }
 

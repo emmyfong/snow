@@ -41,17 +41,29 @@ func chatHistoryServer(t *testing.T) (*Server, *store.Store) {
 func TestSessionNotesChats(t *testing.T) {
 	srv, st := chatHistoryServer(t)
 	c := connect(t, srv, 100, 30)
+	watcher := connect(t, srv, 100, 30)
 	first := openChat(t, c)
 	old := c.Chat(first).Conversation
+	waitCount := func(count int) {
+		t.Helper()
+		nextList(t, watcher, func(list *api.SessionList) bool {
+			return slices.ContainsFunc(list.Sessions, func(sess api.SessionInfo) bool {
+				return sess.Name == "work" && sess.Chats == count
+			})
+		})
+	}
+	waitCount(1)
 	say(c, first, "remember this chat")
 	c.WaitChat(first, func(s *api.ChatSnapshot) bool { return idle(s) && lastReply(s) == "remembered" })
 	chatInputOf(c, first, api.ChatInputNew, nil)
 	fresh := c.WaitChat(first, func(s *api.ChatSnapshot) bool { return s.Conversation != old }).Conversation
+	waitCount(2)
 	saved(t, st, "work", func(s store.Snapshot) bool { return slices.Equal(s.Chats, []string{fresh, old}) })
 	chatInputOf(c, first, api.ChatInputResume, func(in *api.ChatInput) { in.Conversation = old })
 	c.WaitChat(first, func(s *api.ChatSnapshot) bool { return s.Conversation == old })
 	second := openSecondChat(t, c, first)
 	now := c.Chat(second).Conversation
+	waitCount(3)
 	saved(t, st, "work", func(s store.Snapshot) bool { return slices.Equal(s.Chats, []string{now, old, fresh}) })
 }
 

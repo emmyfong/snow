@@ -107,8 +107,9 @@ func (m *Model) confirmCloseWindowAt(index int) {
 // confirmKill asks before it ends session name and its programs.
 func (m *Model) confirmKill(name string) {
 	m.confirm = &confirmation{
-		popup: confirm.New("Kill session", fmt.Sprintf("Kill session %s and its programs?", name), "Kill"),
-		msg:   &api.KillSession{Session: name},
+		popup:  confirm.NewKillSession(name, m.sessions),
+		msg:    &api.KillSession{Session: name},
+		altMsg: &api.KillSession{Session: name, DeleteChats: true},
 	}
 }
 

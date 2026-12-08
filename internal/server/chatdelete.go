@@ -8,8 +8,6 @@ import (
 	"github.com/emmyfong/snow/pkg/api"
 )
 
-var errOpenChat = errors.New("Close the chat first.")
-
 func (s *Server) conversationDelete(c *client, req *api.ConversationDelete) {
 	if err := req.Validate(); err != nil {
 		s.refuse(c, api.CodeBadCommand, err)
@@ -28,21 +26,26 @@ func (s *Server) conversationDelete(c *client, req *api.ConversationDelete) {
 		return
 	}
 	if open {
-		s.refuse(c, api.CodeCommandFailed, errOpenChat)
+		s.rejectOpenChat(c)
 		return
 	}
 	s.awaitRelease(req.ID)
 	if err := s.opts.Chat.Store.Delete(req.ID); err != nil {
 		if errors.Is(err, convstore.ErrInUse) {
-			err = errOpenChat
+			s.rejectOpenChat(c)
+		} else {
+			s.refuse(c, api.CodeCommandFailed, err)
 		}
-		s.refuse(c, api.CodeCommandFailed, err)
 		return
 	}
 	s.call(func(st *state) {
 		st.forgetChat(req.ID)
 		st.enqueue(c, &api.ConversationDeleted{RequestID: req.RequestID, ID: req.ID})
 	})
+}
+
+func (s *Server) rejectOpenChat(c *client) {
+	s.reply(c, &api.Error{Code: api.CodeCommandFailed, Message: "Close the chat first."})
 }
 
 func (st *state) chatOpen(id string) bool {

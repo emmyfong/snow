@@ -46,6 +46,7 @@ func everyMessage() []Message {
 		&SidePaneAction{Pane: 4, Action: "open", Args: map[string]string{"path": "main.go"}},
 		&Shutdown{},
 		&KillSession{Session: "api"},
+		&KillSession{Session: "api", DeleteChats: true},
 		&RenameSession{Session: "api", Name: "web"},
 		&Scrollback{Pane: 1, From: 40, Total: 5000, Lines: []string{"\x1b[31mred\x1b[0m", ""}},
 		&Error{Code: "no-session", Message: "session api does not exist"},

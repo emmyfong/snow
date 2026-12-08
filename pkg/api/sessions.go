@@ -25,7 +25,8 @@ type Detach struct{}
 // it receive an Error with CodeSessionEnded and stay connected, detached. The server answers the sender
 // with an Error when there is no such session.
 type KillSession struct {
-	Session string `json:"session"`
+	Session     string `json:"session"`
+	DeleteChats bool   `json:"deleteChats,omitempty"`
 }
 
 // RenameSession renames session Session to Name. Clients attached to it

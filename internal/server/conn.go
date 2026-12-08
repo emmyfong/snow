@@ -160,7 +160,7 @@ func (s *Server) read(c *client) {
 		case *api.Detach:
 			s.call(func(st *state) { st.detach(c) })
 		case *api.KillSession:
-			s.call(func(st *state) { st.killRequest(c, m) })
+			s.killRequest(c, m)
 		case *api.RenameSession:
 			s.call(func(st *state) { st.renameRequest(c, m) })
 		case *api.AgentState:
