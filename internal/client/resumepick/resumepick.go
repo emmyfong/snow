@@ -108,6 +108,14 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 	return m.list.Click(th, cols, rows, x, y)
 }
 
+// HintKey returns the key for a clicked hint at window cell x, y.
+func (m *Model) HintKey(th theme.Theme, cols, rows, x, y int) (tea.Key, bool) {
+	if hint, ok := m.list.HintAt(th, cols, rows, x, y); ok {
+		return convrow.HintKey(hint.Key), true
+	}
+	return tea.Key{}, false
+}
+
 // View draws the picker centered on a window of cols by rows cells.
 func (m *Model) View(th theme.Theme, cols, rows int) (box string, x, y int) {
 	hints := []ui.Hint{{Key: "Enter", Desc: "resume"}}

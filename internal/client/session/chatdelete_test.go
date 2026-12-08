@@ -13,6 +13,30 @@ import (
 func TestEmptyChatDeleteConfirm(t *testing.T)  { testChatDeleteConfirm(t, false) }
 func TestResumePickDeleteConfirm(t *testing.T) { testChatDeleteConfirm(t, true) }
 
+func TestChatListHintsWithMouse(t *testing.T) {
+	for _, resume := range []bool{false, true} {
+		name := "EmptyChat"
+		if resume {
+			name = "ResumePicker"
+		}
+		t.Run(name, func(t *testing.T) {
+			m, r := chatScreen(t, 120, 40)
+			showChatDeleteList(m, resume)
+			clickLabel(t, m, "Del delete", leftClick)
+			if m.confirm == nil || len(sentOf[*api.ConversationDelete](r)) != 0 {
+				t.Fatalf("delete click: confirmation %v, sent %v", m.confirm, r.sent)
+			}
+			m.Update(press(tea.KeyEscape, 0, ""))
+			r.sent = nil
+			clickLabel(t, m, "Ctrl+a this folder", leftClick)
+			reqs := sentOf[*api.ConversationListRequest](r)
+			if len(reqs) != 1 || reqs[0].Scope != api.ConversationScopeFolder {
+				t.Fatalf("scope click sent %+v", reqs)
+			}
+		})
+	}
+}
+
 func testChatDeleteConfirm(t *testing.T, resume bool) {
 	t.Helper()
 	m, r := chatScreen(t, 120, 40)
@@ -42,6 +66,18 @@ func testChatDeleteConfirm(t *testing.T, resume bool) {
 
 func openChatDelete(t *testing.T, m *Model, resume bool) {
 	t.Helper()
+	showChatDeleteList(m, resume)
+	m.Update(press(tea.KeyDelete, 0, ""))
+	scr := ansi.Strip(content(m))
+	if m.confirm == nil || !strings.Contains(scr, "Delete chat") {
+		t.Fatalf("confirmation missing:\n%s", scr)
+	}
+	if hasRuntimeNote := strings.Contains(scr, "Claude Code keeps its own"); hasRuntimeNote != resume {
+		t.Fatalf("unexpected Claude transcript note: %v", hasRuntimeNote)
+	}
+}
+
+func showChatDeleteList(m *Model, resume bool) {
 	if resume {
 		slash(m, "/resume")
 	}
@@ -51,14 +87,6 @@ func openChatDelete(t *testing.T, m *Model, resume bool) {
 		list.Items[0].Runtime = "claude-code"
 	}
 	m.Update(list)
-	m.Update(press(tea.KeyDelete, 0, ""))
-	scr := ansi.Strip(content(m))
-	if m.confirm == nil || !strings.Contains(scr, "Delete chat") {
-		t.Fatalf("confirmation missing:\n%s", scr)
-	}
-	if hasRuntimeNote := strings.Contains(scr, "Claude Code keeps its own"); hasRuntimeNote != resume {
-		t.Fatalf("unexpected Claude transcript note: %v", hasRuntimeNote)
-	}
 }
 
 func TestChatDeleteGolden(t *testing.T) {

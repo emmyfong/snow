@@ -1,8 +1,24 @@
 package convrow
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"github.com/emmyfong/snow/pkg/api"
 )
+
+// HintKey maps a conversation list hint to its keyboard action.
+func HintKey(label string) tea.Key {
+	switch label {
+	case "Enter":
+		return tea.Key{Code: tea.KeyEnter}
+	case "Del":
+		return tea.Key{Code: tea.KeyDelete}
+	case "Ctrl+a":
+		return tea.Key{Code: 'a', Mod: tea.ModCtrl}
+	case "Esc":
+		return tea.Key{Code: tea.KeyEscape}
+	}
+	return tea.Key{}
+}
 
 // EmptySession is the note shown above the folder list after an empty
 // session reply.

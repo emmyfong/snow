@@ -69,7 +69,13 @@ func (m *Model) overMouse(msg tea.MouseMsg) tea.Cmd {
 	if click.Button != tea.MouseLeft {
 		return m.overResult(picker.Cancelled)
 	}
-	return m.overResult(m.over.click(m.theme, m.cols, m.windowRows(), click.X, click.Y-m.areaTop()))
+	y := click.Y - m.areaTop()
+	if m.resume != nil {
+		if k, ok := m.resume.HintKey(m.theme, m.cols, m.windowRows(), click.X, y); ok {
+			return m.overKey(k)
+		}
+	}
+	return m.overResult(m.over.click(m.theme, m.cols, m.windowRows(), click.X, y))
 }
 
 // overResult closes the overlay on any result but Open, then lets it act.

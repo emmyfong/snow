@@ -22,6 +22,7 @@ type recentList struct {
 	sel      int
 	want     *api.ConversationListRequest // what the session sends next, once
 	shown    bool                         // the last draw had room for the list; keys act only on a list on screen
+	hints    []ui.Hint                    // the hints drawn on the list's last row
 }
 
 // empty reports whether the conversation has no message yet, so the chat
@@ -138,6 +139,15 @@ func (m *Model) resumeRow(i int) *api.ChatInput {
 	return in
 }
 
+func (m *Model) clickRecentHint(x int) *api.ChatInput {
+	indent := ui.TranscriptIndent(m.width)
+	if hint, ok := ui.HintAt(m.recent.hints, m.width-indent, x-indent); ok {
+		in, _ := m.recentKey(convrow.HintKey(hint.Key))
+		return in
+	}
+	return nil
+}
+
 // drawRecent adds the list to the transcript being drawn: a heading, then
 // the rows (or what there is instead of rows), then the keys. Rows past the
 // room give way to "... N more". It adds nothing when there is no room for
@@ -159,6 +169,10 @@ func (m *Model) drawRecent(indent int) {
 		m.drawn.rows = append(m.drawn.rows, row)
 		m.drawn.hits = append(m.drawn.hits, h)
 	}
+	emitHints := func(hints []ui.Hint) {
+		r.hints = hints
+		emit(ui.KeyHints(m.th, hints, width), hit{recentHint: true})
+	}
 	emit("", hit{})
 	emit(muted.Render(convrow.ScopeName(r.scope)), hit{})
 	if r.fallback && room >= 4 {
@@ -173,7 +187,7 @@ func (m *Model) drawRecent(indent int) {
 			empty = "No conversations yet."
 		}
 		emit(muted.Render(empty), hit{})
-		emit(ui.KeyHints(m.th, []ui.Hint{toggle}, width), hit{})
+		emitHints([]ui.Hint{toggle})
 		return
 	}
 	items := make([]ui.ListItem, len(r.items))
@@ -202,7 +216,7 @@ func (m *Model) drawRecent(indent int) {
 	if len(ui.HintSpans(hints, width)) < len(hints) {
 		hints = []ui.Hint{{Key: "Ctrl+a", Desc: "scope"}, del}
 	}
-	emit(ui.KeyHints(m.th, hints, width), hit{})
+	emitHints(hints)
 }
 
 // shortModel drops the provider from a model name: the row has little room,
