@@ -27,17 +27,18 @@ func (st *state) openFile(sess *session, cmd *api.Command) error {
 	}
 	preview := cmd.Args[api.ArgPreview] == "1"
 	stayInFiles := preview && source.kind() == api.PaneFiles
+	if sourceSidebar, ok := source.side.(*sidebarPane); ok {
+		stayInFiles = preview && sourceSidebar.view == api.PaneFiles
+	}
 	line := 0
 	if s := cmd.Args[api.ArgLine]; s != "" {
 		line, _ = strconv.Atoi(s)
 	}
 	profile, folder := st.newPaneArgs(sess, cmd, cmd.Target)
-	if fid, ok := w.paneOfKind(api.PaneFiles); ok {
-		if fp := w.panes[fid]; fp != nil {
-			if selection, ok := st.fileInSideFolder(rel, folder, profile, fp); ok {
-				if err := fp.side.Act(api.FilesActSelect, map[string]string{api.ArgPath: selection}); err != nil {
-					st.srv.log.Warn("select the file in the files pane", "pane", fid, "err", err)
-				}
+	if fp, tree := filesInWindow(w); fp != nil {
+		if selection, ok := st.fileInSideFolder(rel, folder, profile, fp); ok {
+			if err := tree.Act(api.FilesActSelect, map[string]string{api.ArgPath: selection}); err != nil {
+				st.srv.log.Warn("select the file in the files pane", "pane", fp.id, "err", err)
 			}
 		}
 	}
@@ -73,6 +74,20 @@ func (st *state) openFile(sess *session, cmd *api.Command) error {
 	}
 	sess.active = w.index
 	return nil
+}
+
+func filesInWindow(w *window) (*pane, sidePane) {
+	if id, ok := w.paneOfKind(api.PaneFiles); ok {
+		p := w.panes[id]
+		return p, p.side
+	}
+	if id, ok := w.paneOfKind(api.PaneSidebar); ok {
+		p := w.panes[id]
+		if sidebar, ok := p.side.(*sidebarPane); ok {
+			return p, sidebar.files
+		}
+	}
+	return nil, nil
 }
 
 // fileInSideFolder carries a path to a side pane's root while keeping the

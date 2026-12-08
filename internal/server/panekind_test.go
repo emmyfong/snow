@@ -134,7 +134,13 @@ func TestPaneKindProtocol(t *testing.T) {
 	if _, e := apitest.Reply[*api.PaneKinds](c); e != nil {
 		t.Fatal(e)
 	}
-	want := []api.PaneKindInfo{{Name: api.PaneTerminal, Title: "Terminal"}, {Name: api.PaneGit, Title: "Git"}, {Name: api.PaneFiles, Title: "Files"}, {Name: api.PaneViewer, Title: "Viewer"}, {Name: api.PaneUsage, Title: "Usage"}, {Name: api.PaneContext, Title: "Context"}, {Name: api.PaneSkills, Title: "Skills"}, {Name: api.PaneAgents, Title: "Agents"}, {Name: "note", Title: "Note"}}
+	want := []api.PaneKindInfo{
+		{Name: api.PaneTerminal, Title: "Terminal"}, {Name: api.PaneGit, Title: "Git"},
+		{Name: api.PaneFiles, Title: "Files"}, {Name: api.PaneViewer, Title: "Viewer"},
+		{Name: api.PaneUsage, Title: "Usage"}, {Name: api.PaneContext, Title: "Context"},
+		{Name: api.PaneSkills, Title: "Skills"}, {Name: api.PaneAgents, Title: "Agents"},
+		{Name: api.PaneSidebar, Title: "Sidebar"}, {Name: "note", Title: "Note"},
+	}
 	if got := c.Kinds(); !slices.Equal(got, want) {
 		t.Fatalf("kinds %+v, want %+v", got, want)
 	}

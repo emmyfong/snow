@@ -71,8 +71,8 @@ func TestOpenUnknownKind(t *testing.T) {
 	first := shownPanes(nextLayout(t, c, func(*api.Layout) bool { return true }))[0].ID
 	c.Send(&api.Command{Op: api.OpOpen, Target: first, Args: map[string]string{api.ArgKind: "nonesuch"}})
 	_, e := apitest.Reply[*api.Layout](c)
-	if e == nil || !strings.Contains(e.Message, "terminal, git, files, viewer, usage, context, skills, agents, note") {
-		t.Fatalf("open nonesuch answered %v, want an error naming terminal, git, files, viewer, usage, context, skills, agents, note", e)
+	if e == nil || !strings.Contains(e.Message, "terminal, git, files, viewer, usage, context, skills, agents, sidebar, note") {
+		t.Fatalf("open nonesuch answered %v, want an error listing the registered pane kinds", e)
 	}
 }
 

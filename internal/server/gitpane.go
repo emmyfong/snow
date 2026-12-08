@@ -20,7 +20,9 @@ const gitJobs = 8
 // gitKind is the git pane: the changes in its folder, their diffs, and
 // stage and commit actions. Git runs on the pane's own goroutine.
 func gitKind() sideKind {
-	return sideKind{Name: api.PaneGit, Title: "Git", Open: openGit}
+	return sideKind{Name: api.PaneGit, Title: "Git", Open: func(ctx sideContext) (sidePane, error) {
+		return openGit(ctx), nil
+	}}
 }
 
 // gitPane is the model goroutine's half of a git pane. Its worker runs git
@@ -44,7 +46,7 @@ type gitJob struct {
 	args   map[string]string
 }
 
-func openGit(ctx sideContext) (sidePane, error) {
+func openGit(ctx sideContext) *gitPane {
 	runCtx, cancel := context.WithCancel(context.Background())
 	p := &gitPane{
 		state:         api.GitState{Folder: ctx.Folder, Loading: true},
@@ -68,7 +70,7 @@ func openGit(ctx sideContext) (sidePane, error) {
 		defer close(p.done)
 		w.run(runCtx, p.jobs)
 	}()
-	return p, nil
+	return p
 }
 
 // take makes st the pane's state, on the model goroutine. done is set
@@ -86,6 +88,10 @@ func (p *gitPane) take(st api.GitState, done bool) {
 // The history's agent marks are read now, so a mark that arrives after
 // git's history still shows.
 func (p *gitPane) State() api.SideState {
+	return p.stateForClient()
+}
+
+func (p *gitPane) stateForClient() *api.GitState {
 	st := p.state
 	if p.agent != nil && len(st.History) > 0 {
 		st.History = append([]api.GitCommit(nil), st.History...)

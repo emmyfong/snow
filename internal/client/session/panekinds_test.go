@@ -50,6 +50,7 @@ func TestOwnPaneKinds(t *testing.T) {
 		{api.PaneChat, "session.chatPane"},
 		{api.PaneGit, "session.gitPane"},
 		{"spreadsheet", "*session.unknownPane"}, {api.PaneFiles, "session.filesPane"},
+		{api.PaneSidebar, "*session.sidebarPane"},
 		{api.PaneViewer, "session.viewerPane"},
 		{api.PaneAgents, "*session.agentsPane"},
 	}

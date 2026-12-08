@@ -93,7 +93,7 @@ type paneKinds struct {
 // sideKinds returns Snow's own side kinds, with each of extra in place of
 // the one of its name, or added after them.
 func sideKinds(extra []sideKind) []sideKind {
-	kinds := []sideKind{gitKind(), filesKind(), viewerKind(), usageKind(), contextKind(), skillsKind(), agentsKind()}
+	kinds := []sideKind{gitKind(), filesKind(), viewerKind(), usageKind(), contextKind(), skillsKind(), agentsKind(), sidebarKind()}
 	for _, x := range extra {
 		i := slices.IndexFunc(kinds, func(k sideKind) bool { return k.Name == x.Name })
 		if i < 0 {
@@ -273,7 +273,7 @@ func (st *state) sideAction(c *client, a *api.SidePaneAction) {
 		return
 	}
 	if a.Action == api.GitActOpenViewer {
-		if g, ok := p.side.(*gitPane); ok {
+		if g := shownGit(p.side); g != nil {
 			st.gitOpenViewer(c, p, g, a.Args[api.ArgGitPath])
 			return
 		}
