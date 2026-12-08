@@ -56,7 +56,7 @@ type LayoutPreset struct {
 // lacks, skips kinds the server cannot open, and moves the panes it does
 // not hold to a new background window named after its first moved pane.
 var LayoutPresets = []LayoutPreset{
-	{Name: "ide", Desc: "Files, viewer over chat over terminal, and git"},
+	{Name: "ide", Desc: "Sidebar, viewer over terminal, and chat"},
 	{Name: "focus", Desc: "The chat alone"},
 	{Name: "review", Desc: "The viewer beside the chat"},
 }

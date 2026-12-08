@@ -67,9 +67,25 @@ func windowWithPane(l *api.Layout, id int) *api.WindowInfo {
 	return nil
 }
 
-// TestLayoutKeepsPanes: /layout ide keeps the chat and the shell, the same
-// panes with the same conversation and PTY, and puts the chat over the
-// shell.
+func TestIDEPresetShape(t *testing.T) {
+	tmpl := presets["ide"]
+	wantKinds := []string{api.PaneSidebar, api.PaneViewer, api.PaneTerminal, api.PaneChat}
+	if got := tmpl.Kinds(); !slices.Equal(got, wantKinds) {
+		t.Fatalf("IDE panes %v, want %v", got, wantKinds)
+	}
+	if tmpl.Axis != layout.Horizontal || len(tmpl.Children) != 3 || !slices.Equal(tmpl.Ratios, []float64{0.2, 0.5, 0.3}) {
+		t.Fatalf("IDE columns: %+v", tmpl)
+	}
+	center := tmpl.Children[1]
+	if center.Axis != layout.Vertical || !slices.Equal(center.Ratios, []float64{0.75, 0.25}) {
+		t.Fatalf("IDE center: %+v", center)
+	}
+	if got := api.LayoutPresets[0]; got.Name != "ide" || got.Desc != "Sidebar, viewer over terminal, and chat" {
+		t.Fatalf("IDE description: %+v", got)
+	}
+}
+
+// TestLayoutKeepsPanes checks that applying IDE keeps the chat and PTY.
 func TestLayoutKeepsPanes(t *testing.T) {
 	s, _, _ := newHeldServer(t)
 	c := connect(t, s, 100, 30)
@@ -78,46 +94,20 @@ func TestLayoutKeepsPanes(t *testing.T) {
 	_, termBefore := paneState(t, s, shell)
 
 	layoutCmd(c, chat, "ide")
-	l := nextLayout(t, c, func(l *api.Layout) bool {
-		ps := shownPanes(l)
-		if len(ps) != 5 {
-			return false
-		}
-		byID := map[int]api.PaneInfo{}
-		var files, git, viewer api.PaneInfo
-		for _, p := range ps {
-			byID[p.ID] = p
-			switch p.Kind {
-			case api.PaneFiles:
-				files = p
-			case api.PaneGit:
-				git = p
-			case api.PaneViewer:
-				viewer = p
-			}
-		}
-		cp, sh := byID[chat], byID[shell]
-		return cp.ID != 0 && sh.ID != 0 && files.ID != 0 && git.ID != 0 && viewer.ID != 0 &&
-			sh.Rect.Y > cp.Rect.Y && files.Rect.X < cp.Rect.X && git.Rect.X > cp.Rect.X
-	})
+	l := nextLayout(t, c, func(l *api.Layout) bool { return len(shownPanes(l)) == 4 })
+	panes := map[string]api.PaneInfo{}
 	for _, p := range shownPanes(l) {
+		panes[p.Kind] = p
 		if p.Rect.Y < 1 || p.Rect.H < 1 || p.Rect.Y+p.Rect.H > 28 {
 			t.Fatalf("preset content ignores chrome: %+v", p.Rect)
 		}
 	}
-	var cp, sh, viewer api.PaneInfo
-	for _, p := range shownPanes(l) {
-		if p.Kind == api.PaneViewer {
-			viewer = p
-		}
-		switch p.ID {
-		case chat:
-			cp = p
-		case shell:
-			sh = p
-		}
+	left, viewer, sh, cp := panes[api.PaneSidebar], panes[api.PaneViewer], panes[api.PaneTerminal], panes[api.PaneChat]
+	if left.ID == 0 || viewer.ID == 0 || sh.ID != shell || cp.ID != chat ||
+		left.Rect.X >= viewer.Rect.X || viewer.Rect.X != sh.Rect.X || sh.Rect.X >= cp.Rect.X {
+		t.Fatalf("unexpected panes in IDE: %+v", panes)
 	}
-	if viewer.Rect.Y != 1 || cp.Rect.Y != viewer.Rect.Y+viewer.Rect.H+1 || sh.Rect.Y != cp.Rect.Y+cp.Rect.H+1 {
+	if left.Rect.Y != 1 || viewer.Rect.Y != 1 || cp.Rect.Y != 1 || sh.Rect.Y != viewer.Rect.Y+viewer.Rect.H+1 {
 		t.Fatalf("preset headers do not reuse divider: viewer %+v, chat %+v, shell %+v", viewer, cp, sh)
 	}
 	if windowNamed(l, "moved") != nil {
@@ -128,6 +118,30 @@ func TestLayoutKeepsPanes(t *testing.T) {
 	}
 	if _, got := paneState(t, s, shell); got != termBefore {
 		t.Fatal("the shell's PTY was replaced")
+	}
+}
+
+func TestIDEMovesStandaloneFilesAndGit(t *testing.T) {
+	s, _, _ := newHeldServer(t)
+	c := connect(t, s, 120, 40)
+	chat := openChat(t, c)
+	var ids []int
+	for _, kind := range []string{api.PaneFiles, api.PaneGit} {
+		c.Send(&api.Command{Op: api.OpOpen, Target: chat, Args: map[string]string{api.ArgKind: kind}})
+		l := nextLayout(t, c, func(l *api.Layout) bool {
+			return slices.ContainsFunc(shownPanes(l), func(p api.PaneInfo) bool { return p.Kind == kind })
+		})
+		ids = append(ids, focusedID(l))
+	}
+	layoutCmd(c, chat, "ide")
+	if msg := nextError(t, c); msg.Code != api.CodeNotice || !strings.Contains(msg.Message, "Moved 2 panes") {
+		t.Fatalf("move notice: %+v", msg)
+	}
+	l := nextLayout(t, c, func(l *api.Layout) bool { return len(shownPanes(l)) == 4 })
+	for _, id := range ids {
+		if w := windowWithPane(l, id); w == nil || w.Index == l.Active {
+			t.Fatalf("standalone pane %d did not move to another window: %+v", id, l.Windows)
+		}
 	}
 }
 
@@ -236,7 +250,7 @@ func TestLayoutOpensMissingKind(t *testing.T) {
 // layout stays as it was.
 func TestLayoutTooSmall(t *testing.T) {
 	s, _, _ := newHeldServer(t)
-	c := connect(t, s, 100, 2) // one row for panes: chat over shell cannot fit
+	c := connect(t, s, 100, 11) // the 25% terminal would have fewer than three rows
 	chat, shell := openChatBesideShell(t, c)
 	layoutCmd(c, chat, "ide")
 	if e := nextError(t, c); e.Code != api.CodeCommandFailed || !strings.Contains(e.Message, "minimum 10x3") {
@@ -270,13 +284,15 @@ func TestLayoutUnknownPreset(t *testing.T) {
 // open closes the first, and its ID is not given to the next pane, so the
 // closed pane's exit cannot remove that pane.
 func TestLayoutFailedOpenKeepsIDs(t *testing.T) {
-	broken := sideKind{Name: "git", Title: "Git", Open: func(sideContext) (sidePane, error) { return nil, errors.New("no git") }}
+	broken := sideKind{Name: api.PaneViewer, Title: "Viewer", Open: func(sideContext) (sidePane, error) {
+		return nil, errors.New("no viewer")
+	}}
 	s := chatSideServer(t, []sideKind{broken})
 	c := connect(t, s, 100, 30)
 	chat := openChat(t, c)
 	var reserved int
 	s.call(func(st *state) { reserved = st.nextPane })
-	layoutCmd(c, chat, "ide") // opens a terminal, then git fails
+	layoutCmd(c, chat, "ide") // opens the sidebar, then the viewer fails
 	if e := nextError(t, c); e.Code != api.CodeCommandFailed {
 		t.Fatalf("got %+v, want the layout refused", e)
 	}

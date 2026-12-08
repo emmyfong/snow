@@ -73,7 +73,8 @@ func (m *Model) active() view {
 
 // Key switches views with 1 and 2 outside the commit editor.
 func (m *Model) Key(k tea.Key) (api.Message, string) {
-	if k.Mod == 0 && !(m.view == api.PaneGit && m.git.EditingCommit()) {
+	editingCommit := m.view == api.PaneGit && m.git.EditingCommit()
+	if k.Mod == 0 && !editingCommit {
 		switch k.Code {
 		case '1':
 			return m.switchView(api.PaneFiles), ""
