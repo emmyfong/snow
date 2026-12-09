@@ -34,9 +34,10 @@ func TestTabCapSkipsDirty(t *testing.T) {
 }
 
 func TestOtherClientCannotCloseDirtyViewer(t *testing.T) {
+	dir := t.TempDir()
 	s := newTestServer(t)
 	a := connect(t, s, 100, 30)
-	a.Send(&api.Attach{Session: "work", Create: true, Dir: t.TempDir()})
+	a.Send(&api.Attach{Session: "work", Create: true, Dir: dir})
 	first := shownPanes(nextLayout(t, a, func(*api.Layout) bool { return true }))[0].ID
 	a.Send(&api.Command{Op: api.OpOpenFile, Target: first, Args: map[string]string{api.ArgPath: "x"}})
 	l := nextLayout(t, a, func(l *api.Layout) bool { return len(shownPanes(l)) == 2 })
