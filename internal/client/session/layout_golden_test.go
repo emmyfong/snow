@@ -152,3 +152,24 @@ func TestAgentsSidePaneHeaderKeepsSourceProfile(t *testing.T) {
 		t.Fatalf("split picker profile %q, want source profile %q", got, pane.Profile)
 	}
 }
+
+func TestCompactIDEGolden80x24(t *testing.T) {
+	m := screen(80, 24)
+	panes := []api.PaneInfo{
+		{ID: 1, Kind: api.PaneSidebar, Focused: true, Rect: api.Rect{Y: 1, W: 16, H: 21}},
+		{ID: 2, Kind: api.PaneViewer, Rect: api.Rect{X: 17, Y: 1, W: 63, H: 21}},
+	}
+	m.Update(&api.Layout{Session: "snow", Windows: []api.WindowInfo{{Name: "IDE", Panes: panes, IDETerminal: 3, IDEChat: 4}}})
+	for i, state := range []api.SideState{
+		&api.SidebarState{View: api.PaneFiles, Files: &api.FilesState{Folder: "/snow", Expanded: []string{""}, Folders: []api.FilesFolder{{Entries: []api.FilesEntry{{Name: "README.md", Path: "README.md"}}}}}},
+		&api.ViewerState{},
+	} {
+		msg, err := api.NewSidePaneState(i+1, 1, state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Update(msg)
+	}
+	m.Update(&api.AgentList{Agents: []api.AgentInfo{{Session: "snow", Pane: 4, State: api.AgentNeedsYou}}})
+	golden.RequireEqual(t, m.View().Content)
+}

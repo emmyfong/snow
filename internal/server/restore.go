@@ -147,7 +147,7 @@ func (st *state) restoreWindow(sess *session, sw store.Window, divider string, c
 		return id
 	})
 	tree.Zoomed = ids[tree.Zoomed]
-	w := &window{index: sw.Index, name: sw.Name, tree: tree, panes: map[int]*pane{}, focused: int(ids[layout.PaneID(sw.Focused)])}
+	w := &window{compactIDE: sw.CompactIDE, showTerminal: sw.ShowTerminal, showChat: sw.ShowChat, index: sw.Index, name: sw.Name, tree: tree, panes: map[int]*pane{}, focused: int(ids[layout.PaneID(sw.Focused)])}
 	if sess.window(w.index) != nil {
 		w.index = sess.freeIndex()
 	}

@@ -177,6 +177,26 @@ func (st *state) applyToPane(sess *session, w *window, p *pane, cmd *api.Command
 	cols, rows := sess.area()
 	dir := directions[cmd.Args[api.ArgDir]]
 	switch cmd.Op {
+	case api.OpToggleIDE:
+		if !w.compactIDE {
+			return errors.New("window has no compact IDE controls")
+		}
+		var show *bool
+		switch p.kind() {
+		case api.PaneChat:
+			show = &w.showChat
+		case api.PaneTerminal:
+			show = &w.showTerminal
+		default:
+			return errors.New("expected chat or terminal")
+		}
+		*show = !*show
+		if *show {
+			w.focused = p.id
+		} else if viewer, ok := w.paneOfKind(api.PaneViewer); ok {
+			w.focused = viewer
+		}
+		return nil
 	case api.OpSplit:
 		profile, folder := st.newPaneArgs(sess, cmd, p.id)
 		return st.splitPane(sess, w, p.id, dir, cmd.Args[api.ArgKind], profile, folder)
@@ -184,11 +204,21 @@ func (st *state) applyToPane(sess *session, w *window, p *pane, cmd *api.Command
 		st.removePane(sess, w, p.id)
 		return nil
 	case api.OpResize:
-		err := w.tree.ResizeCells(id, dir, cmd.Cells(), cols, rows)
+		cells := cmd.Cells()
+		if shown := w.visibleTree(); shown != w.tree {
+			if _, err := layout.Neighbor(shown, id, dir, cols, rows); errors.Is(err, layout.ErrNoNeighbor) {
+				dir = opposite[dir]
+				if _, err := layout.Neighbor(shown, id, dir, cols, rows); errors.Is(err, layout.ErrNoNeighbor) {
+					return nil
+				}
+				cells = -cells
+			}
+		}
+		err := w.tree.ResizeCells(id, dir, cells, cols, rows)
 		if errors.Is(err, layout.ErrNoEdge) {
 			// At the window border, move the other edge the same way, as
 			// tmux does: Ctrl+Left shrinks a pane on the left.
-			err = w.tree.ResizeCells(id, opposite[dir], -cmd.Cells(), cols, rows)
+			err = w.tree.ResizeCells(id, opposite[dir], -cells, cols, rows)
 		}
 		if errors.Is(err, layout.ErrNoEdge) {
 			return nil // a lone pane has no edge to move
@@ -205,7 +235,7 @@ func (st *state) applyToPane(sess *session, w *window, p *pane, cmd *api.Command
 		if named := cmd.With(); named > 0 {
 			return w.tree.Swap(id, layout.PaneID(named))
 		}
-		other, err := layout.Neighbor(w.tree, id, dir, cols, rows)
+		other, err := layout.Neighbor(w.visibleTree(), id, dir, cols, rows)
 		if err != nil {
 			return err
 		}
@@ -221,7 +251,7 @@ func (st *state) applyToPane(sess *session, w *window, p *pane, cmd *api.Command
 			// Leaving a zoomed pane unzooms, as tmux does, so the focused
 			// pane is always on screen.
 			w.tree.Unzoom()
-			n, err := layout.Neighbor(w.tree, id, dir, cols, rows)
+			n, err := layout.Neighbor(w.visibleTree(), id, dir, cols, rows)
 			if errors.Is(err, layout.ErrNoNeighbor) {
 				return nil
 			}

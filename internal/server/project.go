@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/emmyfong/snow/internal/layout"
@@ -177,12 +178,18 @@ func (st *state) restoreProject(sess *session, w *window, tmpl layout.Template) 
 		return
 	}
 	c := w.panes[id].chat
-	notice, err := st.applyTemplate(sess, w, tmpl, "project", c.profile, c.folder)
+	name := "project"
+	if reflect.DeepEqual(tmpl, presets["ide"]) {
+		name = "ide"
+	}
+	notice, err := st.applyTemplate(sess, w, tmpl, name, c.profile, c.folder)
 	if err != nil {
 		st.srv.log.Warn("project layout not used", "session", sess.name, "err", err)
 		return
 	}
-	w.focused = id
+	if name != "ide" {
+		w.focused = id
+	}
 	if notice != "" {
 		st.srv.log.Info("project layout", "session", sess.name, "note", notice)
 	}

@@ -105,6 +105,9 @@ func New(pane int, th theme.Theme) *Model {
 // SetFocused sets whether the pane shows its action buttons.
 func (m *Model) SetFocused(focused bool) { m.focused = focused }
 
+// EditingCommit reports whether keys enter text in the commit editor.
+func (m *Model) EditingCommit() bool { return m.mode == modeCommit }
+
 // SetSize sets the pane's size in cells.
 func (m *Model) SetSize(width, height int) { m.width, m.height = width, height }
 

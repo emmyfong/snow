@@ -272,3 +272,18 @@ func TestRememberIgnoresCommandsThatKeepTheLayout(t *testing.T) {
 		t.Fatalf("the saved layout changed to %s, %v", after, err)
 	}
 }
+
+func TestRestoreCompactIDEProject(t *testing.T) {
+	dir := t.TempDir()
+	s, p := projectServer(t)
+	writeProject(t, p, dir, presets["ide"])
+	c := connect(t, s, 80, 24)
+	c.Send(&api.Attach{Session: "compact", Create: true, Dir: dir})
+	l := nextLayout(t, c, func(l *api.Layout) bool {
+		return l.Session == "compact" && len(l.Windows) > 0 && l.Windows[0].IDEChat != 0
+	})
+	ps := shownPanes(l)
+	if len(ps) != 2 || ps[0].Kind != api.PaneSidebar || !ps[0].Focused {
+		t.Fatalf("restored panes: %+v", ps)
+	}
+}

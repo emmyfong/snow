@@ -144,6 +144,9 @@ func (m *Model) syncPanes() {
 	listed, zoomed := map[int]bool{}, false
 	for _, w := range m.layout.Windows {
 		zoomed = zoomed || w.Zoomed
+		if w.IDEChat != 0 {
+			listed[w.IDEChat] = true
+		}
 		for _, p := range w.Panes {
 			listed[p.ID] = true
 			if m.own[p.ID] == nil {
@@ -155,6 +158,10 @@ func (m *Model) syncPanes() {
 				}
 			}
 			if o := m.own[p.ID]; o != nil {
+				if s, ok := o.(*sidebarPane); ok {
+					s.SetIDE(w.IDETerminal, w.IDEChat)
+					m.giveAgents(s)
+				}
 				o.SetSize(p.Rect.W, p.Rect.H)
 				if f, ok := o.(interface{ SetFocused(bool) }); ok {
 					f.SetFocused(p.ID == focusedID)

@@ -9,6 +9,7 @@ var ownKinds = map[string]func(m *Model, id int) ownPane{
 	api.PaneChat:    func(m *Model, id int) ownPane { return newChatPane(id, m.theme, m.now, !m.hideUsage) },
 	api.PaneGit:     func(m *Model, id int) ownPane { return newGitPane(id, m.theme) },
 	api.PaneFiles:   func(m *Model, id int) ownPane { return newFilesPane(id, m.theme) },
+	api.PaneSidebar: func(m *Model, id int) ownPane { return newSidebarPane(id, m.theme) },
 	api.PaneViewer:  func(m *Model, id int) ownPane { return newViewerPane(id, m.theme) },
 	api.PaneUsage:   func(m *Model, id int) ownPane { return newUsagePane(id, m.theme) },
 	api.PaneSkills:  func(m *Model, id int) ownPane { return newSkillsPane(id, m.theme) },

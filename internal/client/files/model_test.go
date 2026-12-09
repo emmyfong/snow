@@ -360,8 +360,8 @@ func TestFilesPaneGolden(t *testing.T) {
 // TestFilesHintsListWorkingKeys shows only actions the pane handles.
 func TestFilesHintsListWorkingKeys(t *testing.T) {
 	got := ansi.Strip(strings.Join(model(tree(), 80, 24).View(), "\n"))
-	if !strings.Contains(got, "Enter view") {
-		t.Fatalf("files pane hints %q, want Enter view", got)
+	if !strings.Contains(got, "Enter to open") {
+		t.Fatalf("files pane hints %q, want Enter to open", got)
 	}
 	for _, hint := range []string{"edit", "add to chat"} {
 		if strings.Contains(got, hint) {
@@ -484,8 +484,8 @@ func TestFilesErrorExplainsEmptyFolder(t *testing.T) {
 			if rows[1] != title {
 				t.Fatalf("first body row = %q, want %q", rows[1], title)
 			}
-			if got := rows[len(rows)-1]; got != "Enter view" {
-				t.Errorf("last row = %q, want Enter view", got)
+			if got := rows[len(rows)-1]; got != "" {
+				t.Errorf("last row = %q, want no action for an empty tree", got)
 			}
 			body := strings.TrimSpace(strings.Join(rows[2:len(rows)-1], "\n"))
 			if tc.omitted > 0 {

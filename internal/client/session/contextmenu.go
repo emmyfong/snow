@@ -5,9 +5,15 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/emmyfong/snow/internal/client/command"
+	"github.com/emmyfong/snow/internal/client/gitpane"
 	"github.com/emmyfong/snow/internal/client/menu"
 	"github.com/emmyfong/snow/internal/client/ui"
 )
+
+type gitMenu interface {
+	MenuActions() []gitpane.Action
+	MenuKey(string) (tea.Key, bool)
+}
 
 // openMenu shows a scrollable pane menu at cell x, y in the window area.
 func (m *Model) openMenu(x, y int) {
@@ -21,7 +27,7 @@ func (m *Model) openMenu(x, y int) {
 func (m *Model) paneMenuItems() []menu.Item {
 	var items []menu.Item
 	if pane := m.focused(); pane != nil {
-		if git, ok := m.own[pane.ID].(gitPane); ok {
+		if git, ok := m.own[pane.ID].(gitMenu); ok {
 			for _, a := range git.MenuActions() {
 				items = append(items, menu.Item{Label: a.Label, Shortcut: a.Shortcut, Action: "git-key:" + a.Key.String()})
 			}
@@ -101,7 +107,7 @@ func (m *Model) runFromMenu(action string) tea.Cmd {
 	}
 	if name, ok := strings.CutPrefix(action, "git-key:"); ok {
 		if p := m.focused(); p != nil {
-			if git, ok := m.own[p.ID].(gitPane); ok {
+			if git, ok := m.own[p.ID].(gitMenu); ok {
 				if k, ok := git.MenuKey(name); ok {
 					return m.ownKey(k)
 				}

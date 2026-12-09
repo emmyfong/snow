@@ -66,7 +66,7 @@ func (st *state) observeCommit(w *window, p *pane, c *api.AgentCommit) {
 	for _, sess := range st.sessions {
 		for _, w := range sess.windows {
 			for id, sp := range w.panes {
-				if sp.sideKind == api.PaneGit {
+				if sp.sideKind == api.PaneGit || shownGit(sp.side) != nil {
 					st.sideChanged(id)
 				}
 			}

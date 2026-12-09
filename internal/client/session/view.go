@@ -113,6 +113,9 @@ func (m *Model) windowPanes() []ui.WindowPane {
 }
 
 func paneDisplayName(p api.PaneInfo) string {
+	if p.Kind == api.PaneSidebar {
+		return "Sidebar"
+	}
 	if p.Profile == "" || (p.Kind != "" && p.Kind != api.PaneTerminal && p.Kind != api.PaneChat) {
 		return p.Kind
 	}

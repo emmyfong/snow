@@ -17,12 +17,12 @@ var ErrUnknownPreset = errors.New("unknown layout")
 // presets are the Templates of api.LayoutPresets. A preset leaves out a
 // kind that the server does not register.
 var presets = map[string]layout.Template{
-	"ide": {Axis: layout.Horizontal, Ratios: []float64{0.2, 0.6, 0.2}, Children: []layout.Template{
-		{Kind: "files"},
-		{Axis: layout.Vertical, Ratios: []float64{0.4, 0.4, 0.2}, Children: []layout.Template{
-			{Kind: "viewer"}, {Kind: api.PaneChat}, {Kind: api.PaneTerminal},
+	"ide": {Axis: layout.Horizontal, Ratios: []float64{0.2, 0.5, 0.3}, Children: []layout.Template{
+		{Kind: api.PaneSidebar},
+		{Axis: layout.Vertical, Ratios: []float64{0.75, 0.25}, Children: []layout.Template{
+			{Kind: api.PaneViewer}, {Kind: api.PaneTerminal},
 		}},
-		{Kind: "git"},
+		{Kind: api.PaneChat},
 	}},
 	"focus":  {Kind: api.PaneChat},
 	"review": {Axis: layout.Horizontal, Ratios: []float64{0.5, 0.5}, Children: []layout.Template{{Kind: "viewer"}, {Kind: api.PaneChat}}},
@@ -193,6 +193,18 @@ func (st *state) applyTemplate(sess *session, w *window, tmpl layout.Template, n
 		w.focused = int(plan.tree.Panes()[0])
 		if id, ok := w.paneOfKind(api.PaneChat); ok {
 			w.focused = id
+		}
+	}
+	w.compactIDE = false
+	if name == "ide" {
+		if id, ok := w.paneOfKind(api.PaneSidebar); ok {
+			w.focused = id
+			if sidebar, ok := w.panes[id].side.(*sidebarPane); ok {
+				sidebar.view = api.PaneFiles
+				w.panes[id].sideRev++
+			}
+			w.compactIDE = len(w.panes) == 4 && (sess.cols < 100 || sess.rows < 28)
+			w.showChat, w.showTerminal = false, false
 		}
 	}
 	if len(plan.skipped) > 0 {

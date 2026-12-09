@@ -47,6 +47,10 @@ func (m *Model) kindsInWindow(id int) map[string]bool {
 			if p.ID != id {
 				continue
 			}
+			if w.IDEChat != 0 {
+				out[api.PaneChat] = true
+				out[api.PaneTerminal] = true
+			}
 			for _, q := range w.Panes {
 				kind := q.Kind
 				if kind == "" {

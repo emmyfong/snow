@@ -12,11 +12,8 @@ import (
 // changeWord maps either side of a change to its status colors. A conflict
 // overrides both sides, including conflicts git marks with another code.
 func changeWord(th theme.Theme, e entry) (word string, fg, bg color.Color) {
-	code := e.change.Work
-	if e.staged {
-		code = e.change.Index
-	}
-	if e.change.Conflict || code == "U" {
+	code := changeCode(e)
+	if code == "U" {
 		return "conflict", th.ErrorFG, th.Error
 	}
 	switch code {
@@ -37,11 +34,26 @@ func changeWord(th theme.Theme, e entry) (word string, fg, bg color.Color) {
 	}
 }
 
-// changeCell keeps the ten-cell word column separate from the path, so the
-// path's left cut preserves the filename even in a narrow pane.
+func changeCode(e entry) string {
+	if e.change.Conflict {
+		return "U"
+	}
+	if e.staged {
+		return e.change.Index
+	}
+	return e.change.Work
+}
+
+// changeCell reserves the status column and keeps the tail of the path visible.
 func (m *Model) changeCell(e entry, width int) string {
-	const wordWidth = 10
+	wordWidth := 10
 	word, fg, bg := changeWord(m.th, e)
+	if width < 2*wordWidth {
+		// The sidebar can be only 15 columns in an 80-column window.
+		// The porcelain mark leaves room to identify the file.
+		wordWidth = 2
+		word = ansi.Truncate(changeCode(e), 1, "")
+	}
 	style := lipgloss.NewStyle().Foreground(fg)
 	selected := m.mode != modeCommit && m.selKey == e.key()
 	if selected && bg == nil {
