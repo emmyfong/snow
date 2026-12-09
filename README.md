@@ -678,3 +678,9 @@ first, and they come back as saved sessions. Programs running in them stop.
 ## License
 
 MIT
+
+### Editing in the viewer
+
+Use Vim motions in normal mode. Press `i` to insert text and Escape to return to normal mode. Use `:w` to save, `:wq` to save and close, or `:q!` to discard your edits. The viewer edits UTF-8 text files up to 512 KiB with consistent line endings.
+
+Snow checks the original file hash immediately before replacing the file. If the file changed, the save stops and your edits stay in the viewer. Use `:e!` to discard them and load the disk version. Snow serializes saves from its own clients. An external program can still write between the final hash check and the filesystem rename.

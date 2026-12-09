@@ -5,6 +5,7 @@ package server
 
 import (
 	"errors"
+	"github.com/emmyfong/snow/internal/files"
 	"github.com/emmyfong/snow/internal/store"
 	"log/slog"
 	"sync"
@@ -23,11 +24,12 @@ var (
 
 // Server holds sessions. Create one with New and stop it with Close.
 type Server struct {
-	opts   Options
-	log    *slog.Logger
-	launch launcher
-	kinds  *paneKinds
-	outbox int // per-client queue length; tests lower it
+	editorWriter files.EditorWriter
+	opts         Options
+	log          *slog.Logger
+	launch       launcher
+	kinds        *paneKinds
+	outbox       int // per-client queue length; tests lower it
 
 	requests chan func(*state)
 	quit     chan struct{}

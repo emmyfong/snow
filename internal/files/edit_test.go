@@ -77,3 +77,43 @@ func TestSaveBytesChecksRevision(t *testing.T) {
 		t.Fatalf("missing source: %v", err)
 	}
 }
+
+func TestConcurrentEditorSaves(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := root.WriteFile("source", []byte("old\r\n"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := ReadEditable(root, "source")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var writer EditorWriter
+	results := make(chan error, 2)
+	for _, s := range []string{"one\n", "two\n"} {
+		go func() { _, err := writer.Save(root, "source", doc.Hash, []byte(s)); results <- err }()
+	}
+	wins := 0
+	for range 2 {
+		err := <-results
+		if err == nil {
+			wins++
+		} else if !errors.Is(err, ErrChangedOnDisk) {
+			t.Fatal(err)
+		}
+	}
+	if wins != 1 {
+		t.Fatalf("%d successful writes", wins)
+	}
+	data, err := root.ReadFile("source")
+	if err != nil || string(data) != "one\r\n" && string(data) != "two\r\n" {
+		t.Fatalf("saved bytes %q, %v", data, err)
+	}
+}

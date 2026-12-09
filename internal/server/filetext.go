@@ -53,3 +53,30 @@ func (s *Server) fileText(c *client, req *api.FileTextRequest) {
 	}
 	s.reply(c, reply)
 }
+
+func (s *Server) fileSave(c *client, req *api.FileSave) {
+	reply := &api.FileSaved{Pane: req.Pane, Path: req.Path, RequestID: req.RequestID}
+	root, err := s.viewerRoot(c, req.Pane, req.Path)
+	if err == nil {
+		reply.Hash, err = s.editorWriter.Save(root, filepath.FromSlash(req.Path), req.BaseHash, req.Text)
+		err = errors.Join(err, root.Close())
+	}
+	if err != nil {
+		reply.Error = err.Error()
+		reply.Code = api.CodeCommandFailed
+		if errors.Is(err, files.ErrChangedOnDisk) {
+			reply.Code = api.CodeChangedOnDisk
+		}
+	} else {
+		s.call(func(st *state) {
+			if p := st.paneOf(c, req.Pane); p != nil {
+				if v, ok := p.side.(*viewerPane); ok && v.current.path == req.Path {
+					if refreshErr := v.start(v.current); refreshErr != nil {
+						s.log.Debug("viewer refresh deferred to poll", "error", refreshErr)
+					}
+				}
+			}
+		})
+	}
+	s.reply(c, reply)
+}
