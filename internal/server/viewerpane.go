@@ -39,6 +39,7 @@ func viewerKind() sideKind {
 // viewerPane is the model goroutine's half of a viewer pane. Its worker
 // reads the file and hands each new state over through Apply.
 type viewerPane struct {
+	dirty    map[string]map[*client]bool
 	state    api.ViewerState
 	tabs     []api.ViewerTab
 	active   int

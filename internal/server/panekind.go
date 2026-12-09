@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/emmyfong/snow/internal/convstore"
 	"github.com/emmyfong/snow/internal/viewer"
@@ -267,6 +268,21 @@ func (st *state) sideAction(c *client, a *api.SidePaneAction) {
 	if p == nil || p.side == nil {
 		st.enqueue(c, &api.Error{Code: api.CodeBadCommand, Message: fmt.Sprintf("no side pane %d", a.Pane)})
 		return
+	}
+	if v, ok := p.side.(*viewerPane); ok && a.Action == api.ViewerActMarkDirty {
+		if err := v.markDirty(c, a.Args); err != nil {
+			st.enqueue(c, &api.Error{Code: api.CodeBadCommand, Message: err.Error()})
+			return
+		}
+		p.sideRev++
+		return
+	}
+	if v, ok := p.side.(*viewerPane); ok && a.Action == api.ViewerActCloseTab {
+		i, err := strconv.Atoi(a.Args[api.ArgViewerTab])
+		if err == nil && i >= 0 && i < len(v.tabs) && v.otherEdits(c, v.tabs[i].Path) {
+			st.enqueue(c, &api.Error{Code: api.CodeCommandFailed, Message: errOtherViewerEdits.Error()})
+			return
+		}
 	}
 	if p.sideKind == api.PaneAgents && a.Action == api.AgentsActStopTask {
 		st.stopTask(c, p, a)

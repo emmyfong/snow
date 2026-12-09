@@ -27,7 +27,12 @@ func (p *viewerPane) Act(action string, args map[string]string) error {
 	}
 	switch action {
 	case api.ViewerActCloseTab:
-		return p.closeTab(tab)
+		path := p.tabs[tab].Path
+		if err := p.closeTab(tab); err != nil {
+			return err
+		}
+		delete(p.dirty, path)
+		return nil
 	case api.ViewerActKeepTab:
 		p.tabs[tab].Preview = false
 		return nil
@@ -57,9 +62,15 @@ func (p *viewerPane) open(path string, line int, preview bool) error {
 		}
 	}
 	if len(tabs) == api.MaxViewerTabs {
-		oldest := 0
-		if p.active == oldest {
-			oldest++
+		oldest := -1
+		for i, t := range tabs {
+			if i != p.active && !t.Dirty {
+				oldest = i
+				break
+			}
+		}
+		if oldest < 0 {
+			return fmt.Errorf("all other viewer tabs have unsaved edits")
 		}
 		tabs = slices.Delete(tabs, oldest, oldest+1)
 	}

@@ -149,6 +149,10 @@ func (s *Server) read(c *client) {
 			s.conversations(c, m)
 		case *api.ConversationDelete:
 			s.conversationDelete(c, m)
+		case *api.FileSave:
+			s.fileSave(c, m)
+		case *api.FileTextRequest:
+			s.fileText(c, m)
 		case *api.FileListRequest:
 			s.fileList(c, m)
 		case *api.AuthListRequest:
@@ -176,7 +180,7 @@ func (s *Server) read(c *client) {
 		case *api.WaitForRequest:
 			s.waitFor(c, m)
 		case *api.Shutdown:
-			s.shutdown()
+			s.shutdown(c)
 		}
 	}
 }
@@ -209,6 +213,7 @@ func (st *state) forget(c *client) {
 	if c.dropped {
 		return
 	}
+	st.clearViewerMarks(c)
 	c.dropped = true
 	delete(st.clients, c)
 	close(c.out)

@@ -43,6 +43,7 @@ type updateAvailableMsg string
 // app is the root model. It routes messages to the current screen and ends
 // the program on detach, on a server error, or when the connection closes.
 type app struct {
+	approvedLeave  tea.Msg
 	screen         Screen
 	back           Screen // the screen settings temporarily covers
 	send           func(api.Message)
@@ -125,6 +126,11 @@ func (a *app) updateScreen(msg tea.Msg) tea.Cmd {
 		}
 	}
 	cmd := target.Update(msg)
+	if a.approvedLeave != nil {
+		next := a.approvedLeave
+		a.approvedLeave = nil
+		return tea.Batch(cmd, func() tea.Msg { return confirmedLeave{next} })
+	}
 	if currentScreen {
 		if current, ok := target.(interface{ CurrentTheme() theme.Theme }); ok {
 			a.theme = current.CurrentTheme()
@@ -317,7 +323,19 @@ func (a *app) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+type confirmedLeave struct{ msg tea.Msg }
+
 func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if approved, ok := msg.(confirmedLeave); ok {
+		msg = approved.msg
+	} else {
+		switch msg.(type) {
+		case home.QuitMsg, session.DetachMsg, session.SwitchMsg:
+			if s, ok := a.screenForEvents().(*session.Model); ok && s.GuardLeave(func() { a.approvedLeave = msg }) {
+				return a, nil
+			}
+		}
+	}
 	if a.lost {
 		return a, a.lostUpdate(msg)
 	}

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/emmyfong/snow/internal/apitest"
 	"github.com/emmyfong/snow/pkg/api"
@@ -126,4 +127,49 @@ func waitViewerPath(t *testing.T, c *apitest.Client, pane int, path string) api.
 		return !st.Loading && st.Path == path
 	})
 	return result
+}
+
+func TestViewerFileSaveRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "source.txt")
+	if err := os.WriteFile(path, []byte("first\r\n"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	c, id := openViewerPane(t, dir, "source.txt", 0)
+	c.Send(&api.FileTextRequest{RequestID: "read", Pane: id, Path: "source.txt"})
+	var base string
+	deadline := time.Now().Add(8 * time.Second)
+	for base == "" {
+		msg, err := c.Next(time.Until(deadline))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if read, ok := msg.(*api.FileText); ok {
+			if string(read.Text) != "first\n" || !read.CRLF || read.Hash == "" {
+				t.Fatalf("read: %+v", read)
+			}
+			base = read.Hash
+		}
+	}
+	for _, stale := range []bool{false, true} {
+		c.Send(&api.FileSave{RequestID: "save", Pane: id, Path: "source.txt", BaseHash: base, Text: []byte("second\n")})
+		for {
+			msg, err := c.Next(time.Until(deadline))
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved, ok := msg.(*api.FileSaved)
+			if !ok {
+				continue
+			}
+			if stale && saved.Code != api.CodeChangedOnDisk || !stale && (saved.Error != "" || saved.Hash == "" || saved.Hash == base) {
+				t.Fatalf("save stale=%t: %+v", stale, saved)
+			}
+			break
+		}
+	}
+	actual, err := os.ReadFile(path)
+	if err != nil || string(actual) != "second\r\n" {
+		t.Fatalf("file %q, %v", actual, err)
+	}
 }

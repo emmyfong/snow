@@ -11,6 +11,8 @@ const PaneViewer = "viewer"
 
 // Actions for a viewer pane. Tab actions use ArgViewerTab.
 const (
+	// ViewerActMarkDirty updates one client’s unsaved mark for a tab.
+	ViewerActMarkDirty = "mark-dirty"
 	ViewerActRefresh   = "refresh"
 	ViewerActSelectTab = "select-tab"
 	ViewerActCloseTab  = "close-tab"
@@ -55,6 +57,7 @@ type ViewerState struct {
 
 // ViewerTab names one file in the viewer. A preview can be replaced.
 type ViewerTab struct {
+	Dirty   bool   `json:"dirty,omitempty"`
 	Path    string `json:"path"` // from Folder
 	Preview bool   `json:"preview,omitempty"`
 }
