@@ -194,6 +194,18 @@ func (st *state) applyTemplate(sess *session, w *window, tmpl layout.Template, n
 			w.focused = id
 		}
 	}
+	w.compactIDE = false
+	if name == "ide" {
+		if id, ok := w.paneOfKind(api.PaneSidebar); ok {
+			w.focused = id
+			if sidebar, ok := w.panes[id].side.(*sidebarPane); ok {
+				sidebar.view = api.PaneFiles
+				w.panes[id].sideRev++
+			}
+			w.compactIDE = len(w.panes) == 4 && (sess.cols < 100 || sess.rows < 28)
+			w.showChat, w.showTerminal = false, false
+		}
+	}
 	if len(plan.skipped) > 0 {
 		notices = append(notices, fmt.Sprintf("Snow cannot open these panes yet, so the %s layout leaves them out: %s.", name, strings.Join(plan.skipped, ", ")))
 	}

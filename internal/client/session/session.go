@@ -432,6 +432,9 @@ func (m *Model) applyLayout(l *api.Layout) {
 	zoomed := false
 	for _, w := range l.Windows {
 		zoomed = zoomed || w.Zoomed
+		if w.IDEChat != 0 {
+			present[w.IDEChat] = true
+		}
 		for _, p := range w.Panes {
 			present[p.ID] = true
 			st, ok := m.panes[p.ID]

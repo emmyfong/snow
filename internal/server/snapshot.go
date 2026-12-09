@@ -18,7 +18,7 @@ func (st *state) snapshot(sess *session) store.Snapshot {
 		if w.ephemeral {
 			continue
 		}
-		sw := store.Window{Index: w.index, Name: w.name, Focused: w.focused}
+		sw := store.Window{CompactIDE: w.compactIDE, ShowTerminal: w.showTerminal, ShowChat: w.showChat, Index: w.index, Name: w.name, Focused: w.focused}
 		if tree, err := json.Marshal(w.tree); err == nil {
 			sw.Layout = tree
 		} else {

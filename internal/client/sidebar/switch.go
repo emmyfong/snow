@@ -54,7 +54,25 @@ func (m *Model) View() []string {
 		x = span.X + span.W
 	}
 	row.WriteString(strings.Repeat(" ", m.width-x))
-	return append([]string{row.String()}, m.active().View()...)
+	rows := []string{row.String()}
+	if m.controls() != 0 {
+		rows = append(rows, lipgloss.NewStyle().Foreground(m.th.Accent).Render(ansi.Truncate(m.controlText(), m.width, "")))
+	}
+	return append(rows, m.active().View()...)
+}
+
+func (m *Model) controlText() string {
+	text := "Terminal Chat"
+	if m.width < 14 {
+		text = "Term Chat"
+	}
+	if m.width < 10 {
+		text = "T C"
+	}
+	if m.waiting {
+		text += "!"
+	}
+	return text
 }
 
 // Click handles a click on the switch row or the visible pane.
@@ -62,6 +80,22 @@ func (m *Model) Click(x, y int) (api.Message, string) { return m.PrepareClick(x,
 
 // PrepareClick captures the view and Git target at mouse press.
 func (m *Model) PrepareClick(x, y int) func() (api.Message, string) {
+	if m.controls() != 0 && y == 1 {
+		target := 0
+		text := m.controlText()
+		gap := strings.IndexByte(text, ' ')
+		if x >= 0 && x < gap {
+			target = m.terminal
+		} else if x > gap && x < len(text) && x < m.width {
+			target = m.chat
+		}
+		return func() (api.Message, string) {
+			if target == 0 {
+				return nil, ""
+			}
+			return &api.Command{Op: api.OpToggleIDE, Target: target}, ""
+		}
+	}
 	if y == 0 {
 		for _, span := range m.switchSpans() {
 			if x >= span.X && x < span.X+span.W {
@@ -71,7 +105,7 @@ func (m *Model) PrepareClick(x, y int) func() (api.Message, string) {
 		return func() (api.Message, string) { return nil, "" }
 	}
 	if m.view == api.PaneGit {
-		snapshot := m.git.CaptureClick(x, y-1)
+		snapshot := m.git.CaptureClick(x, y-1-m.controls())
 		return func() (api.Message, string) {
 			if m.view == api.PaneGit {
 				return m.git.ClickCaptured(snapshot), ""
@@ -81,7 +115,7 @@ func (m *Model) PrepareClick(x, y int) func() (api.Message, string) {
 	}
 	return func() (api.Message, string) {
 		if m.view == api.PaneFiles {
-			return m.files.Click(x, y-1), m.files.Note()
+			return m.files.Click(x, y-1-m.controls()), m.files.Note()
 		}
 		return nil, ""
 	}

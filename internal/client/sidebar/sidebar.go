@@ -11,12 +11,14 @@ import (
 
 // Model keeps both pane models while only the selected one is visible.
 type Model struct {
-	pane          int
-	view          string
-	width, height int
-	th            theme.Theme
-	files         *files.Model
-	git           *gitpane.Model
+	terminal, chat int
+	waiting        bool
+	pane           int
+	view           string
+	width, height  int
+	th             theme.Theme
+	files          *files.Model
+	git            *gitpane.Model
 }
 
 // New creates a sidebar for pane.
@@ -35,12 +37,21 @@ func (m *Model) SetState(st api.SidebarState) {
 	}
 }
 
+// SetIDE supplies the compact workspace controls.
+func (m *Model) SetIDE(terminal, chat int) { m.terminal, m.chat = terminal, chat }
+func (m *Model) controls() int {
+	if m.chat != 0 && m.terminal != 0 {
+		return 1
+	}
+	return 0
+}
+
 // SetSize reserves a row above both views.
 func (m *Model) SetSize(width, height int) {
 	width = max(width, 0)
 	m.width, m.height = width, height
-	m.files.SetSize(width, max(height-1, 0))
-	m.git.SetSize(width, max(height-1, 0))
+	m.files.SetSize(width, max(height-1-m.controls(), 0))
+	m.git.SetSize(width, max(height-1-m.controls(), 0))
 }
 
 // SetTheme updates both views and the switch row.
@@ -54,7 +65,15 @@ func (m *Model) SetTheme(th theme.Theme) {
 func (m *Model) SetFocused(focused bool) { m.git.SetFocused(focused) }
 
 // SetAgents gives Git the agents that own worktrees.
-func (m *Model) SetAgents(agents []api.AgentInfo) { m.git.SetAgents(agents) }
+func (m *Model) SetAgents(agents []api.AgentInfo) {
+	m.waiting = false
+	for _, agent := range agents {
+		if agent.Pane == m.chat && agent.State == api.AgentNeedsYou {
+			m.waiting = true
+		}
+	}
+	m.git.SetAgents(agents)
+}
 
 type view interface {
 	View() []string
@@ -76,6 +95,14 @@ func (m *Model) Key(k tea.Key) (api.Message, string) {
 	editingCommit := m.view == api.PaneGit && m.git.EditingCommit()
 	if k.Mod == 0 && !editingCommit {
 		switch k.Code {
+		case 't', 'c':
+			if m.controls() != 0 && m.view == api.PaneFiles {
+				target := m.terminal
+				if k.Code == 'c' {
+					target = m.chat
+				}
+				return &api.Command{Op: api.OpToggleIDE, Target: target}, ""
+			}
 		case '1':
 			return m.switchView(api.PaneFiles), ""
 		case '2':
@@ -90,7 +117,7 @@ func (m *Model) Key(k tea.Key) (api.Message, string) {
 func (m *Model) Cursor() (x, y int, ok bool) {
 	x, y, ok = m.active().Cursor()
 	if ok {
-		y++
+		y += 1 + m.controls()
 	}
 	return x, y, ok
 }

@@ -80,7 +80,7 @@ func TestIDEPresetShape(t *testing.T) {
 	if center.Axis != layout.Vertical || !slices.Equal(center.Ratios, []float64{0.75, 0.25}) {
 		t.Fatalf("IDE center: %+v", center)
 	}
-	if got := api.LayoutPresets[0]; got.Name != "ide" || got.Desc != "Sidebar, viewer over terminal, and chat" {
+	if got := api.LayoutPresets[0]; got.Name != "ide" || got.Desc != "Files and viewer, with terminal and chat" {
 		t.Fatalf("IDE description: %+v", got)
 	}
 }
@@ -300,5 +300,52 @@ func TestLayoutFailedOpenKeepsIDs(t *testing.T) {
 	l := nextLayout(t, c, func(l *api.Layout) bool { return terminalIn(l) != 0 })
 	if id := terminalIn(l); id <= reserved {
 		t.Fatalf("new pane %d reuses an ID the failed layout reserved (from %d)", id, reserved)
+	}
+}
+
+func TestCompactIDEKeepsPanesWhileToggling(t *testing.T) {
+	s, _, _ := newHeldServer(t)
+	c := connect(t, s, 80, 24)
+	chat, shell := openChatBesideShell(t, c)
+	beforeChat, _ := paneState(t, s, chat)
+	_, beforeShell := paneState(t, s, shell)
+	layoutCmd(c, chat, "ide")
+	wait := func(count int) *api.Layout {
+		return nextLayout(t, c, func(l *api.Layout) bool { return len(shownPanes(l)) == count && l.Windows[0].IDEChat == chat })
+	}
+	l := wait(2)
+	var viewer int
+	for _, p := range shownPanes(l) {
+		if p.Focused != (p.Kind == api.PaneSidebar) {
+			t.Fatalf("initial focus: %+v", p)
+		}
+		if p.Kind == api.PaneViewer {
+			viewer = p.ID
+		}
+	}
+	if viewer == 0 || l.Windows[0].IDETerminal != shell {
+		t.Fatalf("compact window: %+v", l)
+	}
+	width := shownPanes(l)[0].Rect.W
+	c.Send(&api.Command{Op: api.OpResize, Target: viewer, Args: map[string]string{api.ArgDir: api.DirRight, api.ArgCells: "2"}})
+	l = wait(2)
+	if shownPanes(l)[0].Rect.W <= width {
+		t.Fatalf("visible edge did not move: %+v", shownPanes(l))
+	}
+	for _, id := range []int{shell, chat} {
+		c.Send(&api.Command{Op: api.OpToggleIDE, Target: id})
+		if got := focusedID(wait(3)); got != id {
+			t.Fatalf("opened pane focus %d, want %d", got, id)
+		}
+		c.Send(&api.Command{Op: api.OpToggleIDE, Target: id})
+		if got := focusedID(wait(2)); got != viewer {
+			t.Fatalf("returned to %d, want viewer %d", got, viewer)
+		}
+	}
+	if after, _ := paneState(t, s, chat); after != beforeChat {
+		t.Fatal("chat replaced")
+	}
+	if _, after := paneState(t, s, shell); after != beforeShell {
+		t.Fatal("terminal replaced")
 	}
 }

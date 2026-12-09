@@ -10,17 +10,18 @@ import (
 // operations take a window index, which counts from 0 as in tmux. Each
 // operation's arguments are listed with it.
 const (
-	OpSplit        = "split"         // dir; optional profile, folder, kind, agent
-	OpClose        = "close"         // close pane Target; optional worktree
-	OpResize       = "resize"        // dir, cells: move Target's edge on side dir
-	OpZoom         = "zoom"          // toggle zoom on Target
-	OpSwap         = "swap"          // dir or with: swap Target with another pane
-	OpMove         = "move"          // dir; optional with: put Target beside a pane or on a window edge
-	OpFocus        = "focus"         // optional dir: focus Target, or its neighbor
-	OpEven         = "even"          // even out the row or column holding Target
-	OpNewWindow    = "new-window"    // optional profile, folder, kind, host-shell
-	OpRenameWindow = "rename-window" // name
-	OpSelectWindow = "select-window" // show window Target
+	OpSplit        = "split"           // dir; optional profile, folder, kind, agent
+	OpClose        = "close"           // close pane Target; optional worktree
+	OpResize       = "resize"          // dir, cells: move Target's edge on side dir
+	OpToggleIDE    = "toggle-ide-pane" // toggle the terminal or chat identified by Target
+	OpZoom         = "zoom"            // toggle zoom on Target
+	OpSwap         = "swap"            // dir or with: swap Target with another pane
+	OpMove         = "move"            // dir; optional with: put Target beside a pane or on a window edge
+	OpFocus        = "focus"           // optional dir: focus Target, or its neighbor
+	OpEven         = "even"            // even out the row or column holding Target
+	OpNewWindow    = "new-window"      // optional profile, folder, kind, host-shell
+	OpRenameWindow = "rename-window"   // name
+	OpSelectWindow = "select-window"   // show window Target
 	OpNextWindow   = "next-window"
 	OpPrevWindow   = "prev-window"
 	OpCloseWindow  = "close-window" // close window Target and its panes
@@ -56,7 +57,7 @@ type LayoutPreset struct {
 // lacks, skips kinds the server cannot open, and moves the panes it does
 // not hold to a new background window named after its first moved pane.
 var LayoutPresets = []LayoutPreset{
-	{Name: "ide", Desc: "Sidebar, viewer over terminal, and chat"},
+	{Name: "ide", Desc: "Files and viewer, with terminal and chat"},
 	{Name: "focus", Desc: "The chat alone"},
 	{Name: "review", Desc: "The viewer beside the chat"},
 }
@@ -204,7 +205,7 @@ func (c *Command) Validate() error {
 		return nil
 	case OpFocus:
 		return errors.Join(needTarget(), needDir(true))
-	case OpClose, OpZoom, OpEven:
+	case OpClose, OpZoom, OpEven, OpToggleIDE:
 		return needTarget()
 	case OpSelectWindow, OpCloseWindow:
 		return needWindow()

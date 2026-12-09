@@ -103,3 +103,23 @@ func sample(view string) api.SidebarState {
 	}
 	return st
 }
+
+func TestCompactControls(t *testing.T) {
+	m := New(5, theme.Default())
+	m.SetIDE(7, 9)
+	m.SetAgents([]api.AgentInfo{{Pane: 9, State: api.AgentNeedsYou}})
+	for _, width := range []int{16, 10, 8} {
+		m.SetSize(width, 20)
+		line := ansi.Strip(m.View()[1])
+		if !strings.HasSuffix(line, "!") {
+			t.Fatalf("no waiting mark at %d: %q", width, line)
+		}
+		for x, want := range map[int]int{0: 7, len(line) - 1: 9} {
+			msg, _ := m.Click(x, 1)
+			c, ok := msg.(*api.Command)
+			if !ok || c.Op != api.OpToggleIDE || c.Target != want {
+				t.Fatalf("click %d in %q: %+v", x, line, msg)
+			}
+		}
+	}
+}

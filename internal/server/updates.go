@@ -33,6 +33,24 @@ func (st *state) fitSession(sess *session) {
 // changed lays out the panes of sess again and sends the layout to every
 // client attached to it. Call it after any change to windows or panes.
 func (st *state) changed(sess *session) {
+	for _, w := range sess.windows {
+		if w.compactIDE {
+			if p := w.panes[w.focused]; p != nil {
+				switch p.kind() {
+				case api.PaneChat:
+					w.showChat = true
+				case api.PaneTerminal:
+					w.showTerminal = true
+				}
+			}
+			for _, kind := range []string{api.PaneSidebar, api.PaneViewer, api.PaneChat, api.PaneTerminal} {
+				if _, ok := w.paneOfKind(kind); !ok || len(w.panes) != 4 {
+					w.compactIDE = false
+					break
+				}
+			}
+		}
+	}
 	st.syncAgentsPane(sess)
 	st.relayout(sess)
 	st.save(sess)
@@ -62,7 +80,11 @@ func (st *state) layout(sess *session) *api.Layout {
 	l := &api.Layout{Session: sess.name, Active: sess.active}
 	for _, w := range sess.windows {
 		info := api.WindowInfo{Index: w.index, Name: w.name, Zoomed: w.tree.Zoomed != 0, AgentState: windowAgent(w), Driven: windowDriven(w)}
-		g := layout.Rects(w.tree, cols, rows)
+		if w.compactIDE {
+			info.IDETerminal, _ = w.paneOfKind(api.PaneTerminal)
+			info.IDEChat, _ = w.paneOfKind(api.PaneChat)
+		}
+		g := layout.Rects(w.visibleTree(), cols, rows)
 		for _, id := range w.tree.Panes() {
 			r, ok := g.Panes[id]
 			if !ok {
@@ -116,7 +138,7 @@ func (st *state) flush() {
 			continue
 		}
 		cols, rows := sess.area()
-		for id := range layout.Rects(w.tree, cols, rows).Panes {
+		for id := range layout.Rects(w.visibleTree(), cols, rows).Panes {
 			st.flushPane(c, w.panes[int(id)])
 		}
 	}

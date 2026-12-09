@@ -292,6 +292,10 @@ type Layout struct {
 // agent state of all its panes, including panes a zoom hides (see
 // MoreUrgent); empty when no agent runs in it.
 type WindowInfo struct {
+	// IDETerminal and IDEChat identify panes available from the compact sidebar.
+	IDETerminal int `json:"ideTerminal,omitempty"`
+	IDEChat     int `json:"ideChat,omitempty"`
+
 	Index      int        `json:"index"`
 	Name       string     `json:"name"`
 	Zoomed     bool       `json:"zoomed,omitempty"`
