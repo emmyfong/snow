@@ -67,6 +67,10 @@ const (
 	TypeEnvironmentList
 	TypeConversationDelete
 	TypeConversationDeleted
+	TypeFileTextRequest
+	TypeFileText
+	TypeFileSave
+	TypeFileSaved
 )
 
 // Message is any value that can travel in a frame. Only this package's types
@@ -80,6 +84,15 @@ type Message interface {
 // newMessage returns an empty message of type t, or nil if t is unknown.
 func newMessage(t MsgType) Message {
 	switch t {
+	case TypeFileTextRequest:
+		return &FileTextRequest{}
+	case TypeFileText:
+		return &FileText{}
+	case TypeFileSave:
+		return &FileSave{}
+	case TypeFileSaved:
+		return &FileSaved{}
+
 	case TypeConversationDelete:
 		return &ConversationDelete{}
 	case TypeConversationDeleted:
