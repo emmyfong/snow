@@ -13,6 +13,7 @@ import (
 // confirmation is a popup that guards a request: a command, or the end of
 // a session.
 type confirmation struct {
+	choice func(bool)
 	popup  *confirm.Model
 	msg    api.Message
 	altMsg api.Message // sent for the popup's second action, if it has one
@@ -106,6 +107,12 @@ func (m *Model) confirmCloseWindowAt(index int) {
 
 // confirmKill asks before it ends session name and its programs.
 func (m *Model) confirmKill(name string) {
+	if m.layout != nil && name == m.layout.Session && m.GuardLeave(func() { m.confirmKillAfterEdits(name) }) {
+		return
+	}
+	m.confirmKillAfterEdits(name)
+}
+func (m *Model) confirmKillAfterEdits(name string) {
 	m.confirm = &confirmation{
 		popup:  confirm.NewKillSession(name, m.sessions),
 		msg:    &api.KillSession{Session: name},
@@ -131,10 +138,16 @@ func (m *Model) confirmResult(r confirm.Result) {
 	switch r {
 	case confirm.Yes:
 		m.confirm = nil
-		m.send(c.msg)
+		if c.choice != nil {
+			c.choice(true)
+		} else {
+			m.send(c.msg)
+		}
 	case confirm.Alt:
 		m.confirm = nil
-		if c.altMsg != nil {
+		if c.choice != nil {
+			c.choice(false)
+		} else if c.altMsg != nil {
 			m.send(c.altMsg)
 		}
 	case confirm.No:

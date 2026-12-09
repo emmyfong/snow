@@ -60,3 +60,39 @@ func TestNormalMotions(t *testing.T) {
 		}
 	}
 }
+
+func TestUndoRedo(t *testing.T) {
+	b := New("source")
+	for range 1001 {
+		b.Key("A")
+		b.Paste("x")
+		b.Key("esc")
+	}
+	for range 1001 {
+		b.Key("u")
+	}
+	if b.Text() != "sourcex" {
+		t.Fatal("undo exceeded the 1000-step cap")
+	}
+	b.Key("ctrl+r")
+	if b.Text() != "sourcexx" {
+		t.Fatal("redo did not restore change")
+	}
+	b.Key("i")
+	b.Paste("new")
+	b.Key("esc")
+	want := b.Text()
+	b.Key("ctrl+r")
+	if b.Text() != want {
+		t.Fatal("redo survived a new edit")
+	}
+	b.MarkSaved(want)
+	if b.Dirty() {
+		t.Fatal("save did not clear dirty flag")
+	}
+	b.Key("x")
+	b.Key("u")
+	if b.Dirty() {
+		t.Fatal("undo to saved text stayed dirty")
+	}
+}

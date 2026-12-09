@@ -32,6 +32,7 @@ type DetachMsg struct{}
 // Model is the session screen. Send queues a message for the server; it must
 // keep order.
 type Model struct {
+	saveBeforeClose          *pendingClose
 	windowEnvironmentRequest string
 
 	send                 func(api.Message)
@@ -146,6 +147,39 @@ func New(send func(api.Message), opts ...Option) *Model {
 	m := &Model{send: send, theme: theme.Default(), base: theme.Default(), keys: keys.Default(), hintDelay: hintDelay, gatewayEvery: gatewayCheckEvery, now: time.Now,
 		panes: map[int]*paneState{}, own: map[int]ownPane{}, firstRun: map[int]bool{}, authWait: map[int]bool{},
 		authAfter: map[int]bool{}, setClip: clipboard.Set}
+	m.send = func(msg api.Message) {
+		var include func(int, string) bool
+		switch c := msg.(type) {
+		case *api.SidePaneAction:
+			if c.Action == api.ViewerActCloseTab && c.Args["discard"] != "true" {
+				include = func(id int, path string) bool { return id == c.Pane && path == c.Args[api.ArgPath] }
+			}
+		case *api.Command:
+			switch c.Op {
+			case api.OpClose:
+				include = func(id int, _ string) bool { return c.Target == id }
+			case api.OpCloseWindow:
+				include = func(id int, _ string) bool {
+					if m.layout != nil {
+						for _, w := range m.layout.Windows {
+							if w.Index == c.Target {
+								for _, p := range w.Panes {
+									if p.ID == id {
+										return true
+									}
+								}
+							}
+						}
+					}
+					return false
+				}
+			}
+		}
+		if include != nil && m.askUnsaved(m.dirtyFiles(include), func() { send(msg) }) {
+			return
+		}
+		send(msg)
+	}
 	for _, o := range opts {
 		o(m)
 	}
@@ -191,7 +225,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return login
 	case *api.PaneUpdate:
 		m.applyUpdate(msg)
-	case *api.ChatSnapshot, *api.ChatEvent, *api.FileList, *api.SidePaneState, ownTickMsg:
+	case *api.ChatSnapshot, *api.ChatEvent, *api.FileList, *api.FileText, *api.FileSaved, *api.SidePaneState, ownTickMsg:
 		return m.ownMsg(msg)
 	case tea.ColorProfileMsg:
 		// The terminal's color depth is known only now; text that would
@@ -323,6 +357,11 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return nil
 		case c != nil:
 			c.Paste(msg.Content)
+			if v, ok := c.(viewerPane); ok {
+				if update := v.DirtyUpdate(v.CurrentPath()); update != nil {
+					m.send(update)
+				}
+			}
 		default:
 			m.input(api.Input{Paste: msg.Content})
 		}

@@ -11,7 +11,7 @@ func (p *viewerPane) savedTabs() *store.ViewerTabs {
 	}
 	tabs := make([]store.ViewerTab, len(p.tabs))
 	for i, tab := range p.tabs {
-		tabs[i] = store.ViewerTab(tab)
+		tabs[i] = store.ViewerTab{Path: tab.Path, Preview: tab.Preview}
 	}
 	return &store.ViewerTabs{Tabs: tabs, Active: p.active}
 }

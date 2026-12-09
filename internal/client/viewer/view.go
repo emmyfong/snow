@@ -14,6 +14,9 @@ func (m *Model) View() []string {
 	if m.width <= 0 || m.height <= 0 {
 		return nil
 	}
+	if d := m.documents[m.st.Path]; d != nil && d.buffer != nil {
+		return m.editView(d)
+	}
 	var rows []string
 	if len(m.st.Tabs) > 0 {
 		tabs, _ := m.tabRow()

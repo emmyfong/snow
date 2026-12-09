@@ -14,6 +14,7 @@ func (st *state) clientFocus(c *client, m *api.ClientFocus) {
 // detach takes c out of its session without closing the connection, as the
 // home page needs. The session keeps running.
 func (st *state) detach(c *client) {
+	st.clearViewerMarks(c)
 	prev := c.session
 	unattach(c)
 	if sess, ok := st.sessions[prev]; ok {

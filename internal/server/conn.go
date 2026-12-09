@@ -211,6 +211,7 @@ func (st *state) forget(c *client) {
 	if c.dropped {
 		return
 	}
+	st.clearViewerMarks(c)
 	c.dropped = true
 	delete(st.clients, c)
 	close(c.out)

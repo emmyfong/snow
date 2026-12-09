@@ -20,6 +20,9 @@ func (m *Model) tabRow() (string, []ui.TopBarSpan) {
 		if names[name] > 1 {
 			name = tab.Path
 		}
+		if tab.Dirty {
+			name += "+"
+		}
 		tabs = append(tabs, ui.FileTab{Title: name, Preview: tab.Preview})
 	}
 	return ui.FileTabsRow(m.th, ui.FileTabsOptions{Width: m.width, Active: m.st.Active, Tabs: tabs})

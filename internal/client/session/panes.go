@@ -69,8 +69,28 @@ func (m *Model) ownMsg(msg tea.Msg) tea.Cmd {
 		m.sendListRequest(msg.Pane)
 	case *api.FileList:
 		m.feed(api.PaneChat, msg.Pane, msg)
+	case *api.FileSaved:
+		defer m.savedBeforeClose(msg)
+		if v, ok := m.own[msg.Pane].(viewerPane); ok {
+			next := v.Saved(msg)
+			if update := v.DirtyUpdate(msg.Path); update != nil {
+				m.send(update)
+			}
+			if next != nil {
+				m.send(next)
+			}
+		}
+	case *api.FileText:
+		if v, ok := m.own[msg.Pane].(viewerPane); ok {
+			v.AcceptText(msg)
+		}
 	case *api.SidePaneState:
 		m.feed(msg.Kind, msg.Pane, msg)
+		if v, ok := m.own[msg.Pane].(viewerPane); ok {
+			if req := v.LoadRequest(); req != nil {
+				m.send(req)
+			}
+		}
 	case ownTickMsg:
 		m.ownTicking = false
 		for _, p := range m.own {

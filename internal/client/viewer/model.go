@@ -18,6 +18,10 @@ import (
 
 // Model is the client half of a viewer pane.
 type Model struct {
+	documents map[string]*document
+	sequence  uint64
+	left      int
+
 	id            int
 	th            theme.Theme
 	width         int
@@ -37,7 +41,7 @@ type Model struct {
 
 // New returns a viewer pane for pane id.
 func New(id int, th theme.Theme) *Model {
-	return &Model{id: id, th: th, now: time.Now}
+	return &Model{id: id, th: th, now: time.Now, documents: map[string]*document{}}
 }
 
 // SetSize sets the pane's size in cells.
@@ -59,6 +63,7 @@ func (m *Model) SetState(st api.ViewerState) {
 	if st.Path != m.st.Path {
 		m.top, m.seen = 0, ""
 	}
+	m.pruneDocuments(st.Tabs)
 	m.st = st
 	m.loaded = true
 	m.highlight()
@@ -170,6 +175,9 @@ func (m *Model) Key(k tea.Key) api.Message {
 	if !m.loaded {
 		return nil
 	}
+	if msg, handled := m.editKey(k); handled {
+		return msg
+	}
 	page := max(m.bodyHeight()-1, 1)
 	switch {
 	case k.Text == "[":
@@ -207,7 +215,11 @@ func (m *Model) scrollBy(rows int) {
 func (m *Model) Scroll(rows int) { m.scrollBy(-rows) }
 
 // Paste inserts text; the viewer takes none.
-func (m *Model) Paste(string) {}
+func (m *Model) Paste(text string) {
+	if d := m.documents[m.st.Path]; d != nil && d.buffer != nil && d.reason == "" {
+		d.buffer.Paste(text)
+	}
+}
 
 // Animating reports whether the pane needs ticks.
 func (m *Model) Animating() bool { return false }
@@ -216,4 +228,4 @@ func (m *Model) Animating() bool { return false }
 func (m *Model) Tick() {}
 
 // Cursor says where the terminal's cursor goes; the viewer has none.
-func (m *Model) Cursor() (x, y int, ok bool) { return 0, 0, false }
+func (m *Model) Cursor() (x, y int, ok bool) { return m.editCursor() }

@@ -57,9 +57,15 @@ func (p *viewerPane) open(path string, line int, preview bool) error {
 		}
 	}
 	if len(tabs) == api.MaxViewerTabs {
-		oldest := 0
-		if p.active == oldest {
-			oldest++
+		oldest := -1
+		for i, t := range tabs {
+			if i != p.active && !t.Dirty {
+				oldest = i
+				break
+			}
+		}
+		if oldest < 0 {
+			return fmt.Errorf("all other viewer tabs have unsaved edits")
 		}
 		tabs = slices.Delete(tabs, oldest, oldest+1)
 	}

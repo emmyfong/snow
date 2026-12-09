@@ -76,6 +76,9 @@ func (st *state) attach(c *client, m *api.Attach, snap *store.Snapshot, chats ma
 	st.focusOnAttach(sess, m.Pane)
 	st.syncAgentsPane(sess)
 	prev := c.session
+	if c.session != sess.name {
+		st.clearViewerMarks(c)
+	}
 	c.session = sess.name
 	c.focused = false // until this client says where its terminal stands
 	c.last = map[int][]string{}
