@@ -87,3 +87,30 @@ func TestViewerEditGolden(t *testing.T) {
 		}
 	}
 }
+
+func TestOversizeSaveAndReload(t *testing.T) {
+	m := New(7, theme.Default())
+	m.SetState(api.ViewerState{Path: "x", Tabs: []api.ViewerTab{{Path: "x"}}})
+	req := m.LoadRequest()
+	m.AcceptText(&api.FileText{Pane: 7, Path: "x", RequestID: req.RequestID, Hash: "base", Text: []byte("a")})
+	d := m.documents["x"]
+	d.buffer.Key("i")
+	d.buffer.Paste(strings.Repeat("z", 800<<10))
+	d.buffer.Key("esc")
+	if mark := m.DirtyUpdate("x"); mark == nil {
+		t.Fatal("missing dirty mark")
+	}
+	if msg := m.command(d, "w"); msg != nil || d.saving != "" || !d.buffer.Dirty() {
+		t.Fatal("oversize save must stay local and editable")
+	}
+	reload := m.command(d, "e!").(*api.FileTextRequest)
+	m.AcceptText(&api.FileText{Pane: 7, Path: "x", RequestID: reload.RequestID, ReadOnly: "read failed"})
+	if len(m.Unsaved()) != 1 {
+		t.Fatal("failed reload lost edits")
+	}
+	reload = m.command(m.documents["x"], "e!").(*api.FileTextRequest)
+	m.AcceptText(&api.FileText{Pane: 7, Path: "x", RequestID: reload.RequestID, Hash: "fresh", Text: []byte("fresh")})
+	if mark := m.DirtyUpdate("x"); mark == nil || mark.Args["dirty"] != "false" {
+		t.Fatal("reload did not clear shared mark")
+	}
+}

@@ -69,7 +69,10 @@ func (m *Model) askUnsaved(files []dirtyFile, proceed func()) bool {
 			}
 			req := v.SavePath(file.path, false)
 			if req == nil {
-				m.notice = "Save in progress. Try closing again after it finishes."
+				m.notice = v.Note()
+				if m.notice == "" {
+					m.notice = "Save in progress. Try closing again after it finishes."
+				}
 				return
 			}
 			pending.requests[file] = req.RequestID

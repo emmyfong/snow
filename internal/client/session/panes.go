@@ -83,6 +83,9 @@ func (m *Model) ownMsg(msg tea.Msg) tea.Cmd {
 	case *api.FileText:
 		if v, ok := m.own[msg.Pane].(viewerPane); ok {
 			v.AcceptText(msg)
+			if update := v.DirtyUpdate(msg.Path); update != nil {
+				m.send(update)
+			}
 		}
 	case *api.SidePaneState:
 		m.feed(msg.Kind, msg.Pane, msg)

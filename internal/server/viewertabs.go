@@ -27,7 +27,12 @@ func (p *viewerPane) Act(action string, args map[string]string) error {
 	}
 	switch action {
 	case api.ViewerActCloseTab:
-		return p.closeTab(tab)
+		path := p.tabs[tab].Path
+		if err := p.closeTab(tab); err != nil {
+			return err
+		}
+		delete(p.dirty, path)
+		return nil
 	case api.ViewerActKeepTab:
 		p.tabs[tab].Preview = false
 		return nil

@@ -43,9 +43,15 @@ func (m *Model) LoadRequest() *api.FileTextRequest {
 	if path == "" || len(m.st.Tabs) == 0 || m.documents[path] != nil {
 		return nil
 	}
+	d := &document{}
+	m.documents[path] = d
+	return m.requestText(path, d)
+}
+
+func (m *Model) requestText(path string, d *document) *api.FileTextRequest {
 	m.sequence++
 	id := strconv.FormatUint(m.sequence, 10)
-	m.documents[path] = &document{request: id}
+	d.request = id
 	return &api.FileTextRequest{Pane: m.id, Path: path, RequestID: id}
 }
 
@@ -56,6 +62,11 @@ func (m *Model) AcceptText(msg *api.FileText) {
 		return
 	}
 	d.request = ""
+	if d.buffer != nil && msg.ReadOnly != "" {
+		d.notice = "Reload failed: " + msg.ReadOnly
+		return
+	}
+	d.notice = ""
 	d.hash = msg.Hash
 	d.reason = msg.ReadOnly
 	text := string(msg.Text)
@@ -75,6 +86,9 @@ func (m *Model) editKey(k tea.Key) (api.Message, bool) {
 	d := m.documents[m.st.Path]
 	if d == nil || d.buffer == nil {
 		return nil, false
+	}
+	if d.request != "" {
+		return nil, true
 	}
 	key := k.String()
 	if k.Mod == 0 && k.Text != "" {

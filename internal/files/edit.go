@@ -8,10 +8,12 @@ import (
 	"io"
 	"os"
 	"unicode/utf8"
+
+	"github.com/emmyfong/snow/pkg/api"
 )
 
 // MaxEditBytes bounds both source files and saved file contents.
-const MaxEditBytes = 512 << 10
+const MaxEditBytes = api.MaxEditBytes
 
 // Editable is a full file revision. Text uses LF regardless of the disk line ending.
 type Editable struct {

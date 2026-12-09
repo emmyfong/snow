@@ -18,6 +18,10 @@ func (s *Server) killRequest(c *client, m *api.KillSession) {
 	var ids []string
 	if !s.call(func(st *state) {
 		sess := st.sessions[m.Session]
+		if sess != nil && sess.otherViewerEdits(c) {
+			st.enqueue(c, &api.Error{Code: api.CodeCommandFailed, Message: errOtherViewerEdits.Error()})
+			return
+		}
 		if err := st.killSession(m.Session); err != nil {
 			st.enqueue(c, &api.Error{Code: api.CodeCommandFailed, Message: err.Error()})
 			return

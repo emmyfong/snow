@@ -32,3 +32,32 @@ func TestTabCapSkipsDirty(t *testing.T) {
 		t.Fatalf("evicted wrong tab: %+v", v.tabs[:2])
 	}
 }
+
+func TestOtherClientCannotCloseDirtyViewer(t *testing.T) {
+	s := newTestServer(t)
+	a := connect(t, s, 100, 30)
+	a.Send(&api.Attach{Session: "work", Create: true, Dir: t.TempDir()})
+	first := shownPanes(nextLayout(t, a, func(*api.Layout) bool { return true }))[0].ID
+	a.Send(&api.Command{Op: api.OpOpenFile, Target: first, Args: map[string]string{api.ArgPath: "x"}})
+	l := nextLayout(t, a, func(l *api.Layout) bool { return len(shownPanes(l)) == 2 })
+	id := 0
+	for _, p := range shownPanes(l) {
+		if p.Kind == api.PaneViewer {
+			id = p.ID
+		}
+	}
+	b := connect(t, s, 100, 30)
+	b.Attach("work")
+	args := map[string]string{api.ArgPath: "x", api.ArgViewerTab: "0", "dirty": "true"}
+	a.Send(&api.SidePaneAction{Pane: id, Action: api.ViewerActMarkDirty, Args: args})
+	b.WaitSide(id, func(msg *api.SidePaneState) bool {
+		var st api.ViewerState
+		return api.DecodeSideState(msg, &st) == nil && len(st.Tabs) == 1 && st.Tabs[0].Dirty
+	})
+	for _, msg := range []api.Message{&api.SidePaneAction{Pane: id, Action: api.ViewerActCloseTab, Args: args}, &api.Command{Op: api.OpClose, Target: id}, &api.Command{Op: api.OpCloseWindow, Target: l.Active}, &api.KillSession{Session: "work"}, &api.Shutdown{}} {
+		b.Send(msg)
+		if got := nextError(t, b); got.Code != api.CodeCommandFailed {
+			t.Fatalf("%T returned %+v", msg, got)
+		}
+	}
+}

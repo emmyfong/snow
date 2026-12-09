@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"github.com/emmyfong/snow/pkg/api"
 	"strconv"
@@ -58,4 +59,36 @@ func (st *state) clearViewerMarks(c *client) {
 			}
 		}
 	}
+}
+
+var errOtherViewerEdits = errors.New("another client has unsaved edits in this viewer")
+
+func (p *viewerPane) otherEdits(c *client, path string) bool {
+	for file, owners := range p.dirty {
+		if path != "" && file != path {
+			continue
+		}
+		for owner := range owners {
+			if owner != c {
+				return true
+			}
+		}
+	}
+	return false
+}
+func (w *window) otherViewerEdits(c *client) bool {
+	for _, p := range w.panes {
+		if v, ok := p.side.(*viewerPane); ok && v.otherEdits(c, "") {
+			return true
+		}
+	}
+	return false
+}
+func (sess *session) otherViewerEdits(c *client) bool {
+	for _, w := range sess.windows {
+		if w.otherViewerEdits(c) {
+			return true
+		}
+	}
+	return false
 }

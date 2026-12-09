@@ -1,5 +1,8 @@
 package api
 
+// MaxEditBytes bounds editable file contents before wire encoding.
+const MaxEditBytes = 512 << 10
+
 // CodeChangedOnDisk reports a save whose original file is missing or changed.
 const CodeChangedOnDisk = "changed-on-disk"
 

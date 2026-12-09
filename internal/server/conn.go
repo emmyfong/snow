@@ -180,7 +180,7 @@ func (s *Server) read(c *client) {
 		case *api.WaitForRequest:
 			s.waitFor(c, m)
 		case *api.Shutdown:
-			s.shutdown()
+			s.shutdown(c)
 		}
 	}
 }

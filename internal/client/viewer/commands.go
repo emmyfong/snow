@@ -17,7 +17,11 @@ func (m *Model) command(d *document, command string) api.Message {
 			d.notice = d.reason
 			return nil
 		}
-		return m.SavePath(m.st.Path, command == "wq")
+		req := m.SavePath(m.st.Path, command == "wq")
+		if req == nil {
+			return nil
+		}
+		return req
 	case "q":
 		if d.buffer.Dirty() {
 			d.notice = "Unsaved edits. Use :w to save or :q! to drop them."
@@ -33,8 +37,7 @@ func (m *Model) command(d *document, command string) api.Message {
 			d.notice = "Save in progress"
 			return nil
 		}
-		delete(m.documents, m.st.Path)
-		return m.LoadRequest()
+		return m.requestText(m.st.Path, d)
 	default:
 		d.notice = "Unknown command: " + command
 	}
@@ -88,9 +91,15 @@ func (m *Model) SavePath(path string, closeAfter bool) *api.FileSave {
 	if d == nil || d.buffer == nil || d.reason != "" || d.saving != "" {
 		return nil
 	}
+	text := d.buffer.Text()
+	if len(text) > api.MaxEditBytes {
+		d.notice = "Not saved: file is larger than 512 KiB"
+		m.note = d.notice
+		return nil
+	}
 	m.sequence++
 	d.saving = strconv.FormatUint(m.sequence, 10)
-	d.sent = d.buffer.Text()
+	d.sent = text
 	d.closeAfter = closeAfter
 	return &api.FileSave{Pane: m.id, RequestID: d.saving, Path: path, Text: []byte(d.sent), BaseHash: d.hash}
 }

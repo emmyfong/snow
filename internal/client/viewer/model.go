@@ -216,7 +216,7 @@ func (m *Model) Scroll(rows int) { m.scrollBy(-rows) }
 
 // Paste inserts text; the viewer takes none.
 func (m *Model) Paste(text string) {
-	if d := m.documents[m.st.Path]; d != nil && d.buffer != nil && d.reason == "" {
+	if d := m.documents[m.st.Path]; d != nil && d.buffer != nil && d.reason == "" && d.request == "" {
 		d.buffer.Paste(text)
 	}
 }

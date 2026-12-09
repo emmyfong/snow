@@ -48,6 +48,20 @@ func (st *state) command(c *client, cmd *api.Command) {
 
 // run applies a validated cmd to sess, as command does.
 func (st *state) run(c *client, sess *session, cmd *api.Command) {
+	switch cmd.Op {
+	case api.OpCloseWindow:
+		if w := sess.window(cmd.Target); w != nil && w.otherViewerEdits(c) {
+			st.enqueue(c, &api.Error{Code: api.CodeCommandFailed, Message: errOtherViewerEdits.Error()})
+			return
+		}
+	case api.OpClose:
+		if _, p := sess.findPane(cmd.Target); p != nil {
+			if v, ok := p.side.(*viewerPane); ok && v.otherEdits(c, "") {
+				st.enqueue(c, &api.Error{Code: api.CodeCommandFailed, Message: errOtherViewerEdits.Error()})
+				return
+			}
+		}
+	}
 	if st.deferRuntimeClose(c, sess, cmd) {
 		return
 	}
