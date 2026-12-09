@@ -2,6 +2,7 @@ package files
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"testing"
 )
@@ -11,7 +12,11 @@ func TestFileTextEditable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	for _, tc := range []struct {
 		name   string
 		data   []byte
@@ -35,5 +40,40 @@ func TestFileTextEditable(t *testing.T) {
 				t.Fatalf("unexpected text/hash %q %s", got.Text, got.Hash)
 			}
 		})
+	}
+}
+
+func TestSaveBytesChecksRevision(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := root.WriteFile("x", []byte("first\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := ReadEditable(root, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := SaveBytes(root, "x", loaded.Hash, []byte("second\n"))
+	if err != nil || string(got) != "second\r\n" {
+		t.Fatalf("save bytes %q, %v", got, err)
+	}
+	if err := root.WriteFile("x", []byte("external"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveBytes(root, "x", loaded.Hash, got); !errors.Is(err, ErrChangedOnDisk) {
+		t.Fatalf("stale save: %v", err)
+	}
+	if err := root.Remove("x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveBytes(root, "x", loaded.Hash, got); !errors.Is(err, ErrChangedOnDisk) {
+		t.Fatalf("missing source: %v", err)
 	}
 }
