@@ -13,12 +13,12 @@ import (
 // and focus, and each pane's kind, profile, and folder, with a terminal's
 // last lines or a chat's conversation ID.
 func (st *state) snapshot(sess *session) store.Snapshot {
-	snap := store.Snapshot{Name: sess.name, Active: sess.active}
+	snap := store.Snapshot{Name: sess.name, Active: sess.active, Chats: slices.Clone(sess.chats)}
 	for _, w := range sess.windows {
 		if w.ephemeral {
 			continue
 		}
-		sw := store.Window{Index: w.index, Name: w.name, Focused: w.focused}
+		sw := store.Window{CompactIDE: w.compactIDE, ShowTerminal: w.showTerminal, ShowChat: w.showChat, Index: w.index, Name: w.name, Focused: w.focused}
 		if tree, err := json.Marshal(w.tree); err == nil {
 			sw.Layout = tree
 		} else {

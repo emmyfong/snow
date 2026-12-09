@@ -18,12 +18,28 @@ const paneHeaderRows = 1
 
 // window is one tab of a session: a layout tree and the panes in it.
 type window struct {
-	index     int
-	name      string
-	tree      *layout.Tree
-	panes     map[int]*pane
-	focused   int  // pane ID
-	ephemeral bool // official sign-in view; no layout or transcript is saved
+	compactIDE             bool
+	showTerminal, showChat bool
+	index                  int
+	name                   string
+	tree                   *layout.Tree
+	panes                  map[int]*pane
+	focused                int  // pane ID
+	ephemeral              bool // official sign-in view; no layout or transcript is saved
+}
+
+// visibleTree projects a compact IDE without removing panes from its saved layout.
+func (w *window) visibleTree() *layout.Tree {
+	if !w.compactIDE || w.tree.Zoomed != 0 {
+		return w.tree
+	}
+	var hidden []layout.PaneID
+	for id, p := range w.panes {
+		if id != w.focused && ((p.kind() == api.PaneChat && !w.showChat) || (p.kind() == api.PaneTerminal && !w.showTerminal)) {
+			hidden = append(hidden, layout.PaneID(id))
+		}
+	}
+	return w.tree.Without(hidden)
 }
 
 // area is the layout canvas below the window bar and top pane header,
@@ -116,6 +132,7 @@ func (st *state) addWindow(sess *session, p *pane, ephemeral bool) *window {
 	sess.windows = append(sess.windows, w)
 	slices.SortFunc(sess.windows, func(a, b *window) int { return a.index - b.index })
 	sess.active = w.index
+	st.notePaneChat(sess, p)
 	return w
 }
 
@@ -142,6 +159,7 @@ func (st *state) splitPane(sess *session, w *window, target int, d layout.Direct
 	st.nextPane++
 	w.panes[id] = p
 	w.focused = id
+	st.notePaneChat(sess, p)
 	return nil
 }
 
@@ -207,7 +225,7 @@ func (st *state) closePane(p *pane) {
 func (st *state) relayout(sess *session) {
 	cols, rows := sess.area()
 	for _, w := range sess.windows {
-		for id, r := range layout.Rects(w.tree, cols, rows).Panes {
+		for id, r := range layout.Rects(w.visibleTree(), cols, rows).Panes {
 			p := w.panes[int(id)]
 			if p.term == nil {
 				continue // a chat pane draws to any size on the client

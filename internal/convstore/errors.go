@@ -13,6 +13,9 @@ var ErrBadID = errors.New("not a valid conversation ID")
 // writer in this Store. Only one writer may append to a file.
 var ErrInUse = errors.New("conversation is open in another writer")
 
+// ErrNotFound is returned when the conversation to delete is missing.
+var ErrNotFound = errors.New("conversation not found")
+
 // WriteError reports that a record could not be saved. The caller must stop
 // before it sends anything that depends on the record.
 type WriteError struct {

@@ -285,6 +285,9 @@ func TestFailedClaudeBindingKeepsUnsentDraft(t *testing.T) {
 		t.Fatal("startup did not request the selected runtime")
 	}
 	m.Update(&api.RuntimeConnections{Pane: 99, Agent: "chat-generation", RequestID: request.RequestID, State: "error", Message: "connection disappeared"})
+	visible := m.layout
+	m.Update(&api.Layout{Session: "new", Active: 1, Windows: []api.WindowInfo{{Index: 1, IDEChat: 99, IDETerminal: 100, Panes: []api.PaneInfo{{ID: 98, Kind: api.PaneSidebar, Focused: true}}}}})
+	m.Update(visible)
 	before := len(r.sent)
 	for _, key := range "draft" {
 		m.Update(tea.KeyPressMsg(tea.Key{Code: key, Text: string(key)}))

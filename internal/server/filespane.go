@@ -33,7 +33,9 @@ const filesStateBudget = api.MaxFrameSize * 3 / 4
 // filesKind is the files pane: a lazy tree of the folder, with git's marks
 // on the files it changed. Reads run on the pane's own goroutine.
 func filesKind() sideKind {
-	return sideKind{Name: api.PaneFiles, Title: "Files", Open: openFiles}
+	return sideKind{Name: api.PaneFiles, Title: "Files", Open: func(ctx sideContext) (sidePane, error) {
+		return openFiles(ctx), nil
+	}}
 }
 
 // filesPane is the model goroutine's half of a files pane. Its worker reads
@@ -53,7 +55,7 @@ type filesJob struct {
 	args   map[string]string
 }
 
-func openFiles(ctx sideContext) (sidePane, error) {
+func openFiles(ctx sideContext) *filesPane {
 	runCtx, cancel := context.WithCancel(context.Background())
 	p := &filesPane{
 		state:  api.FilesState{Folder: ctx.Folder, Loading: true},
@@ -73,7 +75,7 @@ func openFiles(ctx sideContext) (sidePane, error) {
 		defer close(p.done)
 		w.run(runCtx, p.jobs)
 	}()
-	return p, nil
+	return p
 }
 
 // take makes st the pane's state, on the model goroutine. done is set when
@@ -88,6 +90,10 @@ func (p *filesPane) take(st api.FilesState, done bool) {
 
 // State implements sidePane.
 func (p *filesPane) State() api.SideState {
+	return p.stateForClient()
+}
+
+func (p *filesPane) stateForClient() *api.FilesState {
 	st := p.state
 	return &st
 }

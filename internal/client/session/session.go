@@ -103,7 +103,8 @@ type Model struct {
 	firstRun         map[int]bool      // panes the first-run flow ran for
 	over             *overlay          // the mode picker, resume picker, or help, when open
 	resume           *resumepick.Model // the resume picker, when over is it
-	authPick         *authpick.Model   // the login picker, when open
+	deleteChatSeq    uint64
+	authPick         *authpick.Model // the login picker, when open
 	runtimePick      *runtimepick.Model
 	runtimePane      int
 	runtimeSeq       uint64
@@ -209,7 +210,10 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.setConversationList(msg)
 		if p := m.own[msg.Pane]; p != nil {
 			p.Feed(msg)
+			m.sendListRequest(msg.Pane)
 		}
+	case *api.ConversationDeleted:
+		m.refreshConversations()
 	case *api.AuthList:
 		return m.setAuthList(msg)
 	case *api.EnvironmentList:
@@ -434,6 +438,9 @@ func (m *Model) applyLayout(l *api.Layout) {
 	zoomed := false
 	for _, w := range l.Windows {
 		zoomed = zoomed || w.Zoomed
+		if w.IDEChat != 0 {
+			present[w.IDEChat] = true
+		}
 		for _, p := range w.Panes {
 			present[p.ID] = true
 			st, ok := m.panes[p.ID]

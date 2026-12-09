@@ -65,6 +65,8 @@ const (
 	TypeFileList
 	TypeEnvironmentListRequest
 	TypeEnvironmentList
+	TypeConversationDelete
+	TypeConversationDeleted
 )
 
 // Message is any value that can travel in a frame. Only this package's types
@@ -78,6 +80,10 @@ type Message interface {
 // newMessage returns an empty message of type t, or nil if t is unknown.
 func newMessage(t MsgType) Message {
 	switch t {
+	case TypeConversationDelete:
+		return &ConversationDelete{}
+	case TypeConversationDeleted:
+		return &ConversationDeleted{}
 	case TypeEnvironmentListRequest:
 		return &EnvironmentListRequest{}
 	case TypeEnvironmentList:
@@ -292,6 +298,10 @@ type Layout struct {
 // agent state of all its panes, including panes a zoom hides (see
 // MoreUrgent); empty when no agent runs in it.
 type WindowInfo struct {
+	// IDETerminal and IDEChat identify panes available from the compact sidebar.
+	IDETerminal int `json:"ideTerminal,omitempty"`
+	IDEChat     int `json:"ideChat,omitempty"`
+
 	Index      int        `json:"index"`
 	Name       string     `json:"name"`
 	Zoomed     bool       `json:"zoomed,omitempty"`
@@ -381,6 +391,7 @@ type SessionList struct {
 // that wait for the user (AgentNeedsYou), for a running session; it is
 // left out when none does. RunningClaudeChats counts the Claude chats in
 // it that are running; quitting Snow stops them, so the quit confirm names them.
+// Chats counts the running session's chat history for the kill confirmation.
 type SessionInfo struct {
 	Name               string    `json:"name"`
 	Windows            int       `json:"windows"`
@@ -389,6 +400,7 @@ type SessionInfo struct {
 	LastUsed           time.Time `json:"lastUsed"`
 	NeedsYou           int       `json:"needsYou,omitempty"`
 	RunningClaudeChats int       `json:"runningClaudeChats,omitempty"`
+	Chats              int       `json:"chats,omitempty"`
 }
 
 // Bell reports that a pane rang the terminal bell.

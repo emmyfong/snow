@@ -92,7 +92,7 @@ func (m *Model) emptyText() string {
 	case m.st.Error != "":
 		return ""
 	case m.st.Path == "":
-		return "No file open. Use the files pane to open one."
+		return "No file open."
 	case len(m.st.Lines) == 0:
 		return "This file is empty."
 	}

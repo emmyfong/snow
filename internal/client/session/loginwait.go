@@ -18,6 +18,10 @@ func (m *Model) openWaitingLogin() tea.Cmd {
 	if !m.loginWait || w == nil {
 		return nil
 	}
+	if w.IDEChat != 0 && m.paneByID(w.IDEChat) == nil {
+		m.send(&api.Command{Op: api.OpFocus, Target: w.IDEChat})
+		return nil
+	}
 	m.loginWait = false
 	for _, p := range w.Panes {
 		if p.Kind == api.PaneChat {

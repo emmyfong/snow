@@ -58,3 +58,13 @@ func HintSpans(hints []Hint, width int) []HintSpan {
 	}
 	return out
 }
+
+// HintAt returns the visible hint at column x, measured from the hint row's start.
+func HintAt(hints []Hint, width, x int) (Hint, bool) {
+	for _, span := range HintSpans(hints, width) {
+		if x >= span.X && x < span.X+span.W {
+			return hints[span.Index], true
+		}
+	}
+	return Hint{}, false
+}

@@ -18,3 +18,17 @@ func (t *Tree) Close(id PaneID) error {
 	t.Zoomed = 0
 	return nil
 }
+
+// Without returns a layout projection with hidden leaves removed.
+func (t *Tree) Without(hidden []PaneID) *Tree {
+	if len(hidden) == 0 {
+		return t
+	}
+	out := t.clone()
+	for _, id := range hidden {
+		if err := out.Close(id); err != nil {
+			return t
+		}
+	}
+	return out
+}

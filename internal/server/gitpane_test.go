@@ -292,9 +292,10 @@ func TestFitGitState(t *testing.T) {
 func TestSideKindsOverride(t *testing.T) {
 	open := func(sideContext) (sidePane, error) { return nil, nil }
 	got := sideKinds([]sideKind{{Name: api.PaneGit, Title: "Fake", Open: open}, {Name: "note", Open: open}})
-	if len(got) != 8 || got[0].Title != "Fake" || got[1].Name != api.PaneFiles ||
+	if len(got) != 9 || got[0].Title != "Fake" || got[1].Name != api.PaneFiles ||
 		got[2].Name != api.PaneViewer || got[3].Name != api.PaneUsage ||
-		got[4].Name != api.PaneContext || got[5].Name != api.PaneSkills || got[6].Name != api.PaneAgents || got[7].Name != "note" {
+		got[4].Name != api.PaneContext || got[5].Name != api.PaneSkills || got[6].Name != api.PaneAgents ||
+		got[7].Name != api.PaneSidebar || got[8].Name != "note" {
 		t.Errorf("kinds %+v", got)
 	}
 }

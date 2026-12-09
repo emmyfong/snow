@@ -46,6 +46,7 @@ func everyMessage() []Message {
 		&SidePaneAction{Pane: 4, Action: "open", Args: map[string]string{"path": "main.go"}},
 		&Shutdown{},
 		&KillSession{Session: "api"},
+		&KillSession{Session: "api", DeleteChats: true},
 		&RenameSession{Session: "api", Name: "web"},
 		&Scrollback{Pane: 1, From: 40, Total: 5000, Lines: []string{"\x1b[31mred\x1b[0m", ""}},
 		&Error{Code: "no-session", Message: "session api does not exist"},
@@ -53,6 +54,8 @@ func everyMessage() []Message {
 		&ChatEvent{Pane: 2, Agent: "c1", Kind: ChatEventText, Text: "hi"},
 		&ChatInput{Pane: 2, Agent: "c1", Kind: ChatInputMessage, Text: "go"},
 		&ConversationListRequest{Pane: 2, All: true},
+		&ConversationDelete{RequestID: "delete-1", ID: "c9"},
+		&ConversationDeleted{RequestID: "delete-1", ID: "c9"},
 		&ConversationList{Pane: 2, Items: []ConversationInfo{{ID: "c1", Title: "t", LastActivity: time.Date(2026, 10, 26, 9, 14, 0, 0, time.UTC), Turns: 2, Open: true}}},
 	}
 }

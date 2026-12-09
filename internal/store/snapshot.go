@@ -34,12 +34,16 @@ type Snapshot struct {
 	Saved   time.Time `json:"saved"` // set by Save
 	Active  int       `json:"active"`
 	Windows []Window  `json:"windows"`
+	Chats   []string  `json:"chats,omitempty"` // most recently opened first
 }
 
 // Window is one window of a session.
 type Window struct {
-	Index int    `json:"index"` // the window's number, as the status bar shows it
-	Name  string `json:"name"`
+	CompactIDE   bool   `json:"compactIDE,omitempty"`
+	ShowTerminal bool   `json:"showTerminal,omitempty"`
+	ShowChat     bool   `json:"showChat,omitempty"`
+	Index        int    `json:"index"` // the window's number, as the status bar shows it
+	Name         string `json:"name"`
 	// Layout is the window's layout tree, encoded by internal/layout. The
 	// store does not read it.
 	Layout  json.RawMessage `json:"layout,omitempty"`

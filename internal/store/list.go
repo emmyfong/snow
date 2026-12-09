@@ -17,6 +17,20 @@ type Info struct {
 	Name    string
 	Saved   time.Time
 	Windows int
+	Chats   []string // chat history and conversation IDs retained by panes
+}
+
+// Info summarizes the snapshot, including chats from older pane-only saves.
+func (snap Snapshot) Info() Info {
+	info := Info{Name: snap.Name, Saved: snap.Saved, Windows: len(snap.Windows), Chats: slices.Clone(snap.Chats)}
+	for _, w := range snap.Windows {
+		for _, p := range w.Panes {
+			if p.Kind == KindChat && p.Conversation != "" && !slices.Contains(info.Chats, p.Conversation) {
+				info.Chats = append(info.Chats, p.Conversation)
+			}
+		}
+	}
+	return info
 }
 
 // List reads every snapshot in the folder, sorted by session name. A file
@@ -41,7 +55,7 @@ func (s *Store) List() ([]Info, []error) {
 			errs = append(errs, fmt.Errorf("list sessions: %w", err))
 			continue
 		}
-		infos = append(infos, Info{Name: snap.Name, Saved: snap.Saved, Windows: len(snap.Windows)})
+		infos = append(infos, snap.Info())
 	}
 	slices.SortFunc(infos, func(a, b Info) int { return strings.Compare(a.Name, b.Name) })
 	return infos, errs

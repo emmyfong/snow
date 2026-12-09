@@ -49,7 +49,15 @@ func (m *Model) showOverlay(o *overlay, what string) tea.Cmd {
 }
 
 // overKey sends a key to the open overlay.
-func (m *Model) overKey(k tea.Key) tea.Cmd { return m.overResult(m.over.key(k)) }
+func (m *Model) overKey(k tea.Key) tea.Cmd {
+	if m.resume != nil && k.Code == tea.KeyDelete && k.Mod == 0 {
+		if it, ok := m.resume.Choice(); ok {
+			return m.confirmConversationDelete(it)
+		}
+		return nil
+	}
+	return m.overResult(m.over.key(k))
+}
 
 // overMouse handles the mouse while an overlay is open: a left click
 // chooses or closes, a right click closes, and the rest is ignored.
@@ -61,7 +69,13 @@ func (m *Model) overMouse(msg tea.MouseMsg) tea.Cmd {
 	if click.Button != tea.MouseLeft {
 		return m.overResult(picker.Cancelled)
 	}
-	return m.overResult(m.over.click(m.theme, m.cols, m.windowRows(), click.X, click.Y-m.areaTop()))
+	y := click.Y - m.areaTop()
+	if m.resume != nil {
+		if k, ok := m.resume.HintKey(m.theme, m.cols, m.windowRows(), click.X, y); ok {
+			return m.overKey(k)
+		}
+	}
+	return m.overResult(m.over.click(m.theme, m.cols, m.windowRows(), click.X, y))
 }
 
 // overResult closes the overlay on any result but Open, then lets it act.
@@ -165,5 +179,8 @@ func (m *Model) openHelp(id int) tea.Cmd {
 func (m *Model) setConversationList(l *api.ConversationList) {
 	if m.resume != nil {
 		m.resume.SetList(l)
+		if req := m.resume.Request(); req != nil {
+			m.send(req)
+		}
 	}
 }

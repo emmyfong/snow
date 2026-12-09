@@ -15,8 +15,26 @@ func (m *Model) View() []string {
 		return nil
 	}
 	rows := []string{m.header()}
+	hint := ""
 	for _, r := range m.bodyRows() {
-		rows = append(rows, m.rowLine(r))
+		line := m.rowLine(r)
+		if r.entry.Path == m.sel {
+			action := "open"
+			if r.entry.Dir {
+				action = "expand"
+				if m.expanded(r.entry.Path) {
+					action = "collapse"
+				}
+			}
+			hint = m.hint(action)
+			if r.entry.Mark == "" && ansi.StringWidth(strings.TrimRight(ansi.Strip(line), " "))+ansi.StringWidth(hint)+2 <= m.width {
+				style := lipgloss.NewStyle().Foreground(m.th.SelectionFG).Background(m.th.Selection).Bold(true)
+				label := strings.TrimRight(ansi.Strip(line), " ")
+				line = style.Render(label + strings.Repeat(" ", m.width-ansi.StringWidth(label)-ansi.StringWidth(hint)) + ansi.Strip(hint))
+				hint = ""
+			}
+		}
+		rows = append(rows, line)
 	}
 	if need := 1 + m.treeHeight() - len(rows); need > 0 {
 		rows = append(rows, m.messageRows(need)...)
@@ -27,7 +45,7 @@ func (m *Model) View() []string {
 	if m.errorStrip() {
 		rows = append(rows, m.errorRow(ui.PlainLine(m.st.Error)))
 	}
-	rows = append(rows, m.hints())
+	rows = append(rows, hint)
 	if len(rows) < m.height {
 		rows = append(rows, make([]string, m.height-len(rows))...)
 	}
@@ -156,10 +174,13 @@ func (m *Model) errorRow(text string) string {
 	return style.Render(ansi.Truncate(" "+text, m.width, "…"))
 }
 
-// hints are the keys the pane offers on its bottom row.
-func (m *Model) hints() string {
+// hint names the action that Enter performs on the selected row.
+func (m *Model) hint(action string) string {
+	if len(" Enter to ")+len(action) <= m.width {
+		action = "to " + action
+	}
 	return " " + ui.KeyHints(m.th, []ui.Hint{
-		{Key: "Enter", Desc: "view"},
+		{Key: "Enter", Desc: action},
 	}, max(m.width-1, 0))
 }
 

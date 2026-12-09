@@ -17,6 +17,7 @@ type hit struct {
 	// and errTop its first row plus one.
 	failure, errTop int
 	recent          int // for a row of the recent conversations, its index plus one
+	recentHint      bool
 }
 
 // rendered is the transcript drawn at one width. Drawing is the costly
@@ -208,6 +209,9 @@ func (m *Model) Click(x, y int) *api.ChatInput {
 		return nil
 	}
 	h := m.drawn.hits[start+row]
+	if h.recentHint {
+		return m.clickRecentHint(x)
+	}
 	if h.box == 0 && h.ask == 0 && h.failure == 0 && h.recent == 0 {
 		if p, line, ok := m.pathAt(x, m.drawn.rows[start+row]); ok {
 			return m.openPath(p, line)

@@ -41,3 +41,13 @@ func Columns(it api.ConversationInfo, now time.Time, withFolder bool) []string {
 	}
 	return cols
 }
+
+// Item describes a list row. Outside the session scope, muted detail names
+// the session that opened the chat.
+func Item(it api.ConversationInfo, now time.Time, scope string) ui.ListItem {
+	row := ui.ListItem{Cols: Columns(it, now, scope == api.ConversationScopeAll)}
+	if it.Session != "" && scope != api.ConversationScopeSession {
+		row.Detail = []string{ui.PlainLine(it.Session)}
+	}
+	return row
+}

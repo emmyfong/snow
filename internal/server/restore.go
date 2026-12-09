@@ -95,6 +95,12 @@ func (s *Server) loadSaved(session string) (*store.Snapshot, error) {
 // role from roles, which restoreRoles made there too.
 func (st *state) restore(snap *store.Snapshot, chats map[int]*restoredChat, roles map[int]restoredRole, cols, rows int) (*session, error) {
 	sess := &session{name: snap.Name, lastUsed: time.Now(), cols: cols, rows: rows}
+	for i := len(snap.Chats) - 1; i >= 0; i-- {
+		sess.noteChat(snap.Chats[i])
+	}
+	for _, id := range sess.chats {
+		sess.chatOpened[id] = snap.Saved
+	}
 	divider := restoredDivider(snap.Saved)
 	for _, sw := range snap.Windows {
 		w, err := st.restoreWindow(sess, sw, divider, chats, roles)
@@ -141,7 +147,7 @@ func (st *state) restoreWindow(sess *session, sw store.Window, divider string, c
 		return id
 	})
 	tree.Zoomed = ids[tree.Zoomed]
-	w := &window{index: sw.Index, name: sw.Name, tree: tree, panes: map[int]*pane{}, focused: int(ids[layout.PaneID(sw.Focused)])}
+	w := &window{compactIDE: sw.CompactIDE, showTerminal: sw.ShowTerminal, showChat: sw.ShowChat, index: sw.Index, name: sw.Name, tree: tree, panes: map[int]*pane{}, focused: int(ids[layout.PaneID(sw.Focused)])}
 	if sess.window(w.index) != nil {
 		w.index = sess.freeIndex()
 	}
@@ -190,6 +196,19 @@ func (st *state) restoreWindow(sess *session, sw store.Window, divider string, c
 			return nil, err
 		}
 		w.panes[int(id)] = p
+		if p.chat != nil {
+			id := p.chat.savedID()
+			if slices.Contains(sess.chats, id) {
+				sess.chatOpened[id] = time.Now()
+			} else {
+				sess.noteChat(id)
+			}
+			// A fallback pane keeps the old saved reference until its first
+			// message. Its new conversation still belongs to the session.
+			if current := p.chat.snap.Conversation; current != id {
+				sess.noteChat(current)
+			}
+		}
 	}
 	if w.panes[w.focused] == nil {
 		w.focused = int(tree.Panes()[0])

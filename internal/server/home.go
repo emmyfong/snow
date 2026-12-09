@@ -31,17 +31,6 @@ func unattach(c *client) {
 	c.last, c.seen = nil, nil
 }
 
-// killRequest ends the session a client named.
-func (st *state) killRequest(c *client, m *api.KillSession) {
-	if err := m.Validate(); err != nil {
-		st.enqueue(c, &api.Error{Code: api.CodeBadCommand, Message: err.Error()})
-		return
-	}
-	if err := st.killSession(m.Session); err != nil {
-		st.enqueue(c, &api.Error{Code: api.CodeCommandFailed, Message: err.Error()})
-	}
-}
-
 // renameRequest renames a session and shows the new name to its clients.
 func (st *state) renameRequest(c *client, m *api.RenameSession) {
 	if err := m.Validate(); err != nil {
