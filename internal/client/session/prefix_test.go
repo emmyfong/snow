@@ -126,7 +126,7 @@ func TestPrefixClosesEveryPopup(t *testing.T) {
 		name string
 		key  tea.KeyPressMsg
 	}{
-		{"new window picker", press('c', 0, "c")},
+		{"new-window dialog", press('c', 0, "c")},
 		{"session list", press('s', 0, "s")},
 		{"command prompt", press(':', 0, ":")},
 		{"close question", press('x', 0, "x")},

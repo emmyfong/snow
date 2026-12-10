@@ -44,6 +44,18 @@ func TestOpenNewWindowDialog(t *testing.T) {
 	}
 }
 
+func TestNewWindowKeyOpensDialog(t *testing.T) {
+	m, _ := newPrefixScreen(t)
+	m.Update(ctrlB)
+	m.Update(press('c', 0, "c"))
+	if m.over == nil {
+		t.Fatal("Ctrl+b c opened no dialog")
+	}
+	if _, ok := m.over.popup.(*newsession.Model); !ok || m.picker != nil {
+		t.Fatalf("Ctrl+b c opened dialog=%v picker=%v; want new-window dialog", m.over != nil, m.picker != nil)
+	}
+}
+
 func TestOpenNewWindowUsesSidePaneProfileForReadiness(t *testing.T) {
 	r := &recorder{}
 	m := New(r.send)

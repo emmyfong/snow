@@ -34,10 +34,7 @@ func buildHandlers() map[string]handler {
 			m.openPicker("Split down", api.Command{Op: api.OpSplit, Args: map[string]string{api.ArgDir: api.DirDown}})
 			return nil
 		},
-		"new-window": func(m *Model, _ tea.Key) tea.Cmd {
-			m.openPicker("New window", api.Command{Op: api.OpNewWindow, Args: map[string]string{}})
-			return nil
-		},
+		"new-window":     func(m *Model, _ tea.Key) tea.Cmd { return m.openNewWindow() },
 		"next-window":    func(m *Model, _ tea.Key) tea.Cmd { m.send(&api.Command{Op: api.OpNextWindow}); return nil },
 		"prev-window":    func(m *Model, _ tea.Key) tea.Cmd { m.send(&api.Command{Op: api.OpPrevWindow}); return nil },
 		"rename-window":  func(m *Model, _ tea.Key) tea.Cmd { m.startRename(); return nil },

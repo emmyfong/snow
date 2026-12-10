@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
+	"github.com/emmyfong/snow/internal/client/newsession"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -205,8 +206,11 @@ func TestMenuEdgeGolden120x40(t *testing.T) { menuGolden(t, 120, 40, 118, 37) }
 func TestMenuNewWindowCloseWindowAndDetach(t *testing.T) {
 	m, _ := pickerScreen(t, 80, 24)
 	chooseByClick(t, m, "New window")
-	if m.picker == nil || m.pending.Op != api.OpNewWindow {
-		t.Fatalf("New window: picker %v, pending %+v", m.picker != nil, m.pending)
+	if m.over == nil {
+		t.Fatal("New window opened no dialog")
+	}
+	if _, ok := m.over.popup.(*newsession.Model); !ok || m.picker != nil {
+		t.Fatalf("New window: dialog=%v picker=%v; want new-window dialog", m.over != nil, m.picker != nil)
 	}
 
 	m, r := pickerScreen(t, 80, 24)

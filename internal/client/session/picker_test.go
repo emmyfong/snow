@@ -33,7 +33,6 @@ func TestPickerDefaultsToCurrent(t *testing.T) {
 	}{
 		{press('%', 0, "%"), api.OpSplit, api.DirRight},
 		{press('"', 0, `"`), api.OpSplit, api.DirDown},
-		{press('c', 0, "c"), api.OpNewWindow, ""},
 	} {
 		m, r := pickerScreen(t, 80, 24)
 		m.Update(ctrlB)
