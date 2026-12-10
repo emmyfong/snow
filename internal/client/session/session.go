@@ -305,11 +305,17 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if msg.Code == api.CodeNotice {
 			return m.showNotice(msg.Message)
 		}
-		if m.pendingAgentForm != nil && (msg.Code == api.CodeBranchExists || msg.Code == api.CodeBadBranch || msg.Code == api.CodeFolderBusy) {
-			m.pendingAgentForm.Refused(msg.Message)
-			form, target := m.pendingAgentForm, m.pendingAgentTarget
+		if form := m.pendingAgentForm; form != nil {
+			target := m.pendingAgentTarget
 			m.pendingAgentForm, m.pendingAgentTarget, m.pendingAgentWindows = nil, 0, 0
-			return m.showAgentLaunch(form, target)
+			switch msg.Code {
+			case api.CodeBranchExists, api.CodeBadBranch, api.CodeFolderBusy:
+				if m.over != nil {
+					return m.ShowError(msg.Message)
+				}
+				form.Refused(msg.Code, msg.Message)
+				return m.showAgentLaunch(form, target)
+			}
 		}
 		if m.windowRuntimePending && msg.Code == api.CodeBadCommand && msg.Message == api.ErrInvalidRuntime.Error() {
 			m.windowRuntimePending = false

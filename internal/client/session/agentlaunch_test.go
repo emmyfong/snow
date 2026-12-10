@@ -125,3 +125,25 @@ func TestAgentLaunchRefusalReopensForm(t *testing.T) {
 		}
 	}
 }
+
+func TestLateLaunchRefusalKeepsCurrentOverlay(t *testing.T) {
+	m := New(func(api.Message) {})
+	m.SetSize(100, 30)
+	form := agentlaunch.New("/project", []string{"Claude Code"}, nil)
+	m.pendingAgentForm = form
+	other := &overlay{}
+	m.over = other
+	m.Update(&api.Error{Code: api.CodeFolderBusy, Message: "folder is busy"})
+	if m.over != other || m.message != "folder is busy" || m.pendingAgentForm != nil {
+		t.Fatal("late refusal must keep the current dialog and show the reason in the status line")
+	}
+}
+
+func TestOtherErrorClearsPendingAgent(t *testing.T) {
+	m := New(func(api.Message) {})
+	m.pendingAgentForm = agentlaunch.New("/project", nil, nil)
+	m.Update(&api.Error{Code: api.CodeCommandFailed, Message: "launch failed"})
+	if m.pendingAgentForm != nil {
+		t.Fatal("failed launch retained its pending form")
+	}
+}

@@ -232,3 +232,23 @@ func TestAgentRoleGolden(t *testing.T) {
 		}
 	}
 }
+
+func TestLongLaunchNoteKeepsReason(t *testing.T) {
+	m := New("/project", profiles, nil)
+	m.note = strings.Repeat("long path ", 200) + "folder is busy"
+	view, _, _ := m.View(theme.Default(), 80, 24)
+	if !strings.Contains(view, "folder is busy") {
+		t.Fatal("long refusal hid the form or its reason")
+	}
+}
+
+func TestRefusedFocus(t *testing.T) {
+	for code, want := range map[string]field{api.CodeBranchExists: fieldBranch, api.CodeBadBranch: fieldBranch, api.CodeFolderBusy: fieldFolder} {
+		m := New("/project", profiles, nil)
+		m.focus = fieldProfile
+		m.Refused(code, "reason")
+		if m.focus != want || m.note != "reason" {
+			t.Errorf("%s: focus %d, note %q", code, m.focus, m.note)
+		}
+	}
+}
