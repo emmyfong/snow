@@ -122,6 +122,12 @@ func TestAgentLaunchGolden(t *testing.T) {
 			press(m, tea.Key{Code: tea.KeyTab}, tea.Key{Code: tea.KeyDown})
 			return m
 		},
+		"refused": func() *Model {
+			m := New("/home/u/src/snow", profiles, nil)
+			m.Paste("review-1")
+			m.Refused(api.CodeBranchExists, "Branch review-1 already exists")
+			return m
+		},
 		"no-folder": func() *Model {
 			m := New("", profiles, nil)
 			press(m, tea.Key{Code: tea.KeyEnter})

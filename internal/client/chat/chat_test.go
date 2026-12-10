@@ -378,3 +378,19 @@ func waitingDiff(m *Model) {
 	a := writeApproval
 	m.Event(ev(api.ChatEvent{Kind: api.ChatEventApproval, Approval: &a}))
 }
+func TestWaitingMessageClearsWithInput(t *testing.T) {
+	m, _ := newChat(80, 24)
+	m.snap.Model = ""
+	typeText(m, "hello")
+	m.Key(key(tea.KeyEnter, 0, ""))
+	if !strings.Contains(screen(m), "message is kept") {
+		t.Fatal("missing waiting note")
+	}
+	m.Key(key('u', tea.ModCtrl, ""))
+	if len(m.input) != 0 {
+		t.Fatalf("input not cleared: %q", m.input)
+	}
+	if strings.Contains(screen(m), "message is kept") {
+		t.Fatal("waiting note remains after input is empty")
+	}
+}

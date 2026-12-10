@@ -24,11 +24,12 @@ type hit struct {
 // part of a frame and most frames only turn the spinner, so it is kept
 // until something it shows changes.
 type rendered struct {
-	valid bool
-	width int
-	room  int // the transcript's height: the list of recent conversations fills what is left
-	rows  []string
-	hits  []hit // one per row
+	valid              bool
+	waitingForProvider bool
+	width              int
+	room               int // the transcript's height: the list of recent conversations fills what is left
+	rows               []string
+	hits               []hit // one per row
 }
 
 // invalidate drops the drawn transcript.
@@ -42,10 +43,11 @@ func (m *Model) transcriptRows() []string {
 
 // draw draws the transcript unless the drawn one is current.
 func (m *Model) draw() {
-	if m.drawn.valid && m.drawn.width == m.width && m.drawn.room == m.transcriptHeight() {
+	waiting := m.snap.Model == "" && !m.providerReady && len(m.input) > 0
+	if m.drawn.valid && m.drawn.waitingForProvider == waiting && m.drawn.width == m.width && m.drawn.room == m.transcriptHeight() {
 		return
 	}
-	m.drawn = rendered{valid: true, width: m.width, room: m.transcriptHeight()}
+	m.drawn = rendered{valid: true, waitingForProvider: waiting, width: m.width, room: m.transcriptHeight()}
 	if m.width <= 0 || !m.loaded {
 		return
 	}
@@ -92,7 +94,7 @@ func (m *Model) draw() {
 	case m.snap.Model == "" && !m.providerReady:
 		// No provider has a saved key, so the chat has no model to start with.
 		body := []string{" No provider has a saved key.", " Type /login to save one."}
-		if len(m.input) > 0 {
+		if waiting {
 			body = append(body, " Your message is kept. It will not send until you connect a provider.")
 		}
 		box := ui.ChoiceBox(m.th, ui.ChoiceOptions{Width: m.width - indent, Title: "Connect a provider", Selected: -1, Alert: true,
