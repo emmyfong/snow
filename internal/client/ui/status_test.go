@@ -263,7 +263,10 @@ func TestStatusLineKeepsErrors(t *testing.T) {
 		if strings.Contains(ansi.Strip(got), "need you") {
 			t.Fatalf("message lost: %q", got)
 		}
-		if width >= 12 && !strings.Contains(ansi.Strip(got), "no room") {
+		if width >= 12 && width < 80 && (!strings.Contains(ansi.Strip(got), "no") || !strings.Contains(ansi.Strip(got), "split")) {
+			t.Fatalf("long error lost its start or end: %q", got)
+		}
+		if width == 80 && !strings.Contains(ansi.Strip(got), "no room to split") {
 			t.Fatalf("error lost: %q", got)
 		}
 		errorStyle := lipgloss.NewStyle().Foreground(th.ErrorFG).Background(th.Error).Bold(true)

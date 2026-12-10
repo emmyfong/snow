@@ -33,7 +33,7 @@ func TestNoticeKeepsClient(t *testing.T) {
 // ordinary terminal, not only on a wide one (#238). The text is the
 // server's, from internal/server/chatswap.go, with a typical folder.
 func TestResumeNoticeFits(t *testing.T) {
-	const text = "Resumed with the approval mode ask. Type /mode auto to stop the questions. Saved in /home/emmyf/projects/snow."
+	const text = "Type /mode auto to stop the questions. Resumed with approval mode ask. Saved in /home/emmyf/projects/snow."
 	for _, width := range []int{80, 100, 120} {
 		a := newAuthApp()
 		a.Update(tea.WindowSizeMsg{Width: width, Height: 30})

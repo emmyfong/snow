@@ -136,7 +136,7 @@ func (s *Server) resumeChat(c *client, pane int, id string) error {
 	if mode == agent.ModeAuto && r.loaded.Meta.Folder != f.dir {
 		mode = agent.ModeAsk
 		// The folder comes last: a narrow status bar cuts the end of a notice.
-		notice = "Resumed with the approval mode ask. Type /mode auto to stop the questions. Saved in " + r.loaded.Meta.Folder + "."
+		notice = "Type /mode auto to stop the questions. Resumed with approval mode ask. Saved in " + r.loaded.Meta.Folder + "."
 		if err := r.conv.SetMode(mode); err != nil {
 			return errors.Join(err, r.conv.Close())
 		}
