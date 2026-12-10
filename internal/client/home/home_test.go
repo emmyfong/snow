@@ -256,6 +256,31 @@ func TestBrokenSnapshotsShow(t *testing.T) {
 	}
 }
 
+func TestBrokenNoteKeepsReason(t *testing.T) {
+	m := brokenNote(80, 24)
+	view := ansi.Strip(m.View().Content)
+	for _, want := range []string{"bad.json", "unexpected", "input", "broken/alpha-20261118T233003.json"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("broken note does not keep %q:\n%s", want, view)
+		}
+	}
+}
+
+func TestBrokenNoteGolden80x24(t *testing.T) {
+	golden.RequireEqual(t, brokenNote(80, 24).View().Content)
+}
+func TestBrokenNoteGolden120x40(t *testing.T) {
+	golden.RequireEqual(t, brokenNote(120, 40).View().Content)
+}
+
+func brokenNote(cols, rows int) *Model {
+	m := screen(cols, rows, session("api", time.Minute, 0))
+	m.Update(&api.SessionList{Sessions: m.sessions, Notes: []string{
+		"bad.json: unexpected end of JSON input; broken/alpha-20261118T233003.json",
+	}})
+	return m
+}
+
 // TestHomeSavedSessions: sessions restored from disk on open are marked
 // saved beside the running ones.
 func TestHomeSavedSessions80x24(t *testing.T)  { goldenSaved(t, 80, 24) }

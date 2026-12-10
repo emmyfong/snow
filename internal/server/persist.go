@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/emmyfong/snow/internal/store"
@@ -215,7 +216,8 @@ func (s *Server) setAside(err error) string {
 	moved, merr := s.store.MoveBroken(de.Path, time.Now())
 	if merr != nil {
 		s.log.Warn("could not move broken snapshot", "err", merr)
-		return fmt.Sprintf("%s cannot be read (%v) or moved (%v)", de.Path, de.Err, merr)
+		return fmt.Sprintf("%s: %v; could not move the file: %v", filepath.Base(de.Path), de.Err, merr)
 	}
-	return fmt.Sprintf("%s cannot be read (%v); moved to %s", de.Path, de.Err, moved)
+	destination := filepath.Join(filepath.Base(filepath.Dir(moved)), filepath.Base(moved))
+	return fmt.Sprintf("%s: %v; %s", filepath.Base(de.Path), de.Err, destination)
 }

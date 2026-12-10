@@ -321,7 +321,7 @@ func TestRenameSavedSession(t *testing.T) {
 func TestServerStartsWithBrokenFile(t *testing.T) {
 	dir := t.TempDir()
 	writeSnapshot(t, dir, twoPanes(t, ""))
-	if err := os.WriteFile(filepath.Join(dir, "bad.json"), []byte("{not json"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "bad.json"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s, _ := restoreServer(t, dir)
@@ -331,8 +331,8 @@ func TestServerStartsWithBrokenFile(t *testing.T) {
 	if !ok || len(l.Sessions) != 1 || l.Sessions[0].Name != "api" {
 		t.Fatalf("first message %#v, want api listed", m)
 	}
-	if len(l.Notes) != 1 || !strings.Contains(l.Notes[0], "bad.json") || !strings.Contains(l.Notes[0], filepath.Join(dir, "broken")) {
-		t.Fatalf("broken notes %q, want one naming bad.json and where it moved", l.Notes)
+	if len(l.Notes) != 1 || !strings.Contains(l.Notes[0], "bad.json") || !strings.Contains(l.Notes[0], "unexpected end of JSON input") || !strings.Contains(l.Notes[0], filepath.Join("broken")) {
+		t.Fatalf("broken notes %q, want one naming bad.json, its reason, and where it moved", l.Notes)
 	}
 }
 
