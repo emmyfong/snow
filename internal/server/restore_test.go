@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/charmbracelet/x/ansi"
 	"net"
 	"os"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/emmyfong/snow/internal/apitest"
 	"github.com/emmyfong/snow/internal/layout"
 	"github.com/emmyfong/snow/internal/store"
@@ -117,6 +117,20 @@ func TestRestoreLayout(t *testing.T) {
 	}
 	if right.Profile == "no-such-profile" || right.Profile == "" {
 		t.Fatalf("pane with an unknown profile runs %q, want the default", right.Profile)
+	}
+}
+
+func TestRestoreLegacyNameWithSlash(t *testing.T) {
+	dir := t.TempDir()
+	snap := twoPanes(t, "")
+	snap.Name = "x/y"
+	writeSnapshot(t, dir, snap)
+	s, _ := restoreServer(t, dir)
+	c := connect(t, s, 80, 24)
+	c.Send(&api.Attach{Session: "x/y"})
+	l := nextLayout(t, c, func(l *api.Layout) bool { return l.Session == "x/y" })
+	if l.Session != "x/y" {
+		t.Fatalf("attached session %q, want legacy name x/y", l.Session)
 	}
 }
 
