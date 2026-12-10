@@ -58,4 +58,7 @@ func TestNoKeyRefusesTheMessage(t *testing.T) {
 	if note := m.Note(); !strings.Contains(note, "Connect a provider") {
 		t.Fatalf("note = %q", note)
 	}
+	if string(m.input) != "hello" || !strings.Contains(screen(m), "message is kept") {
+		t.Fatalf("input %q was not kept with an explanation:\n%s", string(m.input), screen(m))
+	}
 }

@@ -141,6 +141,7 @@ func (m *Model) submit() *api.ChatInput {
 		return nil
 	case m.snap.Model == "" && !m.providerReady:
 		m.note = "Connect a provider first. Type /login to save a key."
+		m.invalidate()
 		return nil
 	case m.snap.Model == "":
 		m.note = "Choose a model first. Type /model, or /model provider/model."
