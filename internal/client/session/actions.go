@@ -116,10 +116,10 @@ func (m *Model) openNewWindow() tea.Cmd {
 	if p := m.focused(); p != nil {
 		folder, profile = p.Folder, p.Profile
 	}
-	pick := newsession.New(folder)
+	pick := newsession.ForWindow(folder)
 	pick.SetSize(m.cols, m.windowRows())
 	if box, _, _ := pick.View(m.theme, m.cols, m.windowRows()); box == "" {
-		return m.ShowError("Window too small for the new-session dialog")
+		return m.ShowError("Window too small for the new-window dialog")
 	}
 	m.windowRuntimeSeq++
 	m.windowRuntimeRequest = "new-window-claude-" + strconv.FormatUint(m.windowRuntimeSeq, 10)

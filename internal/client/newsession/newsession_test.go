@@ -76,6 +76,15 @@ func TestNewSessionTitle(t *testing.T) {
 	}
 }
 
+func TestNewWindowTitle(t *testing.T) {
+	m := ForWindow("/work/api")
+	box, _, _ := m.View(theme.Default(), 80, 24)
+	got := ansi.Strip(box)
+	if !strings.Contains(got, "New window") || strings.Contains(got, "New session") {
+		t.Fatalf("new-window dialog title incorrect:\n%s", got)
+	}
+}
+
 func TestNewSessionNeverRendersPastBottomEdge(t *testing.T) {
 	for _, runtimes := range [][]api.RuntimeConnection{
 		nil,

@@ -68,6 +68,7 @@ type Choice struct {
 
 // Model is one open new-session dialog.
 type Model struct {
+	title             string
 	folder            string
 	start             int
 	layout            int
@@ -81,8 +82,11 @@ type Model struct {
 	environmentNotice string
 }
 
-// New opens the dialog with folder prefilled.
-func New(folder string) *Model { return &Model{folder: folder} }
+// New opens the dialog with folder prefilled to create a session.
+func New(folder string) *Model { return &Model{title: "New session", folder: folder} }
+
+// ForWindow opens the dialog for a new window in the current session.
+func ForWindow(folder string) *Model { return &Model{title: "New window", folder: folder} }
 
 // Key handles a key press in the dialog.
 func (m *Model) Key(k tea.Key) picker.Result {
@@ -227,7 +231,7 @@ func (m *Model) view(th theme.Theme, cols, rows int) (box string, x, y int) {
 		"",
 		ui.KeyHints(th, hints, inner),
 	)
-	box = ui.Panel(th, ui.PanelOptions{Title: "New session", Body: strings.Join(body, "\n"), Width: w})
+	box = ui.Panel(th, ui.PanelOptions{Title: m.title, Body: strings.Join(body, "\n"), Width: w})
 	boxW, boxH := ui.Size(box)
 	if boxW > cols || boxH > rows {
 		return "", 0, 0

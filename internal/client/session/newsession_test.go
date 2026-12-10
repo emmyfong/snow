@@ -29,6 +29,10 @@ func TestOpenNewWindowDialog(t *testing.T) {
 	if got := pick.Choice().Folder; got != "/src" {
 		t.Fatalf("dialog folder = %q, want focused pane folder /src", got)
 	}
+	box, _, _ := pick.View(theme.Default(), 80, 24)
+	if got := ansi.Strip(box); !strings.Contains(got, "New window") || strings.Contains(got, "New session") {
+		t.Fatalf("new-window dialog title incorrect:\n%s", got)
+	}
 	for range 2 {
 		m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
 	}
