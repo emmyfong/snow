@@ -19,6 +19,6 @@
           session-07   running, 1 client   14h ago                              
           session-08   running             18h ago                              
           session-09   running, 1 client   23h ago                              
-          session-10   running             yesterday                            
+        [38;2;138;155;171m... 10 more[m                                                             
                                                                                 
-        [38;2;127;184;230menter[m [38;2;138;155;171mopen or create[m   [38;2;127;184;230m/[m [38;2;138;155;171mcommands[m   [38;2;127;184;230m↑↓[m [38;2;138;155;171mselect[m   [38;2;127;184;230mesc[m [38;2;138;155;171mleave[m               
+        [38;2;127;184;230menter[m [38;2;138;155;171mnew session[m   [38;2;127;184;230m/[m [38;2;138;155;171mcommands[m   [38;2;127;184;230m↑↓[m [38;2;138;155;171mselect[m   [38;2;127;184;230mesc[m [38;2;138;155;171mleave[m                  

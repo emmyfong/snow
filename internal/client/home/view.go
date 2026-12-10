@@ -98,7 +98,17 @@ func (m *Model) sessionList(x, width int, b band, sessions []api.SessionInfo, se
 	if b.count > 0 {
 		items = sessionlist.Items(sessions[b.first:b.first+b.count], m.now(), m.theme.Glyphs)
 	}
-	return m.titledList("Sessions", x, width, items, selected-b.first, "No sessions yet. Type a name and press Enter.")
+	empty := "No sessions yet. Type a name and press Enter."
+	if !m.commanding() && len(m.sessions) > 0 && len(sessions) == 0 {
+		name := strings.TrimSpace(m.input)
+		empty = ansi.Truncate(`No session matches "`+name+`". Press Enter to create it.`, width, "…")
+	}
+	lines := m.titledList("Sessions", x, width, items, selected-b.first, empty)
+	if !m.commanding() && len(sessions) > b.count && b.count < b.lines {
+		more := len(sessions) - b.count
+		lines = append(lines, indent([]string{lipgloss.NewStyle().Foreground(m.theme.Muted).Render("... " + strconv.Itoa(more) + " more")}, x)...)
+	}
+	return lines
 }
 
 // commandList draws the label and the matching commands that fit.
@@ -141,9 +151,15 @@ func (m *Model) hints() []ui.Hint {
 	if m.start >= 0 && m.showStarters() {
 		return []ui.Hint{{Key: "enter", Desc: "run"}, {Key: "↑↓", Desc: "select"}, {Key: "esc", Desc: "clear"}}
 	}
-	enter := "open or create"
-	if m.choice().Create {
-		enter = "start Chat"
+	choice := m.choice()
+	enter := "new session"
+	if choice.Session != "" {
+		name := ansi.Truncate(choice.Session, 20, "…")
+		if choice.Create {
+			enter = "create " + name
+		} else {
+			enter = "open " + name
+		}
 	}
 	return []ui.Hint{{Key: "enter", Desc: enter}, {Key: "/", Desc: "commands"}, {Key: "↑↓", Desc: "select"}, {Key: "esc", Desc: "leave"}}
 }

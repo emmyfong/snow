@@ -72,6 +72,9 @@ func (m *Model) layout() placement {
 		p.list.top += headerRows
 	}
 	p.list.count = min(shown, p.list.lines)
+	if !m.commanding() && p.list.lines >= 2 && shown > p.list.lines {
+		p.list.count = p.list.lines - 1
+	}
 	p.list.follow(selected)
 	if b := &p.sessions; b.lines > 0 {
 		b.top = p.list.top + p.list.lines + bandRows

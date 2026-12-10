@@ -113,6 +113,62 @@ func TestTypingFiltersTheList(t *testing.T) {
 	}
 }
 
+func TestFilterWithNoMatch(t *testing.T) {
+	m := screen(80, 24, session("api", time.Minute, 0), session("web", time.Hour, 0))
+	typeText(m, "zzz")
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, `No session matches "zzz"`) || strings.Contains(view, "No sessions yet") {
+		t.Fatalf("no-match filter message is wrong:\n%s", view)
+	}
+}
+
+func TestListShowsMoreMarker(t *testing.T) {
+	var sessions []api.SessionInfo
+	for i := range 14 {
+		sessions = append(sessions, session(fmt.Sprintf("s%02d", i), time.Duration(i+1)*time.Minute, 0))
+	}
+	m := screen(80, 24, sessions...)
+	view := ansi.Strip(m.View().Content)
+	marker := fmt.Sprintf("... %d more", len(m.shown())-m.layout().list.count)
+	if marker != "... 4 more" || !strings.Contains(view, marker) {
+		t.Fatalf("initial list has no count marker:\n%s", view)
+	}
+	for range 14 {
+		m.Update(press(tea.KeyDown))
+	}
+	view = ansi.Strip(m.View().Content)
+	marker = fmt.Sprintf("... %d more", len(m.shown())-m.layout().list.count)
+	if !strings.Contains(view, marker) || !strings.Contains(view, "s13") {
+		t.Fatalf("scrolled list has no count marker:\n%s", view)
+	}
+}
+
+func TestEnterHintNamesChoice(t *testing.T) {
+	tests := []struct {
+		typed     string
+		selectRow bool
+		want      string
+	}{
+		{"", false, "enter new session"},
+		{"api", false, "enter open api"},
+		{"s1", false, "enter create s1"},
+		{"", true, "enter open api"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			m := screen(120, 40, session("api", time.Minute, 0), session("s10", time.Hour, 0))
+			typeText(m, tt.typed)
+			if tt.selectRow {
+				m.Update(press(tea.KeyDown))
+			}
+			view := ansi.Strip(m.View().Content)
+			if !strings.Contains(view, tt.want) {
+				t.Fatalf("hint does not contain %q:\n%s", tt.want, view)
+			}
+		})
+	}
+}
+
 func TestEscapeAsksBeforeLeaving(t *testing.T) {
 	m := screen(80, 24)
 	typeText(m, "x")
@@ -156,7 +212,12 @@ func goldenWith(t *testing.T, cols, rows, n int) {
 	golden.RequireEqual(t, screen(cols, rows, sessions...).View().Content)
 }
 
-func TestHomeNoSessions80x24(t *testing.T)      { goldenWith(t, 80, 24, 0) }
+func TestHomeNoSessions80x24(t *testing.T) { goldenWith(t, 80, 24, 0) }
+func TestHomeFilterNoMatch80x24(t *testing.T) {
+	m := screen(80, 24, session("api", time.Minute, 0), session("web", time.Hour, 0))
+	typeText(m, "zzz")
+	golden.RequireEqual(t, m.View().Content)
+}
 func TestHomeNoSessions120x40(t *testing.T)     { goldenWith(t, 120, 40, 0) }
 func TestHomeThreeSessions80x24(t *testing.T)   { goldenWith(t, 80, 24, 3) }
 func TestHomeThreeSessions120x40(t *testing.T)  { goldenWith(t, 120, 40, 3) }
