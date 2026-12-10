@@ -13,7 +13,7 @@ import (
 
 var (
 	// ErrNotAgent means agent-new named a profile that runs no agent.
-	ErrNotAgent = errors.New("server: the profile runs no agent")
+	ErrNotAgent = errors.New("the profile runs no agent")
 	// ErrFolderBusy means an agent already works in the folder, and no
 	// worktree can be made there because it is not a git repository.
 	ErrFolderBusy = errors.New("another agent works in this folder")

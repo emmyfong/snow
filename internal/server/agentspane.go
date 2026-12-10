@@ -12,7 +12,7 @@ import (
 )
 
 // ErrInvalidAgentTask means an agents pane task stop is incomplete or stale.
-var ErrInvalidAgentTask = errors.New("server: invalid agent task")
+var ErrInvalidAgentTask = errors.New("invalid agent task")
 
 // agentsStateBudget is half the protocol frame. It leaves room for the
 // side-pane envelope and other frame fields, far below the frame limit.

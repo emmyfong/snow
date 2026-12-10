@@ -18,6 +18,7 @@ import (
 	"github.com/emmyfong/snow/internal/client/settings/panegroup"
 	"github.com/emmyfong/snow/internal/client/settings/themegroup"
 	"github.com/emmyfong/snow/internal/client/theme"
+	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/internal/config"
 	"github.com/emmyfong/snow/pkg/api"
 )
@@ -581,7 +582,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, watchTheme(a.configPath, a.configMod)
 	case themeSaveFailedMsg:
-		text := "The theme is in use but was not saved: " + msg.err.Error()
+		text := ui.Problem("The theme is in use but was not saved", msg.err)
 		if s, ok := a.screen.(*settings.Model); ok {
 			s.SetNotice(text)
 			return a, nil

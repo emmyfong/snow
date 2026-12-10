@@ -1,10 +1,12 @@
 package session
 
 import (
+	"errors"
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/emmyfong/snow/internal/client/confirm"
+	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -59,7 +61,7 @@ func (m *Model) finishLogout() tea.Cmd {
 		return m.ShowError(fmt.Sprintf("The key for %s is set in %s. Snow cannot remove it; unset it and restart snow.", title, env))
 	}
 	if p.Err != "" {
-		return m.ShowError(fmt.Sprintf("Cannot read the key for %s: %s", title, p.Err))
+		return m.ShowError(ui.Problem("Cannot read the key for "+title, errors.New(p.Err)))
 	}
 	m.confirm = &confirmation{
 		popup: confirm.New("Log out", fmt.Sprintf("Remove the saved key for %s?", title), "Log out"),

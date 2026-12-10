@@ -18,10 +18,10 @@ import (
 var (
 	// ErrNoChat means a chat pane was asked for, but the server was started
 	// without Options.Chat.
-	ErrNoChat = errors.New("server: chat panes are not set up")
+	ErrNoChat = errors.New("chat panes are not set up")
 	// ErrNotTerminal means a request that needs a terminal, such as a
 	// scrollback page, named a chat pane.
-	ErrNotTerminal = errors.New("server: not a terminal pane")
+	ErrNotTerminal = errors.New("not a terminal pane")
 )
 
 // ChatOptions is what chat panes need. cmd/snow builds it once.

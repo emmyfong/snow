@@ -103,6 +103,18 @@ func TestScrollbackRefusals(t *testing.T) {
 	}
 }
 
+func TestRefusalsDoNotRepeat(t *testing.T) {
+	for _, tt := range []struct{ input, want string }{
+		{"open file: open file: x", "open file: x"},
+		{"cannot read: permission denied", "cannot read: permission denied"},
+		{"server: chat panes are not set up", "chat panes are not set up"},
+	} {
+		if got := refusalMessage(errors.New(tt.input)); got != tt.want {
+			t.Errorf("refusalMessage(%q) = %q, want %q", tt.input, got, tt.want)
+		}
+	}
+}
+
 func TestSearchAnswersWithPositions(t *testing.T) {
 	s := newTestServer(t)
 	c, pane := attached(t, s, 80, 24)

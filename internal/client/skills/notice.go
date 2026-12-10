@@ -8,6 +8,13 @@ import (
 
 func (m *Model) noticeY() int { return m.buttonY() + len(m.buttonRows()) }
 
+func (m *Model) noticeTitle() string {
+	if m.st.NoticeTitle == "" {
+		return "Notice"
+	}
+	return m.st.NoticeTitle
+}
+
 func (m *Model) noticePreview() []string {
 	muted := lipgloss.NewStyle().Foreground(m.th.Muted)
 	if m.st.Loading {
@@ -20,7 +27,7 @@ func (m *Model) noticePreview() []string {
 		}
 		return lines
 	}
-	var lines []string
+	lines := []string{muted.Render(" " + m.noticeTitle())}
 	text := ui.WrapText(ui.PlainLine(m.st.Notice), max(m.width-4, 1))
 	for _, line := range text[:min(len(text), 2)] {
 		lines = append(lines, muted.Render(" "+line))
@@ -48,7 +55,7 @@ func (m *Model) scrollNotice(rows int) {
 func (m *Model) noticeOptions() ui.ChoiceOptions {
 	lines := m.noticeText()
 	top := min(m.noticeTop, max(len(lines)-m.noticeRoom(), 0))
-	o := ui.ChoiceOptions{Width: max(min(m.width, 76), 4), Title: "Notice", Choices: []string{"Close"}}
+	o := ui.ChoiceOptions{Width: max(min(m.width, 76), 4), Title: m.noticeTitle(), Choices: []string{"Close"}}
 	for _, line := range lines[top:min(top+m.noticeRoom(), len(lines))] {
 		o.Body = append(o.Body, " "+line)
 	}

@@ -7,7 +7,7 @@ import (
 )
 
 // errNoMessages is why a message command fails when agent messaging is off.
-var errNoMessages = errors.New("server: agent messages are not set up")
+var errNoMessages = errors.New("agent messages are not set up")
 
 // isMessageCommand reports whether cmd acts on the message log. The server
 // runs those off its state goroutine, because delivery waits for a

@@ -22,7 +22,7 @@ func TestUnsupportedSkillToggle(t *testing.T) {
 	if err := p.Act("toggle", map[string]string{"name": "demo", "on": "true"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(p.state.Notice, "no verified") {
+	if p.state.NoticeTitle != "Skill control unavailable" || !strings.Contains(p.state.Notice, "no verified") {
 		t.Fatalf("state %+v", p.state)
 	}
 }
@@ -85,7 +85,7 @@ func TestCopyActionRefusesExisting(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := runSkillJob(ctx, skillJob{action: "copy", name: "demo"})
-	if st.Notice == "" {
+	if st.NoticeTitle != "Skill update failed" || st.Notice == "" {
 		t.Fatal("missing existing-skill notice")
 	}
 	data, err := os.ReadFile(target)

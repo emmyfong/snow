@@ -52,7 +52,8 @@ type skillJob struct{ action, name string }
 func (p *skillsPane) Act(action string, args map[string]string) error {
 	switch action {
 	case "toggle":
-		p.state.Notice = "Claude Code has no verified skill on/off control. Enabled and observed use are unavailable."
+		p.state.NoticeTitle = "Skill control unavailable"
+		p.state.Notice = "Claude Code has no verified on/off control. Enabled state and observed use are unavailable."
 		return nil
 	case "copy", "review", "replace", "refresh":
 		if action != "refresh" {
@@ -78,6 +79,7 @@ func readSkills(ctx sideContext) api.SkillsState {
 	st := api.SkillsState{Scope: "project", Applies: skillsApplies, Connection: "unavailable (no connection selected)"}
 	global, err := skills.GlobalDir()
 	if err != nil {
+		st.NoticeTitle = "Skill list unavailable"
 		st.Notice = err.Error()
 		return st
 	}
@@ -85,6 +87,7 @@ func readSkills(ctx sideContext) api.SkillsState {
 	project := skills.ProjectDir(files.OSPath(ctx.Folder, ctx.Distro))
 	rows, err := skills.Rows(global, project)
 	if err != nil {
+		st.NoticeTitle = "Skill list unavailable"
 		st.Notice = err.Error()
 		return st
 	}
@@ -108,6 +111,7 @@ func readSkills(ctx sideContext) api.SkillsState {
 		}
 	}
 	if err != nil {
+		st.NoticeTitle = "Skill list unavailable"
 		st.Notice = err.Error()
 	}
 	for _, row := range rows {
@@ -115,7 +119,8 @@ func readSkills(ctx sideContext) api.SkillsState {
 	}
 	if err := st.Validate(); err != nil {
 		st.Rows = nil
-		st.Notice = "Skill list unavailable: " + err.Error()
+		st.NoticeTitle = "Skill list unavailable"
+		st.Notice = err.Error()
 	}
 	return st
 }

@@ -15,7 +15,7 @@ import (
 
 // ErrUnknownProfile means a split or a new window named a profile the server
 // does not have.
-var ErrUnknownProfile = errors.New("server: unknown profile")
+var ErrUnknownProfile = errors.New("unknown profile")
 
 // Options configures a Server. The zero value plus a Version works.
 type Options struct {
