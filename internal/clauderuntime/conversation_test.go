@@ -444,3 +444,17 @@ func TestRejectedSessionIdentityIsNotSaved(t *testing.T) {
 		t.Fatalf("saved runtime session = %+v, want the accepted backend-session", session)
 	}
 }
+
+func TestResultErrorNamesSubtype(t *testing.T) {
+	h := newConversationHarness(t, "conversation-result-error")
+	h.allowStopFailure = true
+	sendConversation(t, h.c, api.ChatInput{Kind: api.ChatInputMessage, Text: "run"})
+	waitConversation(t, h.c, func(s api.ChatSnapshot) bool { return s.State == api.ChatStateStopped })
+	for len(h.events) > 0 {
+		event := <-h.events
+		if event.Kind == api.ChatEventTurnEnded && event.Error != nil && strings.Contains(event.Error.Message, "error_max_turns") {
+			return
+		}
+	}
+	t.Fatal("failed turn did not explain the result subtype")
+}

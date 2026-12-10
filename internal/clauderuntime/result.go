@@ -1,6 +1,10 @@
 package clauderuntime
 
-import "github.com/emmyfong/snow/pkg/api"
+import (
+	"fmt"
+
+	"github.com/emmyfong/snow/pkg/api"
+)
 
 func (s *conversationState) result(message runtimeMessage) {
 	usage := &api.ChatUsage{Requested: s.snapshot.Model, Input: message.Usage.Input, Output: message.Usage.Output,
@@ -21,7 +25,11 @@ func (s *conversationState) result(message runtimeMessage) {
 	}
 	s.resultSeen = true
 	if message.IsError && s.stopped == nil {
-		s.stop(ErrControl)
+		subtype := message.Subtype
+		if subtype == "" {
+			subtype = "unknown"
+		}
+		s.stop(fmt.Errorf("%w: the turn ended with an error (%s)", ErrControl, subtype))
 		return
 	}
 	s.maybeComplete()

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 
@@ -107,7 +108,7 @@ func (s *Server) logoutRuntime(ctx context.Context, facts runtimeFacts, connecti
 		return err
 	}
 	if code != 0 {
-		return clauderuntime.ErrControl
+		return fmt.Errorf("%w: claude sign-out exited with code %d", clauderuntime.ErrControl, code)
 	}
 	return nil
 }

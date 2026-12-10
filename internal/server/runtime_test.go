@@ -45,6 +45,9 @@ func TestClaudeRuntimeFixture(_ *testing.T) {
 	fixtureProbe(mode)
 	for _, argument := range os.Args {
 		if argument == "logout" {
+			if mode == "logout-error" {
+				os.Exit(7)
+			}
 			err := os.Remove(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "fixture-signed-in"))
 			if err != nil && !os.IsNotExist(err) {
 				os.Exit(2)
