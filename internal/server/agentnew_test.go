@@ -326,7 +326,7 @@ func TestAgentRemovalKeepsBranch(t *testing.T) {
 		t.Fatal(err)
 	}
 	closeWith(dirty.ID, true)
-	if e := nextError(t, c); e.Code != api.CodeNotice || !strings.Contains(e.Message, "uncommitted changes") {
+	if e := nextError(t, c); e.Code != api.CodeNotice || !strings.HasPrefix(e.Message, "Uncommitted changes") {
 		t.Fatalf("got %+v, want a notice that the worktree was kept", e)
 	}
 	if _, err := os.Stat(dirty.Worktree); err != nil {
