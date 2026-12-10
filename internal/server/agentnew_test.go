@@ -273,8 +273,10 @@ func TestSecondAgentSameFolderRefused(t *testing.T) {
 	}
 	c.Send(agentNew(first, "Claude Code", ""))
 	e := nextError(t, c)
-	if e.Code != api.CodeFolderBusy || !strings.Contains(e.Message, ErrFolderBusy.Error()) || !strings.Contains(e.Message, "window 1") {
-		t.Fatalf("got %+v, want the busy folder refused, naming window 1", e)
+	if e.Code != api.CodeFolderBusy || strings.Contains(e.Message, "server:") ||
+		!strings.Contains(e.Message, "Claude Code") || !strings.Contains(e.Message, "window 1") ||
+		!strings.Contains(e.Message, "choose another folder") {
+		t.Fatalf("got %+v, want the busy folder refused with agent and next step", e)
 	}
 }
 
