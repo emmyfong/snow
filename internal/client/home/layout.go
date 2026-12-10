@@ -72,7 +72,7 @@ func (m *Model) layout() placement {
 		p.list.top += headerRows
 	}
 	p.list.count = min(shown, p.list.lines)
-	if !m.commanding() && p.list.lines >= 2 && shown > p.list.lines {
+	if !m.commanding() && m.themePick == nil && p.list.lines >= 2 && shown > p.list.lines {
 		p.list.count = p.list.lines - 1
 	}
 	p.list.follow(selected)
@@ -91,8 +91,9 @@ func (m *Model) layout() placement {
 func (m *Model) starterLayout(p placement, room, notes int) placement {
 	starters, shown := len(m.starters()), len(m.shown())
 	need := starters
-	if shown > 0 {
-		need += bandRows + min(shown, 3)
+	hasSessions := len(m.sessions) > 0
+	if hasSessions {
+		need += bandRows + min(max(shown, 1), 3)
 	}
 	p.header = m.cols >= ui.WordmarkWidth && room-headerRows >= need
 	if p.header {
@@ -103,9 +104,11 @@ func (m *Model) starterLayout(p placement, room, notes int) placement {
 	if p.header {
 		total += headerRows
 	}
-	if n := min(shown, room-p.starters.lines-bandRows); n > 0 {
-		p.list.lines = n
-		total += bandRows + n
+	if hasSessions {
+		if n := min(max(shown, 1), room-p.starters.lines-bandRows); n > 0 {
+			p.list.lines = n
+			total += bandRows + n
+		}
 	}
 	p.top = max((m.rows-total)/2, 0)
 	p.starters.top = p.top + inputRows + 2
@@ -116,7 +119,10 @@ func (m *Model) starterLayout(p placement, room, notes int) placement {
 	p.starters.follow(m.start)
 	if b := &p.list; b.lines > 0 {
 		b.top = p.starters.top + p.starters.lines + bandRows
-		b.count = b.lines
+		b.count = min(shown, b.lines)
+		if shown > b.lines && b.lines >= 2 {
+			b.count = b.lines - 1
+		}
 		b.follow(m.selected)
 	}
 	return p

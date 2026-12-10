@@ -1,6 +1,7 @@
 package home
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +57,50 @@ func TestGetStartedShowsWithoutRunningSession(t *testing.T) {
 			}
 		})
 	}
+}
+
+func manySavedSessions(n int) []api.SessionInfo {
+	sessions := make([]api.SessionInfo, n)
+	for i := range sessions {
+		sessions[i] = saved(fmt.Sprintf("saved-%02d", i), time.Duration(i+1)*time.Minute)
+	}
+	return sessions
+}
+
+func TestGetStartedListShowsOverflowCount(t *testing.T) {
+	m := screen(80, 24, manySavedSessions(14)...)
+	p := m.layout()
+	view := ansi.Strip(m.View().Content)
+	marker := fmt.Sprintf("... %d more", len(m.shown())-p.list.count)
+	if p.list.count >= len(m.shown()) || !strings.Contains(view, marker) {
+		t.Fatalf("saved session overflow is not counted (want %q):\n%s", marker, view)
+	}
+}
+
+func TestGetStartedFilterNoMatchKeepsSessionsBand(t *testing.T) {
+	m := screen(80, 24, manySavedSessions(14)...)
+	typeText(m, "missing")
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "Sessions") || !strings.Contains(view, `No session matches "missing"`) {
+		t.Fatalf("filtered sessions band or no-match message is missing:\n%s", view)
+	}
+}
+
+func TestGetStartedManySessionsGolden80x24(t *testing.T)  { getStartedManyGolden(t, 80, 24) }
+func TestGetStartedManySessionsGolden120x40(t *testing.T) { getStartedManyGolden(t, 120, 40) }
+
+func getStartedManyGolden(t *testing.T, cols, rows int) {
+	m := screen(cols, rows, manySavedSessions(14)...)
+	golden.RequireEqual(t, m.View().Content)
+}
+
+func TestGetStartedFilterNoMatchGolden80x24(t *testing.T)  { getStartedNoMatchGolden(t, 80, 24) }
+func TestGetStartedFilterNoMatchGolden120x40(t *testing.T) { getStartedNoMatchGolden(t, 120, 40) }
+
+func getStartedNoMatchGolden(t *testing.T, cols, rows int) {
+	m := screen(cols, rows, manySavedSessions(14)...)
+	typeText(m, "missing")
+	golden.RequireEqual(t, m.View().Content)
 }
 
 // TestGetStartedKeysSelectRow: the arrows walk the rows and then the saved
