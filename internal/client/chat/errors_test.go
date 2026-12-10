@@ -69,6 +69,16 @@ func TestRetryAfterShown(t *testing.T) {
 	}
 }
 
+func TestErrorTitleIsNotRepeatedInBody(t *testing.T) {
+	m, _ := newChat(100, 30)
+	e := api.ChatError{Code: api.ChatErrNetwork, Message: "Connection lost: connection reset while reading the reply"}
+	box, _ := m.errorBox(&e, false, 100)
+	plain := ansi.Strip(box)
+	if strings.Count(plain, "Connection lost") != 1 || !strings.Contains(plain, "connection reset while reading the reply") {
+		t.Fatalf("error box repeats or loses its title:\n%s", plain)
+	}
+}
+
 // TestCutOffTextMarked: the part of a reply that came before a failure
 // stays, marked as cut off.
 func TestCutOffTextMarked(t *testing.T) {
