@@ -156,7 +156,7 @@ func (m *Model) hints() []ui.Hint {
 	if choice.Session != "" {
 		name := ansi.Truncate(choice.Session, 20, "…")
 		if choice.Create {
-			enter = "create " + name
+			enter = "create " + name + " in Chat"
 		} else {
 			enter = "open " + name
 		}
