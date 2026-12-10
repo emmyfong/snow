@@ -1,8 +1,10 @@
 package client
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,6 +39,23 @@ func TestCheckThemeSeesAChangedFile(t *testing.T) {
 	}
 	if bad := checkTheme(path, got.mod); bad.th != nil {
 		t.Fatal("an unknown theme name was applied")
+	} else if bad.err == nil || !strings.Contains(bad.err.Error(), "neon") {
+		t.Fatalf("unknown theme error = %v, want the theme name", bad.err)
+	}
+}
+
+func TestCheckThemeReturnsMalformedConfigError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[theme\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	future := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, future, future); err != nil {
+		t.Fatal(err)
+	}
+	got := checkTheme(path, time.Time{})
+	if got.err == nil || !strings.Contains(got.err.Error(), "config") {
+		t.Fatalf("error = %v, want config parse error", got.err)
 	}
 }
 
@@ -51,5 +70,14 @@ func TestConfigThemeReachesTheScreen(t *testing.T) {
 	}
 	if h, ok := a.screen.(*home.Model); !ok || h.Theme().Name != "Nord" {
 		t.Fatal("the home page did not switch to Nord")
+	}
+}
+
+func TestConfigThemeErrorReachesHome(t *testing.T) {
+	a := newHomeApp(func(api.Message) {}, "v0.1.0", "", theme.Default())
+	a.screen.(*home.Model).SetSize(80, 24)
+	a.Update(configCheckedMsg{err: errors.New("load theme: unknown theme neon")})
+	if view := a.screen.View().Content; !strings.Contains(view, "Could not apply the changed config theme") {
+		t.Fatalf("theme watcher error did not reach home:\n%s", view)
 	}
 }

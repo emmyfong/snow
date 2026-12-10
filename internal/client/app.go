@@ -557,6 +557,15 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case configCheckedMsg:
 		a.configMod = msg.mod
+		if msg.err != nil {
+			text := "Could not apply the changed config theme: " + msg.err.Error()
+			switch s := a.screenForEvents().(type) {
+			case *home.Model:
+				s.SetNotice(text)
+			case *session.Model:
+				return a, s.ShowError(text)
+			}
+		}
 		if msg.background != "" {
 			a.terminalBackground = msg.background == config.BackgroundTerminal
 			a.trackDefaultColors()

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"fmt"
 	"os"
 	"time"
 
@@ -19,6 +20,7 @@ type configCheckedMsg struct {
 	th         *theme.Theme
 	mod        time.Time
 	background string
+	err        error
 }
 
 // themed is a screen that can change its theme while it is open.
@@ -35,17 +37,26 @@ func watchTheme(path string, last time.Time) tea.Cmd {
 // the screen keeps what it has, and the next start reports the problem.
 func checkTheme(path string, last time.Time) configCheckedMsg {
 	fi, err := os.Stat(path)
-	if err != nil || !fi.ModTime().After(last) {
+	if os.IsNotExist(err) {
+		return configCheckedMsg{mod: last}
+	}
+	if err != nil {
+		return configCheckedMsg{mod: last, err: fmt.Errorf("read config file: %w", err)}
+	}
+	if !fi.ModTime().After(last) {
 		return configCheckedMsg{mod: last}
 	}
 	res := configCheckedMsg{mod: fi.ModTime()}
 	cfg, err := config.Load(path)
 	if err != nil {
+		res.err = fmt.Errorf("read config file: %w", err)
 		return res
 	}
 	res.background = cfg.Theme.Background
 	if th, err := theme.Named(cfg.Theme.Name); err == nil {
 		res.th = &th
+	} else {
+		res.err = fmt.Errorf("load theme %q: %w", cfg.Theme.Name, err)
 	}
 	return res
 }
