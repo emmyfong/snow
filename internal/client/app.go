@@ -558,13 +558,14 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case configCheckedMsg:
 		a.configMod = msg.mod
+		var notice tea.Cmd
 		if msg.err != nil {
 			text := "Could not apply the changed config theme: " + msg.err.Error()
 			switch s := a.screenForEvents().(type) {
 			case *home.Model:
 				s.SetNotice(text)
 			case *session.Model:
-				return a, s.ShowError(text)
+				notice = s.ShowError(text)
 			}
 		}
 		if msg.background != "" {
@@ -578,9 +579,9 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.applyTheme(*msg.th)
 		}
 		if a.configPath == "" {
-			return a, nil
+			return a, notice
 		}
-		return a, watchTheme(a.configPath, a.configMod)
+		return a, tea.Batch(watchTheme(a.configPath, a.configMod), notice)
 	case themeSaveFailedMsg:
 		text := ui.Problem("The theme is in use but was not saved", msg.err)
 		if s, ok := a.screen.(*settings.Model); ok {

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/emmyfong/snow/internal/client/home"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/pkg/api"
@@ -80,4 +82,32 @@ func TestConfigThemeErrorReachesHome(t *testing.T) {
 	if view := a.screen.View().Content; !strings.Contains(view, "Could not apply the changed config theme") {
 		t.Fatalf("theme watcher error did not reach home:\n%s", view)
 	}
+}
+
+func TestSessionThemeWatchContinuesAfterInvalidConfig(t *testing.T) {
+	a := newHomeApp(func(api.Message) {}, "v0.1.0", "", theme.Default())
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	openSession(t, a, "api")
+	a.configPath = filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(a.configPath, []byte("[theme]\nname = \"Nord\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, cmd := a.Update(configCheckedMsg{err: errors.New("unknown theme neon")})
+	if !strings.Contains(a.View().Content, "neon") || a.theme.Name != theme.Default().Name {
+		t.Fatal("session did not show the error with its original theme")
+	}
+	batch, ok := cmd().(tea.BatchMsg)
+	if !ok {
+		t.Fatal("session did not schedule the next theme check alongside the notice timer")
+	}
+	for _, next := range batch {
+		if checked, ok := next().(configCheckedMsg); ok {
+			a.Update(checked)
+			if a.theme.Name != "Nord" {
+				t.Fatalf("corrected theme = %s, want Nord", a.theme.Name)
+			}
+			return
+		}
+	}
+	t.Fatal("no theme check ran after the error")
 }
