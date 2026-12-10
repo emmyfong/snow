@@ -85,9 +85,11 @@ func (m *Model) exists(name string) bool {
 // starts a numbered one. This session keeps running.
 func (m *Model) cmdNew(name string) tea.Cmd {
 	if name != "" {
-		if err := api.ValidSessionName(name); err != nil {
-			m.prompt.notice = "new: " + command.Reason(err)
-			return nil
+		if !m.exists(name) {
+			if err := api.ValidNewSessionName(name); err != nil {
+				m.prompt.notice = "new: " + command.Reason(err)
+				return nil
+			}
 		}
 	}
 	m.closePrompt(false)
@@ -126,7 +128,7 @@ func (m *Model) cmdRename(name string) tea.Cmd {
 
 // renameTo renames this session, unless the server would refuse the name.
 func (m *Model) renameTo(name string) tea.Cmd {
-	if err := api.ValidSessionName(name); err != nil {
+	if err := api.ValidNewSessionName(name); err != nil {
 		m.prompt.notice = "rename: " + command.Reason(err)
 		return nil
 	}

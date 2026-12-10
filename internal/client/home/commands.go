@@ -174,7 +174,7 @@ func (m *Model) cmdRename(rest string) tea.Cmd {
 		m.notice = "Select a session first, or type /rename <session> <new name>."
 		return nil
 	}
-	if err := api.ValidSessionName(name); err != nil {
+	if err := api.ValidNewSessionName(name); err != nil {
 		m.notice = "/rename: " + command.Reason(err)
 		return nil
 	}

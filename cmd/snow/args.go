@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/emmyfong/snow/pkg/api"
 )
 
 // kind is what a command line asks snow to do.
@@ -66,8 +68,8 @@ func parseArgs(args []string) (command, error) {
 		if strings.HasPrefix(a, "-") {
 			return command{}, fmt.Errorf("unknown option %s", a)
 		}
-		if strings.ContainsAny(a, `/\`) {
-			return command{}, fmt.Errorf("session names cannot contain / or \\: %s", a)
+		if err := api.ValidNewSessionName(a); err != nil {
+			return command{}, fmt.Errorf("cannot use session name %q: %s", a, strings.TrimPrefix(err.Error(), api.ErrInvalidSessionRequest.Error()+": "))
 		}
 		return command{kind: kindAttach, session: a}, nil
 	}

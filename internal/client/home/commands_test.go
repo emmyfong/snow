@@ -227,15 +227,24 @@ func goldenTyped(t *testing.T, cols, rows int, typed string) {
 // TestBadNamesAreRefused: a session name with a control character, or a
 // long one, never reaches the server from the home page.
 func TestBadNamesAreRefused(t *testing.T) {
-	for _, typed := range []string{"/new " + strings.Repeat("a", api.MaxSessionName+1), strings.Repeat("b", api.MaxSessionName+1)} {
+	for _, typed := range []string{"/new " + strings.Repeat("a", api.MaxSessionName+1), strings.Repeat("b", api.MaxSessionName+1), "x/y", "help", "-x"} {
 		m := screen(80, 24)
 		typeText(m, typed)
 		if got := enter(m); got != nil {
 			t.Errorf("Enter on %.12q… gave %#v, want a refusal", typed, got)
 		}
-		if !strings.Contains(m.notice, "longer than") {
+		if typed == "x/y" || typed == "help" || typed == "-x" {
+			if !strings.HasPrefix(m.notice, "Cannot use this session name:") {
+				t.Errorf("notice %q, want name refusal prefix", m.notice)
+			}
+		} else if !strings.Contains(m.notice, "longer than") {
 			t.Errorf("notice %q, want the reason", m.notice)
 		}
+	}
+	m := screen(80, 24, session("0", time.Minute, 0))
+	typeText(m, "/rename 0 x/y")
+	if got := enter(m); got != nil || !strings.HasPrefix(m.notice, "/rename:") {
+		t.Fatalf("rename to x/y produced command %#v and notice %q", got, m.notice)
 	}
 }
 

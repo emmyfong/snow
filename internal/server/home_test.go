@@ -155,3 +155,15 @@ func TestAttachRefusesABadName(t *testing.T) {
 		t.Fatalf("sessions %v, want none created", s.Sessions())
 	}
 }
+
+func TestCreateRefusesReservedName(t *testing.T) {
+	s := newTestServer(t)
+	c := connect(t, s, 80, 24)
+	c.Send(&api.Attach{Session: "help", Create: true})
+	if e := nextError(t, c); e.Code != api.CodeBadCommand {
+		t.Fatalf("create with a reserved name: %+v, want CodeBadCommand", e)
+	}
+	if len(s.Sessions()) != 0 {
+		t.Fatalf("sessions %v, want none created", s.Sessions())
+	}
+}

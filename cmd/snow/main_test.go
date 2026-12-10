@@ -25,12 +25,15 @@ func TestParseArgs(t *testing.T) {
 		{[]string{"help"}, command{kind: kindHelp}, ""},
 		{[]string{"--help"}, command{kind: kindHelp}, ""},
 		{[]string{"server"}, command{kind: kindServer}, ""},
+		{[]string{"update"}, command{kind: kindUpdate}, ""},
 		{[]string{"mcp"}, command{kind: kindMCP}, ""},
 		{[]string{"auth", "status"}, command{kind: kindAuth, auth: authCommand{action: authStatus}}, ""},
 		{[]string{"auth", "--help"}, command{kind: kindAuthHelp}, ""},
 		{[]string{"auth"}, command{kind: kindAuthHelp}, "auth needs"},
 		{[]string{"-x"}, command{}, "unknown option -x"},
-		{[]string{"a/b"}, command{}, "session names cannot contain"},
+		{[]string{"a/b"}, command{}, "cannot contain / or \\"},
+		{[]string{`a\b`}, command{}, "cannot contain / or \\"},
+		{[]string{"-x"}, command{}, "unknown option -x"},
 		{[]string{"a", "b"}, command{}, "too many arguments"},
 	}
 	for _, tt := range tests {

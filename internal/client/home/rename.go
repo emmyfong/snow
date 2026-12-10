@@ -34,7 +34,7 @@ func (m *Model) namingKey(k tea.Key) tea.Cmd {
 		m.naming = nil
 		m.input, m.target = "/rename ", n.session
 	case tea.KeyEnter:
-		if err := api.ValidSessionName(n.name); err != nil {
+		if err := api.ValidNewSessionName(n.name); err != nil {
 			m.notice = "/rename: " + command.Reason(err)
 			return nil
 		}

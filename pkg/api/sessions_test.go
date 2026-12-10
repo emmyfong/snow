@@ -22,6 +22,10 @@ func TestSessionRequestsValidate(t *testing.T) {
 		{"rename with spaces around", &RenameSession{Session: "api", Name: " web"}, false},
 		{"rename with a control character", &RenameSession{Session: "api", Name: "we\tb"}, false},
 		{"rename to bad UTF-8", &RenameSession{Session: "api", Name: "\xff"}, false},
+		{"rename with slash", &RenameSession{Session: "api", Name: "x/y"}, false},
+		{"rename with backslash", &RenameSession{Session: "api", Name: `a\b`}, false},
+		{"rename with leading dash", &RenameSession{Session: "api", Name: "-x"}, false},
+		{"rename to command", &RenameSession{Session: "api", Name: "help"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -43,6 +47,7 @@ func TestAttachValidate(t *testing.T) {
 		ok   bool
 	}{
 		{"named", Attach{Session: "api"}, true},
+		{"legacy name with slash", Attach{Session: "x/y"}, true},
 		{"numbered", Attach{Create: true}, true},
 		{"escape sequence", Attach{Session: "x\x1b[2J", Create: true}, false},
 		{"too long", Attach{Session: strings.Repeat("a", MaxSessionName+1), Create: true}, false},
@@ -57,6 +62,19 @@ func TestAttachValidate(t *testing.T) {
 		if (err == nil) != tt.ok || (err != nil && !errors.Is(err, ErrInvalidSessionRequest)) {
 			t.Errorf("%s: Validate() = %v, want ok=%v", tt.name, err, tt.ok)
 		}
+	}
+}
+
+func TestValidNewSessionName(t *testing.T) {
+	names := []string{"x/y", `a\b`, "-x", "", strings.Repeat("a", MaxSessionName+1), " web", "we\tb", "\xff"}
+	names = append(names, ReservedSessionNames[:]...)
+	for _, name := range names {
+		if err := ValidNewSessionName(name); !errors.Is(err, ErrInvalidSessionRequest) {
+			t.Errorf("ValidNewSessionName(%q) = %v, want invalid session request", name, err)
+		}
+	}
+	if err := ValidNewSessionName("web app"); err != nil {
+		t.Errorf("ValidNewSessionName(web app) = %v", err)
 	}
 }
 

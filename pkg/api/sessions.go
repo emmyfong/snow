@@ -11,6 +11,9 @@ import (
 // MaxSessionName bounds a session name, in bytes.
 const MaxSessionName = 64
 
+// ReservedSessionNames are commands that cannot also name an attachable session.
+var ReservedSessionNames = [...]string{"version", "update", "help", "server", "hook", "mcp", "auth", "claude"}
+
 // ErrInvalidSessionRequest is returned by the Validate methods of the
 // session requests (Attach, KillSession, and RenameSession).
 var ErrInvalidSessionRequest = errors.New("api: invalid session request")
@@ -63,16 +66,35 @@ func (k *KillSession) Validate() error {
 }
 
 // Validate checks that the request names a session and that the new name
-// is usable: not empty, no longer than MaxSessionName, with no space at
-// either end and no control characters.
+// passes ValidNewSessionName.
 func (r *RenameSession) Validate() error {
 	if r.Session == "" {
 		return fmt.Errorf("%w: no session given", ErrInvalidSessionRequest)
 	}
-	return ValidSessionName(r.Name)
+	return ValidNewSessionName(r.Name)
 }
 
-// ValidSessionName checks a new session name; see RenameSession.Validate.
+// ValidNewSessionName checks a name used to create or rename a session.
+// Existing sessions may retain names that no longer pass this check.
+func ValidNewSessionName(name string) error {
+	if err := ValidSessionName(name); err != nil {
+		return err
+	}
+	switch {
+	case strings.ContainsAny(name, `/\`):
+		return fmt.Errorf("%w: the name cannot contain / or \\", ErrInvalidSessionRequest)
+	case strings.HasPrefix(name, "-"):
+		return fmt.Errorf("%w: the name cannot start with -", ErrInvalidSessionRequest)
+	}
+	for _, reserved := range ReservedSessionNames {
+		if name == reserved {
+			return fmt.Errorf("%w: %q is a snow command", ErrInvalidSessionRequest, name)
+		}
+	}
+	return nil
+}
+
+// ValidSessionName checks the basic, legacy-compatible session name rules.
 func ValidSessionName(name string) error {
 	switch {
 	case name == "":
