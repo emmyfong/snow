@@ -49,7 +49,7 @@ func startPTY(spec Spec, cols, rows int) (PTY, error) {
 	_ = tty.Close()
 	if err != nil {
 		_ = ptm.Close()
-		return nil, fmt.Errorf("start %s: %w", spec.Path, err)
+		return nil, startError(spec.Path, err)
 	}
 	return &unixPTY{File: ptm, cmd: cmd}, nil
 }

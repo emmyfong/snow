@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,6 +37,20 @@ func TestPTYMasterNotInherited(t *testing.T) {
 	}
 	if strings.Contains(string(output), "ptmx") {
 		t.Fatalf("child inherited a PTY master:\n%s", output)
+	}
+}
+
+func TestStartErrorNamesPathOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "noexecsh")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := startPTY(Spec{Path: path}, 80, 24)
+	if err == nil {
+		t.Fatal("startPTY succeeded for a file without execute permission")
+	}
+	if got := strings.Count(err.Error(), path); got != 1 || !strings.HasSuffix(err.Error(), "permission denied") || !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("start error %q names the path %d times or misses the reason", err, got)
 	}
 }
 

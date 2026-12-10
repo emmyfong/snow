@@ -34,7 +34,7 @@ func startPTY(spec Spec, cols, rows int) (PTY, error) {
 	}
 	if err := p.Start(cmd); err != nil {
 		_ = p.Close()
-		return nil, fmt.Errorf("start %s: %w", spec.Path, err)
+		return nil, startError(spec.Path, err)
 	}
 	return &windowsPTY{ConPty: p, cmd: cmd}, nil
 }

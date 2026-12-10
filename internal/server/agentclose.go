@@ -45,9 +45,9 @@ func (st *state) closeAgent(c *client, sess *session, cmd *api.Command) {
 func keptWorktree(path string, err error) string {
 	switch {
 	case errors.Is(err, worktree.ErrDirty):
-		return fmt.Sprintf("Kept the worktree %s: it has uncommitted changes.", path)
+		return fmt.Sprintf("Kept the worktree because it has uncommitted changes: %s", path)
 	case errors.Is(err, worktree.ErrUnreachableCommits):
-		return fmt.Sprintf("Kept the worktree %s: it has commits no branch holds.", path)
+		return fmt.Sprintf("Kept the worktree because it has commits no branch holds: %s", path)
 	}
-	return fmt.Sprintf("Kept the worktree %s: %v", path, err)
+	return fmt.Sprintf("Kept the worktree because it could not be removed: %v: %s", err, path)
 }
