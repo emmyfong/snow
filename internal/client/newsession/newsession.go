@@ -88,6 +88,7 @@ type Model struct {
 	envSel                 int
 	environmentNotice      string
 	folderPending          *api.FolderCompleteRequest
+	folderPendingDistro    string
 	folderRequestSent      bool
 	folderMatches          []string
 	folderMatchesText      string
@@ -124,7 +125,9 @@ func (m *Model) Key(k tea.Key) picker.Result {
 				return picker.Open
 			}
 			id := "new-session-folder-" + strconv.FormatUint(folderRequestSeq.Add(1), 10)
-			m.folderPending = &api.FolderCompleteRequest{RequestID: id, Profile: m.environment().Profile, Text: m.folder}
+			environment := m.environment()
+			m.folderPending = &api.FolderCompleteRequest{RequestID: id, Profile: environment.Profile, Text: m.folder}
+			m.folderPendingDistro = environment.Distro
 			m.folderRequestSent = false
 			m.folderMatches = nil
 			m.folderMatchesText = ""
@@ -140,7 +143,7 @@ func (m *Model) Key(k tea.Key) picker.Result {
 		}
 		switch m.focus {
 		case envField:
-			m.envSel = picker.Move(m.envSel, delta, len(m.envs))
+			m.selectEnvironment(picker.Move(m.envSel, delta, len(m.envs)))
 		case startField:
 			m.start = picker.Move(m.start, delta, len(m.startItems()))
 		case layoutField:
@@ -171,8 +174,8 @@ func (m *Model) NextFolderCompletionRequest() *api.FolderCompleteRequest {
 		return nil
 	}
 	m.folderRequestSent = true
-	copy := *m.folderPending
-	return &copy
+	request := *m.folderPending
+	return &request
 }
 
 // SetFolderCompletion applies a reply only while its request and folder text remain current.
@@ -181,6 +184,10 @@ func (m *Model) SetFolderCompletion(reply *api.FolderCompletion) bool {
 		return false
 	}
 	profile, text := m.environment(), m.folder
+	if profile.Profile != m.folderPending.Profile || profile.Distro != m.folderPendingDistro {
+		m.clearFolderCompletion()
+		return false
+	}
 	m.folderPending, m.folderRequestSent = nil, false
 	if reply.Err != "" || len(reply.Matches) == 0 {
 		m.clearFolderCompletion()
@@ -200,12 +207,14 @@ func (m *Model) SetFolderCompletion(reply *api.FolderCompletion) bool {
 		return true
 	}
 	common := pathmatch.CommonPrefix(reply.Matches, profile.Distro)
-	if len(common) > len([]rune(leaf)) {
+	commonRunes := len([]rune(common))
+	leafRunes := len([]rune(leaf))
+	if commonRunes > leafRunes {
 		m.setFolder(parent + common)
 	}
 	m.folderMatches = append([]string(nil), reply.Matches...)
 	m.folderMatchesText = m.folder
-	m.folderMatchesExhausted = len(common) <= len([]rune(leaf))
+	m.folderMatchesExhausted = commonRunes <= leafRunes
 	return true
 }
 
@@ -227,6 +236,7 @@ func (m *Model) setFolder(folder string) {
 
 func (m *Model) clearFolderCompletion() {
 	m.folderPending, m.folderMatches, m.folderMatchesText = nil, nil, ""
+	m.folderPendingDistro = ""
 	m.folderRequestSent = false
 	m.folderMatchesExhausted = false
 }
@@ -249,7 +259,7 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 	case len(m.envs) > 1 && row >= 3 && row < m.startLabelRow()-1:
 		m.focus = envField
 		if selected := row - 4; selected >= 0 && selected < len(m.envs) {
-			m.envSel = selected
+			m.selectEnvironment(selected)
 		}
 	case row == m.startLabelRow():
 		m.focus = startField

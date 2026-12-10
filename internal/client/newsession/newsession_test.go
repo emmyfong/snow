@@ -106,8 +106,8 @@ func TestNewSessionHintClicks(t *testing.T) {
 			var span *ui.HintSpan
 			for _, candidate := range ui.HintSpans(hints, width-2) {
 				if hints[candidate.Index].Key == tt.key {
-					copy := candidate
-					span = &copy
+					spanCopy := candidate
+					span = &spanCopy
 					break
 				}
 			}
@@ -218,6 +218,56 @@ func TestFolderCompletionStaleAnswer(t *testing.T) {
 	}
 	if got := m.Choice().Folder; got != "/work/alx" {
 		t.Fatalf("stale response changed folder to %q", got)
+	}
+}
+
+func TestFolderCompletionUnicodeCommonPrefixUsesRuneCount(t *testing.T) {
+	m := New("/work/界")
+	m.Key(tea.Key{Code: tea.KeyTab})
+	request := m.NextFolderCompletionRequest()
+	if !m.SetFolderCompletion(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text, Matches: []string{"界a", "界b"}}) {
+		t.Fatal("current Unicode completion was rejected")
+	}
+	if got := m.Choice().Folder; got != "/work/界" {
+		t.Fatalf("folder = %q, want unchanged Unicode prefix", got)
+	}
+	m.Key(tea.Key{Code: tea.KeyTab})
+	m.Paste("x")
+	if got := m.Choice().Folder; got != "/work/界" {
+		t.Fatalf("second Tab with an exhausted Unicode prefix kept folder focus: %q", got)
+	}
+}
+
+func TestFolderCompletionAfterEnvironmentChange(t *testing.T) {
+	m := New("/work/al")
+	environments := []api.Environment{{Label: "This machine", Profile: "host"}, {Label: "WSL Ubuntu", Profile: "Ubuntu", Distro: "Ubuntu"}}
+	m.SetEnvironments(environments, 0)
+	m.Key(tea.Key{Code: tea.KeyTab})
+	request := m.NextFolderCompletionRequest()
+	m.SetEnvironments(environments, 1)
+	if m.SetFolderCompletion(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text, Matches: []string{"alpha"}}) {
+		t.Fatal("completion for the previous environment was accepted")
+	}
+	if got := m.Choice().Folder; got != "/work/al" {
+		t.Fatalf("environment change applied stale completion: %q", got)
+	}
+}
+
+func TestFolderCompletionFromClosedDialogCannotReachNewDialog(t *testing.T) {
+	old := New("/work/al")
+	old.Key(tea.Key{Code: tea.KeyTab})
+	oldRequest := old.NextFolderCompletionRequest()
+	current := New("/work/al")
+	current.Key(tea.Key{Code: tea.KeyTab})
+	currentRequest := current.NextFolderCompletionRequest()
+	if oldRequest.RequestID == currentRequest.RequestID {
+		t.Fatal("reopened dialog reused the closed dialog's request ID")
+	}
+	if current.SetFolderCompletion(&api.FolderCompletion{RequestID: oldRequest.RequestID, Text: oldRequest.Text, Matches: []string{"alpha"}}) {
+		t.Fatal("completion from a closed dialog was accepted")
+	}
+	if !current.SetFolderCompletion(&api.FolderCompletion{RequestID: currentRequest.RequestID, Text: currentRequest.Text, Matches: []string{"alpine"}}) {
+		t.Fatal("current dialog completion was rejected")
 	}
 }
 

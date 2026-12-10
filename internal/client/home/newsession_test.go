@@ -81,18 +81,18 @@ func TestHomeFolderCompletionRequestAndReply(t *testing.T) {
 	m.openNewSession()
 	cmd := m.Update(press(tea.KeyTab))
 	msg := cmd()
-	sent, ok := msg.(SendMsg)
-	if !ok {
+	sent, found := msg.(SendMsg)
+	if !found {
 		if batch, batched := msg.(tea.BatchMsg); batched {
 			for _, command := range batch {
-				if candidate, ok := command().(SendMsg); ok {
-					sent, ok = candidate, true
+				if candidate, candidateFound := command().(SendMsg); candidateFound {
+					sent, found = candidate, true
 					break
 				}
 			}
 		}
 	}
-	if !ok {
+	if !found {
 		t.Fatalf("folder lookup command = %T", msg)
 	}
 	request, ok := sent.Msg.(*api.FolderCompleteRequest)

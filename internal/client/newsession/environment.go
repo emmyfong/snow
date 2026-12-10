@@ -13,10 +13,27 @@ func (m *Model) SetEnvironments(options []api.Environment, selected int) {
 	if selected >= 0 && selected < len(m.envs) {
 		m.envSel = selected
 	}
+	if m.folderPending != nil {
+		environment := m.environment()
+		if environment.Profile != m.folderPending.Profile || environment.Distro != m.folderPendingDistro {
+			m.clearFolderCompletion()
+		}
+	}
 	m.environmentNotice = ""
 	if m.focus == envField && len(m.envs) < 2 {
 		m.focus = folderField
 	}
+}
+
+func (m *Model) selectEnvironment(selected int) {
+	if selected < 0 || selected >= len(m.envs) {
+		return
+	}
+	current, next := m.environment(), m.envs[selected]
+	if current.Profile != next.Profile || current.Distro != next.Distro {
+		m.clearFolderCompletion()
+	}
+	m.envSel = selected
 }
 
 // SetEnvironmentNoAnswer shows that the environment list did not arrive.
