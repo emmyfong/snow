@@ -253,6 +253,23 @@ func TestFolderCompletionAfterEnvironmentChange(t *testing.T) {
 	}
 }
 
+func TestFolderCompletionCacheClearedOnEnvironmentChange(t *testing.T) {
+	m := New("/work/a")
+	environments := []api.Environment{{Label: "This machine", Profile: "host"}, {Label: "WSL Ubuntu", Profile: "Ubuntu", Distro: "Ubuntu"}}
+	m.SetEnvironments(environments, 0)
+	m.Key(tea.Key{Code: tea.KeyTab})
+	request := m.NextFolderCompletionRequest()
+	if !m.SetFolderCompletion(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text, Matches: []string{"a-b", "a_c"}}) {
+		t.Fatal("current folder completion was rejected")
+	}
+	m.SetEnvironments(environments, 1)
+	m.Key(tea.Key{Code: tea.KeyTab})
+	request = m.NextFolderCompletionRequest()
+	if request == nil || request.Profile != "Ubuntu" {
+		t.Fatalf("cached matches survived environment change: request %+v", request)
+	}
+}
+
 func TestFolderCompletionFromClosedDialogCannotReachNewDialog(t *testing.T) {
 	old := New("/work/al")
 	old.Key(tea.Key{Code: tea.KeyTab})
