@@ -46,7 +46,7 @@ const (
 	layoutField
 )
 
-var hints = []ui.Hint{{Key: "Tab", Desc: "next row"}, {Key: "Enter", Desc: "start"}, {Key: "Esc", Desc: "cancel"}}
+var hints = []ui.Hint{{Key: "Enter", Desc: "start"}, {Key: "Esc", Desc: "cancel"}, {Key: "Tab", Desc: "next row"}}
 
 var layoutRows = func() []ui.ListItem {
 	rows := []ui.ListItem{{Cols: []string{"No layout"}}}
@@ -169,11 +169,11 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 			}
 			switch span.Index {
 			case 0:
-				m.moveField(1)
-			case 1:
 				return picker.Accepted
-			case 2:
+			case 1:
 				return picker.Cancelled
+			case 2:
+				m.moveField(1)
 			}
 		}
 	}

@@ -76,6 +76,57 @@ func TestNewSessionTitle(t *testing.T) {
 	}
 }
 
+func TestNewSessionHintsKeepEsc(t *testing.T) {
+	for cols := 32; cols <= 80; cols++ {
+		m := New("/work")
+		box, _, _ := m.View(theme.Default(), cols, 24)
+		if box == "" {
+			t.Fatalf("dialog does not render at width %d", cols)
+		}
+		if got := ansi.Strip(box); !strings.Contains(got, "Esc cancel") {
+			t.Fatalf("Esc cancel missing at width %d:\n%s", cols, got)
+		}
+	}
+}
+
+func TestNewSessionHintClicks(t *testing.T) {
+	for _, tt := range []struct {
+		key  string
+		want picker.Result
+	}{
+		{key: "Enter", want: picker.Accepted},
+		{key: "Esc", want: picker.Cancelled},
+		{key: "Tab", want: picker.Open},
+	} {
+		t.Run(tt.key, func(t *testing.T) {
+			m := New("/work")
+			box, left, top := m.View(theme.Default(), 80, 24)
+			width, _ := ui.Size(box)
+			var span *ui.HintSpan
+			for _, candidate := range ui.HintSpans(hints, width-2) {
+				if hints[candidate.Index].Key == tt.key {
+					copy := candidate
+					span = &copy
+					break
+				}
+			}
+			if span == nil {
+				t.Fatalf("%s hint is not visible:\n%s", tt.key, ansi.Strip(box))
+			}
+			got := m.Click(theme.Default(), 80, 24, left+1+span.X, top+1+m.hintsRow())
+			if got != tt.want {
+				t.Fatalf("clicking %s returned %v, want %v", tt.key, got, tt.want)
+			}
+			if tt.key == "Tab" {
+				m.Paste("/elsewhere")
+				if got := m.Choice().Folder; got != "/work" {
+					t.Fatalf("Tab hint did not move focus from folder: %q", got)
+				}
+			}
+		})
+	}
+}
+
 func TestNewWindowTitle(t *testing.T) {
 	m := ForWindow("/work/api")
 	box, _, _ := m.View(theme.Default(), 80, 24)
