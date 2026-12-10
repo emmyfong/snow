@@ -1,10 +1,13 @@
 package session
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/exp/golden"
+	"github.com/emmyfong/snow/internal/client/agentlaunch"
+	"github.com/emmyfong/snow/internal/client/picker"
 	"github.com/emmyfong/snow/pkg/api"
 )
 
@@ -100,3 +103,24 @@ func agentCloseGolden(t *testing.T, cols, rows int) {
 
 func TestCloseAgentGolden80x24(t *testing.T)  { agentCloseGolden(t, 80, 24) }
 func TestCloseAgentGolden120x40(t *testing.T) { agentCloseGolden(t, 120, 40) }
+
+func TestAgentLaunchRefusalReopensForm(t *testing.T) {
+	m := New(func(api.Message) {})
+	m.SetSize(100, 30)
+	form := agentlaunch.New("/project", []string{"Claude Code"}, nil)
+	form.Paste("feature")
+	if got := form.Key(tea.Key{Code: tea.KeyEnter}); got != picker.Accepted {
+		t.Fatalf("submit = %v, want accepted", got)
+	}
+	m.pendingAgentForm, m.pendingAgentTarget = form, 1
+	m.Update(&api.Error{Code: api.CodeBadBranch, Message: "branch name is invalid"})
+	if m.over == nil || m.pendingAgentForm != nil {
+		t.Fatalf("overlay = %v, pending form = %v", m.over, m.pendingAgentForm)
+	}
+	view, _, _ := form.View(m.theme, m.cols, m.windowRows())
+	for _, want := range []string{"/project", "feature", "branch name is invalid"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("form view %q does not contain %q", view, want)
+		}
+	}
+}

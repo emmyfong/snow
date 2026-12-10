@@ -134,6 +134,9 @@ func (m *Model) submit() picker.Result {
 	return picker.Accepted
 }
 
+// Refused keeps the form open after the server rejects a launch.
+func (m *Model) Refused(message string) { m.note = message }
+
 // noProfile says how to get an agent profile.
 const noProfile = "No Claude Code profile found. Press Ctrl+b a once, so Snow looks again, or get it: claude.com/claude-code"
 
