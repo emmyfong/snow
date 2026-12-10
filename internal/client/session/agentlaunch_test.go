@@ -112,7 +112,8 @@ func TestAgentLaunchRefusalReopensForm(t *testing.T) {
 	if got := form.Key(tea.Key{Code: tea.KeyEnter}); got != picker.Accepted {
 		t.Fatalf("submit = %v, want accepted", got)
 	}
-	m.pendingAgentForm, m.pendingAgentTarget = form, 1
+	m.pendingAgentForm, m.pendingAgentTarget, m.pendingAgentWindows = form, 1, 1
+	m.Update(&api.AgentList{})
 	m.Update(&api.Error{Code: api.CodeBadBranch, Message: "branch name is invalid"})
 	if m.over == nil || m.pendingAgentForm != nil {
 		t.Fatalf("overlay = %v, pending form = %v", m.over, m.pendingAgentForm)

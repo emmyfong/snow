@@ -64,6 +64,7 @@ type Model struct {
 	profiles             api.ProfileList
 	pendingAgentForm     *agentlaunch.Model
 	pendingAgentTarget   int
+	pendingAgentWindows  int
 	kinds                []api.PaneKindInfo // what the server can open, for a picker
 	sessions             []api.SessionInfo  // the server's last session list
 	agents               []api.AgentInfo    // the server's last agent list
@@ -217,6 +218,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case *api.Layout:
 		m.applyLayout(msg)
+		if m.pendingAgentForm != nil && len(msg.Windows) > m.pendingAgentWindows {
+			m.pendingAgentForm, m.pendingAgentTarget, m.pendingAgentWindows = nil, 0, 0
+		}
 		m.finishShellStartup()
 		m.applyPendingLayout()
 		m.applyPendingWindowLayout(msg)
@@ -286,7 +290,6 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return m.logoutDone(msg)
 	case *api.AgentList:
 		m.setAgents(msg)
-		m.pendingAgentForm, m.pendingAgentTarget = nil, 0
 	case *api.SessionList:
 		m.sessions = msg.Sessions
 		if m.switcher != nil {
@@ -305,7 +308,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if m.pendingAgentForm != nil && (msg.Code == api.CodeBranchExists || msg.Code == api.CodeBadBranch || msg.Code == api.CodeFolderBusy) {
 			m.pendingAgentForm.Refused(msg.Message)
 			form, target := m.pendingAgentForm, m.pendingAgentTarget
-			m.pendingAgentForm, m.pendingAgentTarget = nil, 0
+			m.pendingAgentForm, m.pendingAgentTarget, m.pendingAgentWindows = nil, 0, 0
 			return m.showAgentLaunch(form, target)
 		}
 		if m.windowRuntimePending && msg.Code == api.CodeBadCommand && msg.Message == api.ErrInvalidRuntime.Error() {

@@ -34,6 +34,9 @@ func (m *Model) showAgentLaunch(form *agentlaunch.Model, target int) tea.Cmd {
 		done: func(r picker.Result) tea.Cmd {
 			if r == picker.Accepted {
 				m.pendingAgentForm, m.pendingAgentTarget = form, target
+				if m.layout != nil {
+					m.pendingAgentWindows = len(m.layout.Windows)
+				}
 				m.send(form.Command(target))
 			}
 			return nil
