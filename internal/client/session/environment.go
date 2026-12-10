@@ -23,6 +23,9 @@ func (m *Model) requestWindowRuntimes(pick *newsession.Model) {
 func (m *Model) windowDialogInput(pick *newsession.Model, input func() picker.Result) picker.Result {
 	before := pick.Choice().Profile
 	result := input()
+	if request := pick.NextFolderCompletionRequest(); request != nil {
+		m.send(request)
+	}
 	if result == picker.Open && pick.Choice().Profile != before {
 		m.requestWindowRuntimes(pick)
 	}

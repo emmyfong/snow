@@ -1,6 +1,7 @@
 package newsession
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,7 +17,7 @@ import (
 func TestNewSessionKeyboard(t *testing.T) {
 	m := New("/work/api")
 	for range 2 {
-		if got := m.Key(tea.Key{Code: tea.KeyTab}); got != picker.Open {
+		if got := advanceTab(m); got != picker.Open {
 			t.Fatalf("Tab returned %v, want open", got)
 		}
 	}
@@ -26,7 +27,7 @@ func TestNewSessionKeyboard(t *testing.T) {
 	if got := m.Choice(); got.Layout != api.LayoutPresets[0].Name {
 		t.Fatalf("layout = %q, want %q", got.Layout, api.LayoutPresets[0].Name)
 	}
-	m.Key(tea.Key{Code: tea.KeyTab})
+	advanceTab(m)
 	if got := m.Key(tea.Key{Code: 'x', Text: "x"}); got != picker.Open {
 		t.Fatalf("typing returned %v, want open", got)
 	}
@@ -43,8 +44,8 @@ func TestNewSessionKeyboard(t *testing.T) {
 
 func TestNewSessionMouseParity(t *testing.T) {
 	byKey := New("/work/api")
-	byKey.Key(tea.Key{Code: tea.KeyTab})
-	byKey.Key(tea.Key{Code: tea.KeyTab})
+	advanceTab(byKey)
+	advanceTab(byKey)
 	byKey.Key(tea.Key{Code: tea.KeyDown})
 
 	byMouse := New("/work/api")
@@ -127,6 +128,136 @@ func TestNewSessionHintClicks(t *testing.T) {
 	}
 }
 
+func TestFolderTabCompletes(t *testing.T) {
+	for _, tt := range []struct {
+		name          string
+		folder        string
+		matches       []string
+		wantFolder    string
+		nativePath    bool
+		wantRequest   bool
+		wantMovedNext bool
+	}{
+		{name: "empty moves on", folder: "", wantMovedNext: true},
+		{name: "trailing slash moves on", folder: "/work/", wantMovedNext: true},
+		{name: "trailing backslash moves on", folder: `C:\work\`, wantMovedNext: true},
+		{name: "no match moves on", folder: "/work/z", wantRequest: true, wantMovedNext: true},
+		{name: "one match adds separator", folder: "/work/al", matches: []string{"alpha"}, wantRequest: true, wantFolder: "/work/alpha/", nativePath: true},
+		{name: "common prefix extends", folder: "/work/al", matches: []string{"alpha", "alpine"}, wantRequest: true, wantFolder: "/work/alp", nativePath: true},
+		{name: "multiple matches remain", folder: "/work/a", matches: []string{"a-b", "a_c"}, wantRequest: true, wantFolder: "/work/a"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := New(tt.folder)
+			m.SetEnvironments([]api.Environment{{Label: "This machine", Profile: "host"}, {Label: "WSL Ubuntu", Profile: "Ubuntu", Distro: "Ubuntu"}}, 0)
+			if got := m.Key(tea.Key{Code: tea.KeyTab}); got != picker.Open {
+				t.Fatalf("Tab returned %v, want open", got)
+			}
+			request := m.NextFolderCompletionRequest()
+			if (request != nil) != tt.wantRequest {
+				t.Fatalf("folder request %+v, want request=%v", request, tt.wantRequest)
+			}
+			if request != nil {
+				if request.Text != tt.folder || request.Profile != "host" || request.RequestID == "" {
+					t.Fatalf("folder request %+v", request)
+				}
+				if !m.SetFolderCompletion(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text, Matches: tt.matches}) {
+					t.Fatal("current folder completion was rejected")
+				}
+			}
+			wantFolder := tt.wantFolder
+			if tt.nativePath {
+				wantFolder = filepath.FromSlash(wantFolder)
+			}
+			if tt.wantFolder != "" && m.Choice().Folder != wantFolder {
+				t.Fatalf("folder %q, want %q", m.Choice().Folder, wantFolder)
+			}
+			if tt.name == "multiple matches remain" {
+				before := m.Choice().Folder
+				m.Key(tea.Key{Code: tea.KeyTab})
+				if m.Choice().Folder != before {
+					t.Fatalf("second Tab changed folder %q, want %q", m.Choice().Folder, before)
+				}
+				m.Paste("x")
+				if m.Choice().Folder != before {
+					t.Fatal("second Tab did not move to the next field")
+				}
+				return
+			}
+			before := m.Choice().Folder
+			m.Paste("x")
+			if tt.wantMovedNext && m.Choice().Folder != before {
+				t.Fatalf("Tab left folder focused: %q", m.Choice().Folder)
+			}
+			if !tt.wantMovedNext && m.Choice().Folder == before {
+				t.Fatal("completion moved focus away from the folder")
+			}
+		})
+	}
+}
+
+func TestFolderCompletionUsesSelectedEnvironment(t *testing.T) {
+	m := New("/home/u/al")
+	m.SetEnvironments([]api.Environment{{Label: "This machine", Profile: "host"}, {Label: "WSL Ubuntu", Profile: "Ubuntu", Distro: "Ubuntu"}}, 1)
+	m.Key(tea.Key{Code: tea.KeyTab})
+	request := m.NextFolderCompletionRequest()
+	if request == nil || request.Profile != "Ubuntu" {
+		t.Fatalf("folder request %+v, want WSL profile Ubuntu", request)
+	}
+	if !m.SetFolderCompletion(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text, Matches: []string{"alpha"}}) || m.Choice().Folder != "/home/u/alpha/" {
+		t.Fatalf("WSL completion folder %q", m.Choice().Folder)
+	}
+}
+
+func TestFolderCompletionStaleAnswer(t *testing.T) {
+	m := New("/work/al")
+	m.Key(tea.Key{Code: tea.KeyTab})
+	request := m.NextFolderCompletionRequest()
+	m.Key(tea.Key{Code: 'x', Text: "x"})
+	if m.SetFolderCompletion(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text, Matches: []string{"alpha"}}) {
+		t.Fatal("completion for edited text was accepted")
+	}
+	if got := m.Choice().Folder; got != "/work/alx" {
+		t.Fatalf("stale response changed folder to %q", got)
+	}
+}
+
+func TestFolderShiftTabMovesBackWhileLookupIsPending(t *testing.T) {
+	m := New("/work/al")
+	m.Key(tea.Key{Code: tea.KeyTab})
+	request := m.NextFolderCompletionRequest()
+	m.Key(tea.Key{Code: tea.KeyTab, Mod: tea.ModShift})
+	m.Paste("x")
+	if got := m.Choice().Folder; got != "/work/al" {
+		t.Fatalf("Shift+Tab left folder focused: %q", got)
+	}
+	if m.SetFolderCompletion(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text, Matches: []string{"alpha"}}) {
+		t.Fatal("completion after Shift+Tab was accepted")
+	}
+}
+
+func TestNewSessionMatchesGolden80x24(t *testing.T)  { newSessionMatchesGolden(t, 80, 24) }
+func TestNewSessionMatchesGolden120x40(t *testing.T) { newSessionMatchesGolden(t, 120, 40) }
+
+func newSessionMatchesGolden(t *testing.T, cols, rows int) {
+	m := New("/work/al")
+	m.SetEnvironments([]api.Environment{{Label: "This machine", Profile: "host"}, {Label: "WSL Ubuntu", Profile: "Ubuntu", Distro: "Ubuntu"}}, 1)
+	m.Key(tea.Key{Code: tea.KeyTab})
+	request := m.NextFolderCompletionRequest()
+	if !m.SetFolderCompletion(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text, Matches: []string{"alpha", "alpine"}}) {
+		t.Fatal("folder completion was rejected")
+	}
+	box, _, _ := m.View(theme.Default(), cols, rows)
+	golden.RequireEqual(t, box)
+}
+
+func advanceTab(m *Model) picker.Result {
+	result := m.Key(tea.Key{Code: tea.KeyTab})
+	if request := m.NextFolderCompletionRequest(); request != nil {
+		m.SetFolderCompletion(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text})
+	}
+	return result
+}
+
 func TestNewWindowTitle(t *testing.T) {
 	m := ForWindow("/work/api")
 	box, _, _ := m.View(theme.Default(), 80, 24)
@@ -204,7 +335,7 @@ func TestStartWithShowsClaudeWhenReady(t *testing.T) {
 	if got := ansi.Strip(box); !strings.Contains(got, "Claude Code") || m.startItems()[1].Cols[0] != "Claude Code" {
 		t.Fatalf("ready Claude Code row missing:\n%s", got)
 	}
-	m.Key(tea.Key{Code: tea.KeyTab})
+	advanceTab(m)
 	m.Key(tea.Key{Code: tea.KeyDown})
 	if got := m.Choice(); got.Start != StartClaudeCode || got.Connection != "conn" {
 		t.Fatalf("Claude Code choice = %+v", got)

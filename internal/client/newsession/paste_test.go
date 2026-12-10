@@ -1,7 +1,6 @@
 package newsession
 
 import (
-	tea "charm.land/bubbletea/v2"
 	"fmt"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/emmyfong/snow/internal/client/theme"
@@ -17,7 +16,7 @@ func TestPasteFolderLineBreaks(t *testing.T) {
 				t.Fatalf("folder %q", got)
 			}
 			for range 2 {
-				m.Key(tea.Key{Code: tea.KeyTab})
+				advanceTab(m)
 				m.Paste("ignored\r\ntext")
 				if got := m.Choice().Folder; got != "/work/one 界 two" {
 					t.Fatalf("unfocused folder changed: %q", got)

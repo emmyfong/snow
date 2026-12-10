@@ -71,6 +71,8 @@ const (
 	TypeFileText
 	TypeFileSave
 	TypeFileSaved
+	TypeFolderCompleteRequest
+	TypeFolderCompletion
 )
 
 // Message is any value that can travel in a frame. Only this package's types
@@ -92,6 +94,10 @@ func newMessage(t MsgType) Message {
 		return &FileSave{}
 	case TypeFileSaved:
 		return &FileSaved{}
+	case TypeFolderCompleteRequest:
+		return &FolderCompleteRequest{}
+	case TypeFolderCompletion:
+		return &FolderCompletion{}
 
 	case TypeConversationDelete:
 		return &ConversationDelete{}

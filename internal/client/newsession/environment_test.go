@@ -44,7 +44,7 @@ func TestChoiceCarriesProfile(t *testing.T) {
 func TestEnvironmentRowKeys(t *testing.T) {
 	m := New("/work")
 	m.SetEnvironments(testEnvironments, 0)
-	m.Key(tea.Key{Code: tea.KeyTab})
+	advanceTab(m)
 	m.Key(tea.Key{Code: tea.KeyDown})
 	if m.Choice().Profile != "Ubuntu" {
 		t.Fatal(m.Choice())
@@ -63,7 +63,7 @@ func TestEnvironmentTabOrder(t *testing.T) {
 			fields = 4
 		}
 		for range fields {
-			m.Key(tea.Key{Code: tea.KeyTab})
+			advanceTab(m)
 		}
 		m.Key(tea.Key{Code: 'x', Text: "x"})
 		if m.Choice().Folder != "/workx" {
@@ -81,7 +81,7 @@ func TestNewSessionMouseParityWithEnvironment(t *testing.T) {
 	for _, m := range []*Model{key, mouse} {
 		m.SetEnvironments(testEnvironments, 0)
 	}
-	key.Key(tea.Key{Code: tea.KeyTab})
+	advanceTab(key)
 	key.Key(tea.Key{Code: tea.KeyDown})
 	box, x, y := mouse.View(theme.Default(), 80, 24)
 	lines := strings.Split(ansi.Strip(box), "\n")

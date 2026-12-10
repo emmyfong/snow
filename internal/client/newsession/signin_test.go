@@ -105,7 +105,7 @@ func TestSignInLineMouseParity(t *testing.T) {
 		m.SetRuntimes(nil)
 	}
 	for range 3 {
-		key.Key(tea.Key{Code: tea.KeyTab})
+		advanceTab(key)
 	}
 	key.Key(tea.Key{Code: tea.KeyDown})
 	box, x, y := mouse.View(theme.Default(), 80, 24)
@@ -148,7 +148,7 @@ func TestResetRuntimesHidesLineUntilReply(t *testing.T) {
 		t.Fatal(ansi.Strip(box))
 	}
 	m.SetRuntimes([]api.RuntimeConnection{{ID: "ready", Status: api.RuntimeStatusSignedIn, Ready: true}})
-	m.Key(tea.Key{Code: tea.KeyTab})
+	advanceTab(m)
 	m.Key(tea.Key{Code: tea.KeyDown})
 	m.ResetRuntimes()
 	if m.Choice().Start != StartShell || m.Choice().Connection != "" {

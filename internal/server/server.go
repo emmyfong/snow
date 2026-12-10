@@ -43,6 +43,7 @@ type Server struct {
 	projects     *store.Projects
 	projectSaver *store.ProjectSaver
 	store        *store.Store // where saver writes; nil with it
+	folderReader folderDirectoryReader
 	// startSaved lists the sessions saved when the server started; the
 	// model goroutine takes it over.
 	startSaved []store.Info

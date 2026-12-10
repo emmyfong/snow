@@ -134,6 +134,10 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.dialog.SetEnvironments(msg.Options, msg.Selected)
 			return m.requestDialogRuntimes()
 		}
+	case *api.FolderCompletion:
+		if m.dialog != nil {
+			m.dialog.SetFolderCompletion(msg)
+		}
 	case environmentTimeoutMsg:
 		if m.dialog != nil && m.environmentRequest != "" && msg.id == m.environmentRequest {
 			m.environmentRequest = ""
