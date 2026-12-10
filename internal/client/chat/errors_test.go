@@ -79,6 +79,26 @@ func TestErrorTitleIsNotRepeatedInBody(t *testing.T) {
 	}
 }
 
+func TestErrorBoxNoRepeatAndEmptyMessage(t *testing.T) {
+	m, _ := newChat(110, 30)
+	for code, title := range errorTitles {
+		e := api.ChatError{Code: code, Message: title + ": cause details"}
+		box, o := m.errorBox(&e, false, 110)
+		plain := ansi.Strip(box)
+		if strings.Count(strings.ToLower(plain), strings.ToLower(title)) != 1 || !strings.Contains(plain, "cause details") {
+			t.Errorf("%s repeats its title or loses cause:\n%s", code, plain)
+		}
+		if len(o.Body) == 0 {
+			t.Errorf("%s lost its body", code)
+		}
+	}
+	e := api.ChatError{Code: api.ChatErrNoKey}
+	_, o := m.errorBox(&e, false, 110)
+	if len(o.Body) != 0 {
+		t.Fatalf("empty message rendered body %q", o.Body)
+	}
+}
+
 // TestCutOffTextMarked: the part of a reply that came before a failure
 // stays, marked as cut off.
 func TestCutOffTextMarked(t *testing.T) {

@@ -194,7 +194,7 @@ func (s *conversationState) finishStop(cause error) {
 		event := api.ChatEvent{Kind: api.ChatEventTurnEnded, Turn: s.snapshot.Turn, Reason: api.ChatEndInterrupted}
 		if cause != nil {
 			event.Reason = api.ChatEndFailed
-			event.Error = &api.ChatError{Code: runtimeErrorCode(cause), Message: fmt.Sprintf("Claude run ended: %v", cause)}
+			event.Error = &api.ChatError{Code: runtimeErrorCode(cause), Message: fmt.Sprintf("Claude Code stopped. Cause: %v", cause)}
 			if errors.Is(cause, ErrSignIn) {
 				event.Error.Code, event.Error.Choices = api.ChatErrNoKey, []string{api.ChatChoiceLogin}
 			}

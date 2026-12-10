@@ -80,7 +80,7 @@ func (st *state) deferRuntimeClose(c *client, sess *session, cmd *api.Command) b
 					// Close keeps its final snapshot available after a cleanup failure.
 					// The controller already emitted the detailed runtime failure.
 					current.chatEvent(&api.ChatEvent{Pane: p.pane.id, Agent: p.chat.snap.Agent, Kind: api.ChatEventError,
-						Error: &api.ChatError{Code: api.ChatErrRuntimeStop, Message: fmt.Sprintf("Chat remains open: runtime stop was not confirmed: %v", stopErr)}})
+						Error: &api.ChatError{Code: api.ChatErrRuntimeStop, Message: fmt.Sprintf("Chat remains open. Cause: %v", stopErr)}})
 				}
 				return
 			}
