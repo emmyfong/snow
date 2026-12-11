@@ -312,3 +312,12 @@ func TestSignInRemovedWithConnection(t *testing.T) {
 		t.Fatal("the removed connection kept its check flag")
 	}
 }
+
+func TestRuntimeLogoutReportsExitCode(t *testing.T) {
+	_, r := newSignInServer(t, "logout-error")
+	id := r.create("subscription")
+	got := r.do(api.RuntimeLogout, id, "", "")
+	if got.State != "error" || !strings.Contains(got.Message, "sign-out exited with code 7") {
+		t.Fatalf("logout state %q, message %q", got.State, got.Message)
+	}
+}

@@ -31,16 +31,17 @@ const MaxSkillReviewBytes = MaxFrameSize - 4096
 
 // SkillsState is the whole skills pane, including unavailable telemetry.
 type SkillsState struct {
-	Global     string          `json:"global,omitempty"`
-	Project    string          `json:"project,omitempty"`
-	Connection string          `json:"connection,omitempty"`
-	Scope      string          `json:"scope,omitempty"`
-	Applies    string          `json:"applies,omitempty"`
-	Rows       []SkillRow      `json:"rows,omitempty"`
-	Review     []SkillFileDiff `json:"review,omitempty"`
-	ReviewName string          `json:"review_name,omitempty"`
-	Notice     string          `json:"notice,omitempty"`
-	Loading    bool            `json:"loading,omitempty"`
+	Global      string          `json:"global,omitempty"`
+	Project     string          `json:"project,omitempty"`
+	Connection  string          `json:"connection,omitempty"`
+	Scope       string          `json:"scope,omitempty"`
+	Applies     string          `json:"applies,omitempty"`
+	Rows        []SkillRow      `json:"rows,omitempty"`
+	Review      []SkillFileDiff `json:"review,omitempty"`
+	ReviewName  string          `json:"review_name,omitempty"`
+	NoticeTitle string          `json:"notice_title,omitempty"`
+	Notice      string          `json:"notice,omitempty"`
+	Loading     bool            `json:"loading,omitempty"`
 }
 
 // Kind implements SideState.

@@ -36,6 +36,7 @@ type controlReply struct {
 	Subtype   string          `json:"subtype"`
 	RequestID string          `json:"request_id"`
 	Response  json.RawMessage `json:"response"`
+	Error     string          `json:"error,omitempty"`
 }
 
 // Client correlates control messages while forwarding ordinary runtime events.
@@ -119,7 +120,7 @@ func (c *Client) call(ctx context.Context, request map[string]any) (json.RawMess
 	select {
 	case response := <-reply:
 		if response.Subtype != "success" {
-			return nil, fmt.Errorf("%w: %s", ErrControl, request["subtype"])
+			return nil, controlError(fmt.Sprint(request["subtype"]), response.Error)
 		}
 		var object map[string]json.RawMessage
 		if json.Unmarshal(response.Response, &object) != nil || object == nil {
@@ -131,6 +132,13 @@ func (c *Client) call(ctx context.Context, request map[string]any) (json.RawMess
 	case <-c.done:
 		return nil, errors.Join(ErrClosed, c.err)
 	}
+}
+
+func controlError(operation, reason string) error {
+	if reason == "" {
+		return fmt.Errorf("%w: %s", ErrControl, operation)
+	}
+	return fmt.Errorf("%w: %s: %s", ErrControl, operation, reason)
 }
 
 // Prompt sends the user's original text verbatim through the streaming SDK

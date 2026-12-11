@@ -13,10 +13,10 @@ import (
 
 var (
 	// ErrNotAgent means agent-new named a profile that runs no agent.
-	ErrNotAgent = errors.New("server: the profile runs no agent")
+	ErrNotAgent = errors.New("the profile runs no agent")
 	// ErrFolderBusy means an agent already works in the folder, and no
 	// worktree can be made there because it is not a git repository.
-	ErrFolderBusy = errors.New("server: another agent works in this folder")
+	ErrFolderBusy = errors.New("another agent works in this folder")
 )
 
 // gitWait bounds each git step of an agent launch; a hung WSL folder must
@@ -176,7 +176,7 @@ func (st *state) openAgent(c *client, sess *session, profile, folder string, l l
 	if l.ok {
 		dir = l.dir
 	} else if other := st.agentIn(folder); other != "" {
-		return fmt.Errorf("%w: %s; it is not a git repository, so the agent cannot get its own worktree", ErrFolderBusy, other)
+		return fmt.Errorf("%w: %s; it is not a git repository, so this agent cannot get its own worktree. Close it or choose another folder", ErrFolderBusy, other)
 	}
 	w, err := st.newWindowWith(sess, func(id, cols, rows int) (*pane, error) {
 		return st.srv.startPaneArgs(id, cols, rows, profile, dir, "", l.args)
@@ -205,7 +205,13 @@ func (st *state) agentIn(folder string) string {
 		for _, w := range sess.windows {
 			for _, p := range w.panes {
 				if p.worktree == "" && st.agentKind(p) != "" && p.folder() == folder {
-					return fmt.Sprintf("pane %d in window %d of session %s", p.id, w.index, sess.name)
+					name := "agent"
+					if kind := st.agentKind(p); kind == api.AgentKindClaudeCode {
+						name = "Claude Code agent"
+					} else if kind == api.AgentKindChat {
+						name = "chat agent"
+					}
+					return fmt.Sprintf("%s in window %d (pane %d) of session %s", name, w.index, p.id, sess.name)
 				}
 			}
 		}

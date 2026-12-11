@@ -11,7 +11,7 @@ import (
 
 // ErrNoAuth means an auth request came, but the server was started without
 // ChatOptions.Auth.
-var ErrNoAuth = errors.New("server: auth is not set up")
+var ErrNoAuth = errors.New("auth is not set up")
 
 // authTimeout bounds one login or logout call, which may read the OS key
 // store and the provider's API.

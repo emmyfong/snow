@@ -79,8 +79,8 @@ func TestStatusBarKeepsNotice(t *testing.T) {
 			t.Fatalf("width %d: bar is %d cells", width, w)
 		}
 		got := ansi.Strip(out)
-		if want := ansi.Truncate(notice, max(width-2, 0), "…"); width < 70 && !strings.Contains(got, want) {
-			t.Fatalf("width %d: bar %q lacks the cut notice %q", width, got, want)
+		if want := TruncateMiddle(notice, max(width-2, 0)); width < 70 && !strings.Contains(got, want) {
+			t.Fatalf("width %d: bar %q lacks the middle-cut notice %q", width, got, want)
 		}
 		if width >= 80 && !strings.Contains(got, "Type /mode auto") {
 			t.Fatalf("width %d: bar %q dropped the notice", width, got)
@@ -142,8 +142,11 @@ func TestStatusBarCutsLongMessage(t *testing.T) {
 			t.Fatalf("width %d: bar is %d wide", width, w)
 		}
 		got := ansi.Strip(out)
-		if width >= 12 && (!strings.Contains(got, "Claude") || !strings.Contains(got, "…")) {
-			t.Fatalf("width %d: bar %q, want the start of the message, cut", width, got)
+		if width >= 12 && !strings.Contains(got, "…") {
+			t.Fatalf("width %d: bar %q, want a middle cut", width, got)
+		}
+		if width == 40 && (!strings.Contains(got, "Claude") || !strings.Contains(got, "claude-code")) {
+			t.Fatalf("width %d: bar %q, want the start and end of the message", width, got)
 		}
 	}
 }
@@ -260,7 +263,10 @@ func TestStatusLineKeepsErrors(t *testing.T) {
 		if strings.Contains(ansi.Strip(got), "need you") {
 			t.Fatalf("message lost: %q", got)
 		}
-		if width >= 12 && !strings.Contains(ansi.Strip(got), "no room") {
+		if width >= 12 && width < 80 && (!strings.Contains(ansi.Strip(got), "no") || !strings.Contains(ansi.Strip(got), "split")) {
+			t.Fatalf("long error lost its start or end: %q", got)
+		}
+		if width == 80 && !strings.Contains(ansi.Strip(got), "no room to split") {
 			t.Fatalf("error lost: %q", got)
 		}
 		errorStyle := lipgloss.NewStyle().Foreground(th.ErrorFG).Background(th.Error).Bold(true)

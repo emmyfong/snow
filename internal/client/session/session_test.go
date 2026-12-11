@@ -49,6 +49,18 @@ func attached(t *testing.T, cols, rows int) *Model {
 func TestViewGolden80x24(t *testing.T)  { golden.RequireEqual(t, attached(t, 80, 24).View().Content) }
 func TestViewGolden120x40(t *testing.T) { golden.RequireEqual(t, attached(t, 120, 40).View().Content) }
 
+func TestLongStatusMessageGolden80x24(t *testing.T) {
+	m := attached(t, 80, 24)
+	m.ShowError("Claude Code is not installed in Ubuntu. Install it there: https://claude.com/claude-code")
+	golden.RequireEqual(t, m.View().Content)
+}
+
+func TestLongStatusMessageGolden120x40(t *testing.T) {
+	m := attached(t, 120, 40)
+	m.ShowError("Claude Code is not installed in Ubuntu. Install it there: https://claude.com/claude-code")
+	golden.RequireEqual(t, m.View().Content)
+}
+
 func TestPaneUpdateReplacesOnlySentRows(t *testing.T) {
 	m := attached(t, 80, 24)
 	m.Update(&api.PaneUpdate{Pane: 1, Lines: []api.LineUpdate{{Row: 3, Text: "changed"}}})

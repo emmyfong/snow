@@ -22,6 +22,10 @@ func (m *Model) openAgentLaunch(id int) tea.Cmd {
 	}
 	target := from.ID
 	form := agentlaunch.New(from.Folder, m.profiles.Agents, m.profiles.Roles)
+	return m.showAgentLaunch(form, target)
+}
+
+func (m *Model) showAgentLaunch(form *agentlaunch.Model, target int) tea.Cmd {
 	return m.showOverlay(&overlay{
 		popup: form,
 		key:   form.Key,
@@ -29,6 +33,10 @@ func (m *Model) openAgentLaunch(id int) tea.Cmd {
 		paste: form.Paste,
 		done: func(r picker.Result) tea.Cmd {
 			if r == picker.Accepted {
+				m.pendingAgentForm, m.pendingAgentTarget = form, target
+				if m.layout != nil {
+					m.pendingAgentWindows = len(m.layout.Windows)
+				}
 				m.send(form.Command(target))
 			}
 			return nil

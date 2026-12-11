@@ -273,8 +273,10 @@ func TestSecondAgentSameFolderRefused(t *testing.T) {
 	}
 	c.Send(agentNew(first, "Claude Code", ""))
 	e := nextError(t, c)
-	if e.Code != api.CodeFolderBusy || !strings.Contains(e.Message, ErrFolderBusy.Error()) || !strings.Contains(e.Message, "window 1") {
-		t.Fatalf("got %+v, want the busy folder refused, naming window 1", e)
+	if e.Code != api.CodeFolderBusy || strings.Contains(e.Message, "server:") ||
+		!strings.Contains(e.Message, "Claude Code") || !strings.Contains(e.Message, "window 1") ||
+		!strings.Contains(e.Message, "choose another folder") {
+		t.Fatalf("got %+v, want the busy folder refused with agent and next step", e)
 	}
 }
 
@@ -324,7 +326,7 @@ func TestAgentRemovalKeepsBranch(t *testing.T) {
 		t.Fatal(err)
 	}
 	closeWith(dirty.ID, true)
-	if e := nextError(t, c); e.Code != api.CodeNotice || !strings.Contains(e.Message, "uncommitted changes") {
+	if e := nextError(t, c); e.Code != api.CodeNotice || !strings.HasPrefix(e.Message, "Uncommitted changes") {
 		t.Fatalf("got %+v, want a notice that the worktree was kept", e)
 	}
 	if _, err := os.Stat(dirty.Worktree); err != nil {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/emmyfong/snow/internal/client/agentlaunch"
 	"github.com/emmyfong/snow/internal/client/authpick"
 	"github.com/emmyfong/snow/internal/client/clipboard"
 	"github.com/emmyfong/snow/internal/client/copymode"
@@ -61,6 +62,9 @@ type Model struct {
 	windowRuntimePending bool
 	panes                map[int]*paneState
 	profiles             api.ProfileList
+	pendingAgentForm     *agentlaunch.Model
+	pendingAgentTarget   int
+	pendingAgentWindows  int
 	kinds                []api.PaneKindInfo // what the server can open, for a picker
 	sessions             []api.SessionInfo  // the server's last session list
 	agents               []api.AgentInfo    // the server's last agent list
@@ -214,6 +218,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case *api.Layout:
 		m.applyLayout(msg)
+		if m.pendingAgentForm != nil && len(msg.Windows) > m.pendingAgentWindows {
+			m.pendingAgentForm, m.pendingAgentTarget, m.pendingAgentWindows = nil, 0, 0
+		}
 		m.finishShellStartup()
 		m.applyPendingLayout()
 		m.applyPendingWindowLayout(msg)
@@ -305,6 +312,18 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case *api.Error:
 		if msg.Code == api.CodeNotice {
 			return m.showNotice(msg.Message)
+		}
+		if form := m.pendingAgentForm; form != nil {
+			target := m.pendingAgentTarget
+			m.pendingAgentForm, m.pendingAgentTarget, m.pendingAgentWindows = nil, 0, 0
+			switch msg.Code {
+			case api.CodeBranchExists, api.CodeBadBranch, api.CodeFolderBusy:
+				if m.over != nil {
+					return m.ShowError(msg.Message)
+				}
+				form.Refused(msg.Code, msg.Message)
+				return m.showAgentLaunch(form, target)
+			}
 		}
 		if m.windowRuntimePending && msg.Code == api.CodeBadCommand && msg.Message == api.ErrInvalidRuntime.Error() {
 			m.windowRuntimePending = false

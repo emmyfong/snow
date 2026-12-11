@@ -63,6 +63,13 @@ func TestControlRequestsAndPermissions(t *testing.T) {
 	}
 }
 
+func TestControlRefusalKeepsRuntimeReason(t *testing.T) {
+	err := controlError(controlInterrupt, "conversation is already complete")
+	if !errors.Is(err, ErrControl) || !strings.Contains(err.Error(), "interrupt") || !strings.Contains(err.Error(), "already complete") {
+		t.Fatalf("control refusal = %v, want typed error with runtime reason", err)
+	}
+}
+
 func TestControlRejectsReusedPermissionIdentity(t *testing.T) {
 	c := NewClient(startTestStream(t, "reuse-control"))
 	t.Cleanup(func() { _ = c.Stop() })

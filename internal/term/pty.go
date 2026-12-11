@@ -2,7 +2,10 @@ package term
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"runtime"
@@ -16,6 +19,14 @@ type PTY interface {
 	Resize(cols, rows int) error
 	// Wait blocks until the program exits. Canceling ctx kills the program.
 	Wait(ctx context.Context) error
+}
+
+func startError(path string, err error) error {
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		err = pathErr.Err
+	}
+	return fmt.Errorf("start %s: %w", path, err)
 }
 
 // paneTerm is the terminal type every pane presents: vt emulates xterm.

@@ -154,9 +154,7 @@ func (m *Model) layout(th theme.Theme, cols, rows int) (layout, bool) {
 	}
 	if m.note != "" {
 		body = append(body, "")
-		for _, line := range wrapText(m.note, inner) {
-			add(lipgloss.NewStyle().Foreground(th.Error).Render(line))
-		}
+		add(lipgloss.NewStyle().Foreground(th.Error).Render(ui.TruncateMiddle(m.note, inner)))
 	}
 	body = append(body, "")
 	add(ui.KeyHints(th, hints, inner))

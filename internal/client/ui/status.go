@@ -159,7 +159,7 @@ func layoutStatus(th theme.Theme, o StatusOptions) statusLayout {
 		// Too wide even alone: cut it, and give it the whole bar but the
 		// divider and the mode text's gap.
 		available := max(width-divider-ansi.StringWidth(sep), 0)
-		right = ansi.Truncate(" "+ansi.Truncate(shown, max(available-2, 0), "…")+" ", available, "")
+		right = ansi.Truncate(" "+TruncateMiddle(shown, max(available-2, 0))+" ", available, "")
 		leftMax = max(width-ansi.StringWidth(right)-divider-ansi.StringWidth(sep), 0)
 	default:
 		// Too wide for Right too: drop it, and the hint with it.

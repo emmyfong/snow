@@ -15,12 +15,12 @@ import (
 
 var (
 	// ErrUnknownRole means agent-new named a role the server does not have.
-	ErrUnknownRole = errors.New("server: unknown role")
+	ErrUnknownRole = errors.New("unknown role")
 	// ErrRoleMode means a role asks for a permission mode Snow refuses.
-	ErrRoleMode = errors.New("server: role permission mode refused")
+	ErrRoleMode = errors.New("role permission mode refused")
 	// ErrRoleFolder means the role instructions folder has no path inside
 	// WSL, such as a network folder, so claude there cannot read it.
-	ErrRoleFolder = errors.New("server: role folder cannot be read from WSL")
+	ErrRoleFolder = errors.New("role folder cannot be read from WSL")
 )
 
 // Role is an agent role from config.toml. Name is its table name, which
@@ -90,7 +90,7 @@ func (s *Server) roleArgs(r Role, distro string) ([]string, error) {
 	}
 	dir := s.opts.RolesDir
 	if dir == "" {
-		return nil, errors.New("server: no folder for role instructions")
+		return nil, errors.New("no folder for role instructions")
 	}
 	path, err := writeRoleFile(dir, r)
 	if err != nil {

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/emmyfong/snow/internal/provider"
@@ -46,7 +47,11 @@ type Failure struct {
 // saveFailure describes a write to the conversation file that failed.
 // Retrying may work once the disk has room or the file is reachable again.
 func saveFailure(err error) *Failure {
-	return &Failure{Kind: FailSave, Message: err.Error(), Choices: []Choice{ChoiceRetry}}
+	message := err.Error()
+	for _, prefix := range []string{"save conversation: ", "save: "} {
+		message = strings.TrimPrefix(message, prefix)
+	}
+	return &Failure{Kind: FailSave, Message: message, Choices: []Choice{ChoiceRetry}}
 }
 
 // failure describes a provider error for the user, with what the user can
@@ -56,6 +61,11 @@ func failure(err error) *Failure {
 	var pe *provider.Error
 	if !errors.As(err, &pe) {
 		return f
+	}
+	if pe.Err == nil {
+		f.Message = ""
+	} else {
+		f.Message = pe.Err.Error()
 	}
 	switch pe.Kind {
 	case provider.KindBadKey:

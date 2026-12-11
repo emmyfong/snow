@@ -138,7 +138,7 @@ func (st *state) apply(sess *session, cmd *api.Command) error {
 		}
 		if cmd.Args[api.ArgHostShell] == "true" {
 			if st.srv.launch.shell == nil {
-				return errors.New("server: host shell selection is unavailable with custom profiles")
+				return errors.New("host shell selection is unavailable with custom profiles")
 			}
 			host, ok := st.srv.launch.shell(profile)
 			if !ok {

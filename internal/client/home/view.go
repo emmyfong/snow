@@ -181,8 +181,8 @@ func center(s string, width int) string {
 const maxNotes = 3
 
 // noteLines are the server's hint, then its notes on saved sessions, shown
-// under the sessions: files it could not read, or saving that fails. A long path keeps its end, where the file name
-// is.
+// under the sessions. A long note keeps its start and end, where its reason
+// and moved path appear.
 func (m *Model) noteLines() []string {
 	if m.themePick != nil || m.commanding() || (len(m.notes) == 0 && m.hint == "") {
 		return nil
@@ -200,9 +200,7 @@ func (m *Model) noteLines() []string {
 		} else if i >= maxNotes {
 			break
 		}
-		if ansi.StringWidth(note) > width {
-			note = "…" + ansi.TruncateLeft(note, ansi.StringWidth(note)-width+1, "")
-		}
+		note = ui.TruncateMiddle(note, width)
 		out = append(out, style.Render(note))
 		if i+1 == maxNotes {
 			break

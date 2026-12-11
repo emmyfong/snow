@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/emmyfong/snow/internal/term"
 	"github.com/emmyfong/snow/pkg/api"
@@ -37,7 +38,17 @@ func (s *Server) reply(c *client, m api.Message) {
 
 // refuse answers a history request that cannot be served.
 func (s *Server) refuse(c *client, code string, err error) {
-	s.reply(c, &api.Error{Code: code, Message: err.Error()})
+	s.reply(c, &api.Error{Code: code, Message: refusalMessage(err)})
+}
+
+func refusalMessage(err error) string {
+	text := strings.TrimPrefix(err.Error(), "server: ")
+	first, rest, ok := strings.Cut(text, ": ")
+	prefix := first + ": "
+	if ok && len(rest) >= len(prefix) && strings.EqualFold(rest[:len(prefix)], prefix) {
+		text = first + ": " + rest[len(prefix):]
+	}
+	return text
 }
 
 // scrollback answers a ScrollbackRequest with a page of the pane's history.

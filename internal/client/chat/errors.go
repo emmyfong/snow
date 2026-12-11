@@ -104,10 +104,16 @@ func (m *Model) errorBox(e *api.ChatError, live bool, width int) (string, ui.Cho
 	if !ok {
 		title = "Turn failed"
 	}
+	message := e.Message
+	if len(message) >= len(title)+2 && strings.EqualFold(message[:len(title)], title) && message[len(title):len(title)+2] == ": " {
+		message = message[len(title)+2:]
+	}
 	muted := lipgloss.NewStyle().Foreground(m.th.Muted)
 	var body []string
-	for _, l := range strings.Split(ansi.Wrap(ui.PlainLine(e.Message), max(width-4, 1), ""), "\n") {
-		body = append(body, " "+l)
+	if message != "" {
+		for _, l := range strings.Split(ansi.Wrap(ui.PlainLine(message), max(width-4, 1), ""), "\n") {
+			body = append(body, " "+l)
+		}
 	}
 	if e.RetryAfter > 0 {
 		body = append(body, " "+fmt.Sprintf("The provider asks to wait %s before a retry.", elapsed(seconds(e.RetryAfter))))

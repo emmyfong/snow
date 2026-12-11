@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/internal/client/ui"
+	"github.com/emmyfong/snow/pkg/api"
 )
 
 func TestSkillsPaneNoticeDetails(t *testing.T) {
@@ -50,6 +51,23 @@ func TestSkillsPaneNoticeDetails(t *testing.T) {
 	}
 }
 
+func TestSkillsNoticeTitleAndOldServer(t *testing.T) {
+	for _, tt := range []struct{ title, want string }{{"Skill update failed", "Skill update failed"}, {"", "Notice"}} {
+		m := New(7, theme.Default())
+		m.SetSize(80, 24)
+		m.SetState(api.SkillsState{NoticeTitle: tt.title, Notice: "permission denied"})
+		if got := ansi.Strip(m.noticeOptions().Title); got != tt.want {
+			t.Fatalf("title = %q, want %q", got, tt.want)
+		}
+		if !strings.Contains(ansi.Strip(strings.Join(m.noticeOptions().Body, " ")), "permission denied") {
+			t.Fatal("notice cause is missing")
+		}
+		if strings.Contains(strings.ToLower(ansi.Strip(strings.Join(m.noticeOptions().Body, " "))), strings.ToLower(tt.want)) {
+			t.Fatalf("notice body repeats title %q", tt.want)
+		}
+	}
+}
+
 func TestSkillsPaneNoticeGolden(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {120, 40}} {
 		for _, details := range []bool{false, true} {
@@ -57,6 +75,7 @@ func TestSkillsPaneNoticeGolden(t *testing.T) {
 				m := New(7, theme.Default())
 				m.SetSize(size[0], size[1])
 				st := sample()
+				st.NoticeTitle = "Skill replaced"
 				st.Notice = "Backup: /home/u/.snow/skill-backups/review-20261202T183000Z; Recovery original: /work/snow/.claude/skills/.review-recovery-123456789"
 				m.SetState(st)
 				if details {

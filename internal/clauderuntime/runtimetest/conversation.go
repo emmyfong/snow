@@ -131,6 +131,10 @@ func Conversation(mode string) {
 				p.Write(map[string]any{"type": "control_response", "response": map[string]string{"subtype": "invalid", "request_id": "bad"}})
 				continue
 			}
+			if mode == "conversation-result-error" {
+				p.Write(map[string]any{"type": "result", "is_error": true, "subtype": "error_max_turns"})
+				continue
+			}
 			session := "backend-session"
 			if mode == "conversation-session-switch" && turn == 2 {
 				session = "other-session"

@@ -17,9 +17,9 @@ import (
 
 // Server errors. Callers match them with errors.Is.
 var (
-	ErrNoSession     = errors.New("server: no such session")
-	ErrSessionExists = errors.New("server: session already exists")
-	ErrClosed        = errors.New("server: closed")
+	ErrNoSession     = errors.New("no such session")
+	ErrSessionExists = errors.New("session already exists")
+	ErrClosed        = errors.New("closed")
 )
 
 // Server holds sessions. Create one with New and stop it with Close.

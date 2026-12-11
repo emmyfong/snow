@@ -35,7 +35,7 @@ func skillWorkerFixture(t *testing.T) (*skillsWorker, string) {
 func TestUpdateActions(t *testing.T) {
 	w, file := skillWorkerFixture(t)
 	st := w.run(skillJob{action: "replace", name: "demo"})
-	if !strings.Contains(st.Notice, "review") {
+	if st.NoticeTitle != "Skill update failed" || !strings.Contains(st.Notice, "review") {
 		t.Fatal("replace without review accepted")
 	}
 	st = w.run(skillJob{action: "review", name: "demo"})
@@ -43,7 +43,7 @@ func TestUpdateActions(t *testing.T) {
 		t.Fatalf("review %+v", st)
 	}
 	st = w.run(skillJob{action: "replace", name: "demo"})
-	if !strings.Contains(st.Notice, "Backup:") {
+	if st.NoticeTitle != "Skill replaced" || !strings.Contains(st.Notice, "Backup:") {
 		t.Fatalf("replace %+v", st)
 	}
 	data, err := os.ReadFile(file)

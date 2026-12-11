@@ -82,11 +82,13 @@ func (w *skillsWorker) run(job skillJob) api.SkillsState {
 		err = fmt.Errorf("review is unavailable: %w", validationErr)
 	}
 	if err != nil {
+		st.NoticeTitle = "Skill update failed"
 		st.Notice = err.Error()
 		if notice != "" {
 			st.Notice += "; " + notice
 		}
 	} else if notice != "" {
+		st.NoticeTitle = "Skill replaced"
 		st.Notice = notice
 	}
 	return st

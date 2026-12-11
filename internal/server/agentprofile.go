@@ -17,7 +17,7 @@ import (
 
 // ErrNoSecret means an agent profile needs a secret that is not saved, or
 // cannot be read. The error names the secret, never its value.
-var ErrNoSecret = errors.New("server: secret not available")
+var ErrNoSecret = errors.New("secret not available")
 
 // SecretSource reads a saved secret by name, such as the token of a
 // gateway. credential.Store satisfies it. A read may wait on the OS key
