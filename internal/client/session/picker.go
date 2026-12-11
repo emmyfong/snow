@@ -7,8 +7,8 @@ import (
 	"github.com/emmyfong/snow/pkg/api"
 )
 
-// openPicker asks which profile cmd should start. Every split and new
-// window opens it; the focused pane's profile and folder are the defaults.
+// openPicker asks which profile cmd should start. Splits open it, with the
+// focused pane's profile and folder as defaults.
 func (m *Model) openPicker(title string, cmd api.Command) {
 	p := m.focused()
 	if p == nil {

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,6 +13,17 @@ import (
 	"github.com/emmyfong/snow/internal/client/ui"
 	"github.com/emmyfong/snow/pkg/api"
 )
+
+func completeWindowFolderTab(t *testing.T, m *Model, r *recorder) {
+	t.Helper()
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+	for i := len(r.sent) - 1; i >= 0; i-- {
+		if request, ok := r.sent[i].(*api.FolderCompleteRequest); ok {
+			m.Update(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text})
+			return
+		}
+	}
+}
 
 func TestOpenNewWindowDialog(t *testing.T) {
 	m, r := pickerScreen(t, 80, 24)
@@ -29,14 +41,30 @@ func TestOpenNewWindowDialog(t *testing.T) {
 	if got := pick.Choice().Folder; got != "/src" {
 		t.Fatalf("dialog folder = %q, want focused pane folder /src", got)
 	}
+	box, _, _ := pick.View(theme.Default(), 80, 24)
+	if got := ansi.Strip(box); !strings.Contains(got, "New window") || strings.Contains(got, "New session") {
+		t.Fatalf("new-window dialog title incorrect:\n%s", got)
+	}
 	for range 2 {
-		m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+		completeWindowFolderTab(t, m, r)
 	}
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
 	cmd := lastCommand(t, r)
 	if m.over != nil || cmd.Op != api.OpNewWindow || cmd.Args[api.ArgFolder] != "/src" || cmd.Args[api.ArgHostShell] != "true" {
 		t.Fatalf("accept: overlay %v, command %+v; want new window in /src", m.over != nil, cmd)
+	}
+}
+
+func TestNewWindowKeyOpensDialog(t *testing.T) {
+	m, _ := newPrefixScreen(t)
+	m.Update(ctrlB)
+	m.Update(press('c', 0, "c"))
+	if m.over == nil {
+		t.Fatal("Ctrl+b c opened no dialog")
+	}
+	if _, ok := m.over.popup.(*newsession.Model); !ok || m.picker != nil {
+		t.Fatalf("Ctrl+b c opened dialog=%v picker=%v; want new-window dialog", m.over != nil, m.picker != nil)
 	}
 }
 
@@ -62,7 +90,7 @@ func TestNewWindowLayout(t *testing.T) {
 	m, r := pickerScreen(t, 80, 24)
 	m.openNewWindow()
 	for range 2 {
-		m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+		completeWindowFolderTab(t, m, r)
 	}
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
@@ -89,7 +117,7 @@ func TestLateWindowReadinessRefusalKeepsChosenLayout(t *testing.T) {
 	m, r := pickerScreen(t, 80, 24)
 	m.openNewWindow()
 	for range 2 {
-		m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+		completeWindowFolderTab(t, m, r)
 	}
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
@@ -115,8 +143,8 @@ func TestFailedNewWindowDoesNotReuseChoices(t *testing.T) {
 	m, r := pickerScreen(t, 80, 24)
 	m.openNewWindow()
 	m.Update(&api.RuntimeConnections{Pane: 0, Agent: api.AgentClaude, RequestID: m.windowRuntimeRequest})
-	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
-	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+	completeWindowFolderTab(t, m, r)
+	completeWindowFolderTab(t, m, r)
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
 	if m.newPreset == "" || !m.newWindowPending {
@@ -159,7 +187,7 @@ func TestNewWindowClaudeUsesReadyConnection(t *testing.T) {
 	m.openNewWindow()
 	m.Update(&api.RuntimeConnections{Pane: 0, Agent: api.AgentClaude, RequestID: m.windowRuntimeRequest,
 		Connections: []api.RuntimeConnection{{ID: "ready", Status: api.RuntimeStatusSignedIn, Ready: true}}})
-	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+	completeWindowFolderTab(t, m, r)
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
 	command := lastCommand(t, r)
@@ -416,6 +444,24 @@ func TestOpenNewWindowSendsProfile(t *testing.T) {
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
 	if cmd := lastCommand(t, r); cmd.Args[api.ArgProfile] != "Ubuntu" || cmd.Args[api.ArgCheckFolder] != "true" {
 		t.Fatal(cmd)
+	}
+}
+
+func TestWindowFolderCompletionRequestAndReply(t *testing.T) {
+	m, r := pickerScreen(t, 80, 24)
+	m.openNewWindow()
+	pick := m.over.popup.(*newsession.Model)
+	if got := pick.Choice().Folder; got != "/src" {
+		t.Fatalf("initial folder %q", got)
+	}
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+	request, ok := r.sent[len(r.sent)-1].(*api.FolderCompleteRequest)
+	if !ok || request.Text != "/src" {
+		t.Fatalf("folder lookup request %#v", r.sent[len(r.sent)-1])
+	}
+	m.Update(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text, Matches: []string{"src"}})
+	if got := pick.Choice().Folder; got != filepath.FromSlash("/src/") {
+		t.Fatalf("completed window folder %q", got)
 	}
 }
 

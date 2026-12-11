@@ -34,10 +34,7 @@ func buildHandlers() map[string]handler {
 			m.openPicker("Split down", api.Command{Op: api.OpSplit, Args: map[string]string{api.ArgDir: api.DirDown}})
 			return nil
 		},
-		"new-window": func(m *Model, _ tea.Key) tea.Cmd {
-			m.openPicker("New window", api.Command{Op: api.OpNewWindow, Args: map[string]string{}})
-			return nil
-		},
+		"new-window":     func(m *Model, _ tea.Key) tea.Cmd { return m.openNewWindow() },
 		"next-window":    func(m *Model, _ tea.Key) tea.Cmd { m.send(&api.Command{Op: api.OpNextWindow}); return nil },
 		"prev-window":    func(m *Model, _ tea.Key) tea.Cmd { m.send(&api.Command{Op: api.OpPrevWindow}); return nil },
 		"rename-window":  func(m *Model, _ tea.Key) tea.Cmd { m.startRename(); return nil },
@@ -117,10 +114,10 @@ func (m *Model) openNewWindow() tea.Cmd {
 	if p := m.focused(); p != nil {
 		folder, profile = p.Folder, p.Profile
 	}
-	pick := newsession.New(folder)
+	pick := newsession.ForWindow(folder)
 	pick.SetSize(m.cols, m.windowRows())
 	if box, _, _ := pick.View(m.theme, m.cols, m.windowRows()); box == "" {
-		return m.ShowError("Window too small for the new-session dialog")
+		return m.ShowError("Window too small for the new-window dialog")
 	}
 	m.windowRuntimeSeq++
 	m.windowRuntimeRequest = "new-window-claude-" + strconv.FormatUint(m.windowRuntimeSeq, 10)

@@ -176,12 +176,12 @@ func TestEscapePrefixOverAPopup(t *testing.T) {
 	m, _ := withConfig(t, cfg)
 	m.Update(press(tea.KeyEscape, 0, ""))
 	m.Update(press('c', 0, "c"))
-	if m.picker == nil {
-		t.Fatal("Escape c did not open the new window picker")
+	if m.over == nil {
+		t.Fatal("Escape c did not open the new-window dialog")
 	}
 	m.Update(press(tea.KeyEscape, 0, ""))
 	if m.modal() || !m.prefixed {
-		t.Fatalf("Escape over the picker: modal %v, prefixed %v", m.modal(), m.prefixed)
+		t.Fatalf("Escape over the dialog: modal %v, prefixed %v", m.modal(), m.prefixed)
 	}
 }
 

@@ -141,6 +141,8 @@ func (s *Server) read(c *client) {
 			s.chatInput(c, m)
 		case *api.EnvironmentListRequest:
 			s.environmentList(c, m)
+		case *api.FolderCompleteRequest:
+			s.folderComplete(c, m)
 		case *api.RuntimeRequest:
 			s.runtimeRequest(c, m)
 		case *api.ModelListRequest:

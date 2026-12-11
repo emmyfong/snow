@@ -1,6 +1,7 @@
 package home
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -71,6 +72,36 @@ func TestHomeReceivesClaudeReadiness(t *testing.T) {
 	box, _, _ := m.dialog.View(m.theme, 80, 24)
 	if !strings.Contains(ansi.Strip(box), "Claude Code") {
 		t.Fatalf("home did not pass ready connection to the dialog:\n%s", ansi.Strip(box))
+	}
+}
+
+func TestHomeFolderCompletionRequestAndReply(t *testing.T) {
+	m := screen(80, 24)
+	m.SetFolder("/work/al")
+	m.openNewSession()
+	cmd := m.Update(press(tea.KeyTab))
+	msg := cmd()
+	sent, found := msg.(SendMsg)
+	if !found {
+		if batch, batched := msg.(tea.BatchMsg); batched {
+			for _, command := range batch {
+				if candidate, candidateFound := command().(SendMsg); candidateFound {
+					sent, found = candidate, true
+					break
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("folder lookup command = %T", msg)
+	}
+	request, ok := sent.Msg.(*api.FolderCompleteRequest)
+	if !ok || request.Text != "/work/al" {
+		t.Fatalf("folder lookup request %+v", sent.Msg)
+	}
+	m.Update(&api.FolderCompletion{RequestID: request.RequestID, Text: request.Text, Matches: []string{"alpha"}})
+	if got := m.dialog.Choice().Folder; got != filepath.FromSlash("/work/alpha/") {
+		t.Fatalf("completed folder %q", got)
 	}
 }
 
@@ -195,7 +226,9 @@ func TestNewSessionSendsEnvironmentList(t *testing.T) {
 		t.Fatal("stale ready connection accepted")
 	}
 	m.Update(&api.RuntimeConnections{Agent: api.AgentClaude, RequestID: req.RequestID, Connections: []api.RuntimeConnection{{ID: "current", Status: api.RuntimeStatusSignedIn, Ready: true}}})
-	m.Update(press(tea.KeyTab))
+	cmd = m.Update(press(tea.KeyTab))
+	folderRequest := cmd().(SendMsg).Msg.(*api.FolderCompleteRequest)
+	m.Update(&api.FolderCompletion{RequestID: folderRequest.RequestID, Text: folderRequest.Text})
 	cmd = m.Update(press(tea.KeyUp))
 	if req := cmd().(SendMsg).Msg.(*api.RuntimeRequest); req.Profile != "host" {
 		t.Fatal(req)

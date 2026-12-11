@@ -24,6 +24,9 @@ func (m *Model) requestDialogRuntimes() tea.Cmd {
 func (m *Model) dialogInput(input func() picker.Result) tea.Cmd {
 	before := m.dialog.Choice().Profile
 	result := input()
+	if request := m.dialog.NextFolderCompletionRequest(); request != nil {
+		return tea.Batch(sendCmd(request), m.dialogResult(result))
+	}
 	if result == picker.Open && m.dialog.Choice().Profile != before {
 		return m.requestDialogRuntimes()
 	}

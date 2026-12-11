@@ -258,6 +258,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 				m.requestWindowRuntimes(pick)
 			}
 		}
+	case *api.FolderCompletion:
+		if m.over != nil {
+			if pick, ok := m.over.popup.(*newsession.Model); ok {
+				pick.SetFolderCompletion(msg)
+			}
+		}
 	case windowEnvironmentTimeoutMsg:
 		if msg.id == m.windowEnvironmentRequest && m.windowEnvironmentRequest != "" && m.over != nil {
 			if pick, ok := m.over.popup.(*newsession.Model); ok {

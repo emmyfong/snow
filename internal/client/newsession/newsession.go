@@ -3,17 +3,24 @@
 package newsession
 
 import (
+	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/emmyfong/snow/internal/client/keys"
 	"github.com/emmyfong/snow/internal/client/picker"
 	"github.com/emmyfong/snow/internal/client/runtimepick"
 	"github.com/emmyfong/snow/internal/client/theme"
 	"github.com/emmyfong/snow/internal/client/ui"
+	"github.com/emmyfong/snow/internal/pathmatch"
 	"github.com/emmyfong/snow/pkg/api"
 )
+
+var folderRequestSeq atomic.Uint64
 
 const (
 	maxDialogWidth = 88
@@ -46,7 +53,7 @@ const (
 	layoutField
 )
 
-var hints = []ui.Hint{{Key: "Tab", Desc: "next row"}, {Key: "Enter", Desc: "start"}, {Key: "Esc", Desc: "cancel"}}
+var hints = []ui.Hint{{Key: "Enter", Desc: "start"}, {Key: "Esc", Desc: "cancel"}, {Key: "Tab", Desc: "next row"}}
 
 var layoutRows = func() []ui.ListItem {
 	rows := []ui.ListItem{{Cols: []string{"No layout"}}}
@@ -68,21 +75,31 @@ type Choice struct {
 
 // Model is one open new-session dialog.
 type Model struct {
-	folder            string
-	start             int
-	layout            int
-	focus             field
-	runtimes          []api.RuntimeConnection
-	runtimesKnown     bool
-	cols              int
-	rows              int
-	envs              []api.Environment
-	envSel            int
-	environmentNotice string
+	title                  string
+	folder                 string
+	start                  int
+	layout                 int
+	focus                  field
+	runtimes               []api.RuntimeConnection
+	runtimesKnown          bool
+	cols                   int
+	rows                   int
+	envs                   []api.Environment
+	envSel                 int
+	environmentNotice      string
+	folderPending          *api.FolderCompleteRequest
+	folderPendingDistro    string
+	folderRequestSent      bool
+	folderMatches          []string
+	folderMatchesText      string
+	folderMatchesExhausted bool
 }
 
-// New opens the dialog with folder prefilled.
-func New(folder string) *Model { return &Model{folder: folder} }
+// New opens the dialog with folder prefilled to create a session.
+func New(folder string) *Model { return &Model{title: "New session", folder: folder} }
+
+// ForWindow opens the dialog for a new window in the current session.
+func ForWindow(folder string) *Model { return &Model{title: "New window", folder: folder} }
 
 // Key handles a key press in the dialog.
 func (m *Model) Key(k tea.Key) picker.Result {
@@ -92,9 +109,31 @@ func (m *Model) Key(k tea.Key) picker.Result {
 	case k.Code == tea.KeyEnter:
 		return picker.Accepted
 	case k.Code == tea.KeyTab && k.Mod.Contains(tea.ModShift):
+		m.clearFolderCompletion()
 		m.moveField(-1)
 		return picker.Open
 	case k.Code == tea.KeyTab:
+		if m.focus == folderField {
+			if m.folder == "" || strings.HasSuffix(m.folder, "/") || strings.HasSuffix(m.folder, `\`) {
+				m.clearFolderCompletion()
+				m.moveField(1)
+				return picker.Open
+			}
+			if m.folderMatchesText == m.folder && m.folderMatchesExhausted {
+				m.clearFolderCompletion()
+				m.moveField(1)
+				return picker.Open
+			}
+			id := "new-session-folder-" + strconv.FormatUint(folderRequestSeq.Add(1), 10)
+			environment := m.environment()
+			m.folderPending = &api.FolderCompleteRequest{RequestID: id, Profile: environment.Profile, Text: m.folder}
+			m.folderPendingDistro = environment.Distro
+			m.folderRequestSent = false
+			m.folderMatches = nil
+			m.folderMatchesText = ""
+			m.folderMatchesExhausted = false
+			return picker.Open
+		}
 		m.moveField(1)
 		return picker.Open
 	case k.Code == tea.KeyUp || k.Code == tea.KeyDown:
@@ -104,7 +143,7 @@ func (m *Model) Key(k tea.Key) picker.Result {
 		}
 		switch m.focus {
 		case envField:
-			m.envSel = picker.Move(m.envSel, delta, len(m.envs))
+			m.selectEnvironment(picker.Move(m.envSel, delta, len(m.envs)))
 		case startField:
 			m.start = picker.Move(m.start, delta, len(m.startItems()))
 		case layoutField:
@@ -114,7 +153,7 @@ func (m *Model) Key(k tea.Key) picker.Result {
 	default:
 		if m.focus == folderField {
 			if folder, ok := keys.Edit(m.folder, k); ok {
-				m.folder = folder
+				m.setFolder(folder)
 			}
 		}
 		return picker.Open
@@ -125,8 +164,81 @@ func (m *Model) Key(k tea.Key) picker.Result {
 // breaks become spaces so the folder stays on one line.
 func (m *Model) Paste(text string) {
 	if m.focus == folderField {
-		m.folder += ui.PasteLine(text)
+		m.setFolder(m.folder + ui.PasteLine(text))
 	}
+}
+
+// NextFolderCompletionRequest returns the next unsent folder lookup.
+func (m *Model) NextFolderCompletionRequest() *api.FolderCompleteRequest {
+	if m.folderPending == nil || m.folderRequestSent {
+		return nil
+	}
+	m.folderRequestSent = true
+	request := *m.folderPending
+	return &request
+}
+
+// SetFolderCompletion applies a reply only while its request and folder text remain current.
+func (m *Model) SetFolderCompletion(reply *api.FolderCompletion) bool {
+	if reply == nil || m.folderPending == nil || m.focus != folderField || reply.RequestID != m.folderPending.RequestID || reply.Text != m.folderPending.Text || m.folder != reply.Text {
+		return false
+	}
+	profile, text := m.environment(), m.folder
+	if profile.Profile != m.folderPending.Profile || profile.Distro != m.folderPendingDistro {
+		m.clearFolderCompletion()
+		return false
+	}
+	m.folderPending, m.folderRequestSent = nil, false
+	if reply.Err != "" || len(reply.Matches) == 0 {
+		m.clearFolderCompletion()
+		m.moveField(1)
+		return true
+	}
+	sep := string(filepath.Separator)
+	if profile.Distro != "" {
+		sep = "/"
+	}
+	parent, leaf := splitFolder(text)
+	if filepath.Separator == '\\' && profile.Distro == "" {
+		parent = strings.ReplaceAll(parent, "/", `\`)
+	}
+	if len(reply.Matches) == 1 {
+		m.setFolder(parent + reply.Matches[0] + sep)
+		return true
+	}
+	common := pathmatch.CommonPrefix(reply.Matches, profile.Distro)
+	commonRunes := len([]rune(common))
+	leafRunes := len([]rune(leaf))
+	if commonRunes > leafRunes {
+		m.setFolder(parent + common)
+	}
+	m.folderMatches = append([]string(nil), reply.Matches...)
+	m.folderMatchesText = m.folder
+	m.folderMatchesExhausted = commonRunes <= leafRunes
+	return true
+}
+
+func splitFolder(text string) (string, string) {
+	i := strings.LastIndexAny(text, `/\\`)
+	if i < 0 {
+		return "", text
+	}
+	return text[:i+1], text[i+1:]
+}
+
+func (m *Model) setFolder(folder string) {
+	if folder == m.folder {
+		return
+	}
+	m.folder = folder
+	m.clearFolderCompletion()
+}
+
+func (m *Model) clearFolderCompletion() {
+	m.folderPending, m.folderMatches, m.folderMatchesText = nil, nil, ""
+	m.folderPendingDistro = ""
+	m.folderRequestSent = false
+	m.folderMatchesExhausted = false
 }
 
 // Click handles a mouse click on a screen of cols by rows cells.
@@ -147,7 +259,7 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 	case len(m.envs) > 1 && row >= 3 && row < m.startLabelRow()-1:
 		m.focus = envField
 		if selected := row - 4; selected >= 0 && selected < len(m.envs) {
-			m.envSel = selected
+			m.selectEnvironment(selected)
 		}
 	case row == m.startLabelRow():
 		m.focus = startField
@@ -165,11 +277,11 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 			}
 			switch span.Index {
 			case 0:
-				m.moveField(1)
-			case 1:
 				return picker.Accepted
-			case 2:
+			case 1:
 				return picker.Cancelled
+			case 2:
+				m.moveField(1)
 			}
 		}
 	}
@@ -208,7 +320,13 @@ func (m *Model) view(th theme.Theme, cols, rows int) (box string, x, y int) {
 	if m.environmentNotice != "" {
 		body = append(body, lipgloss.NewStyle().Foreground(th.Muted).Render(m.environmentNotice))
 	} else {
-		body = append(body, "")
+		matches := ""
+		if m.folderMatchesText == m.folder && len(m.folderMatches) > 0 {
+			matches = strings.Join(m.folderMatches, "  ")
+			matches = ansi.Truncate(" "+matches, max(inner-1, 0), clipMark)
+			matches = lipgloss.NewStyle().Foreground(th.Muted).Render(matches)
+		}
+		body = append(body, matches)
 	}
 	if len(m.envs) > 1 {
 		body = append(body, section(th, "Environment", m.focus == envField), ui.List(th, ui.ListOptions{Items: m.environmentItems(), Selected: m.envSel, Width: inner, Clip: clipMark}), "")
@@ -227,7 +345,7 @@ func (m *Model) view(th theme.Theme, cols, rows int) (box string, x, y int) {
 		"",
 		ui.KeyHints(th, hints, inner),
 	)
-	box = ui.Panel(th, ui.PanelOptions{Title: "New session", Body: strings.Join(body, "\n"), Width: w})
+	box = ui.Panel(th, ui.PanelOptions{Title: m.title, Body: strings.Join(body, "\n"), Width: w})
 	boxW, boxH := ui.Size(box)
 	if boxW > cols || boxH > rows {
 		return "", 0, 0

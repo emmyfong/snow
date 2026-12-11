@@ -8,15 +8,31 @@ import (
 
 // SetEnvironments sets the choices and the server's initial selection.
 func (m *Model) SetEnvironments(options []api.Environment, selected int) {
+	previous := m.environment()
 	m.envs = append([]api.Environment(nil), options...)
 	m.envSel = 0
 	if selected >= 0 && selected < len(m.envs) {
 		m.envSel = selected
 	}
+	current := m.environment()
+	if previous.Profile != current.Profile || previous.Distro != current.Distro {
+		m.clearFolderCompletion()
+	}
 	m.environmentNotice = ""
 	if m.focus == envField && len(m.envs) < 2 {
 		m.focus = folderField
 	}
+}
+
+func (m *Model) selectEnvironment(selected int) {
+	if selected < 0 || selected >= len(m.envs) {
+		return
+	}
+	current, next := m.environment(), m.envs[selected]
+	if current.Profile != next.Profile || current.Distro != next.Distro {
+		m.clearFolderCompletion()
+	}
+	m.envSel = selected
 }
 
 // SetEnvironmentNoAnswer shows that the environment list did not arrive.
