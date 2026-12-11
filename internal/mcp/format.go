@@ -68,8 +68,8 @@ func formatPanes(p *api.Panes) string {
 	fmt.Fprintf(&b, "Session %q, your pane is %d.\n", p.Session, p.Caller)
 	fmt.Fprintf(&b, "%d terminal pane(s):\n", len(p.Panes))
 	for _, e := range p.Panes {
-		fmt.Fprintf(&b, "pane %d: window %d %q, %s, %s, %dx%d",
-			e.ID, e.Window, oneLine(e.WindowName), oneLine(e.Profile), folder(e.Folder), e.Rect.W, e.Rect.H)
+		fmt.Fprintf(&b, "%s, %s, %s, %dx%d",
+			api.PaneReference(e.ID, e.Window, e.WindowName), oneLine(e.Profile), folder(e.Folder), e.Rect.W, e.Rect.H)
 		if e.Focused {
 			b.WriteString(", focused")
 		}

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/emmyfong/snow/pkg/api"
@@ -94,5 +95,21 @@ func TestFormatPanes(t *testing.T) {
 				t.Errorf("formatPanes:\n%s\nwant:\n%s", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestCopyPaneReferenceText: the reference a user copies is the identity
+// list_panes reports, so an agent can pass its pane number to read_pane.
+func TestCopyPaneReferenceText(t *testing.T) {
+	panes := &api.Panes{Session: "work", Caller: 1, Panes: []api.PaneSummary{
+		{ID: 2, Window: 1, WindowName: "dev", Profile: "bash", Rect: api.Rect{W: 80, H: 24}},
+		{ID: 3, Window: 2, WindowName: "logs\nold", Profile: "sh", Rect: api.Rect{W: 60, H: 20}},
+	}}
+	lines := strings.Split(formatPanes(panes), "\n")
+	for i, p := range panes.Panes {
+		ref := api.PaneReference(p.ID, p.Window, p.WindowName)
+		if got := lines[2+i]; !strings.HasPrefix(got, ref+", ") {
+			t.Errorf("pane line %q does not start with the reference %q", got, ref)
+		}
 	}
 }

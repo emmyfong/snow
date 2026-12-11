@@ -66,7 +66,8 @@ func buildHandlers() map[string]handler {
 			}
 			return nil
 		},
-		"move-pane": func(m *Model, _ tea.Key) tea.Cmd { return m.openMovePicker() },
+		"move-pane":            func(m *Model, _ tea.Key) tea.Cmd { return m.openMovePicker() },
+		keys.CopyPaneReference: func(m *Model, _ tea.Key) tea.Cmd { return m.copyPaneReference() },
 		"open-pane": func(m *Model, _ tea.Key) tea.Cmd {
 			if p := m.focused(); p != nil {
 				return m.openKindPicker(p.ID)

@@ -293,6 +293,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case *api.SearchResult:
 		return m.copyReceive(msg)
 	case clipboard.ErrMsg:
+		// A failed copy must not leave the success it announced behind.
+		m.notice = ""
 		return m.ShowError(msg.Error())
 	case *api.Error:
 		if msg.Code == api.CodeNotice {

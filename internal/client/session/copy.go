@@ -8,6 +8,22 @@ import (
 	"github.com/emmyfong/snow/pkg/api"
 )
 
+// copyPaneReference copies the focused terminal pane's reference: the same
+// pane and window identity list_panes reports. It says what it copied, and a
+// clipboard error replaces that notice.
+func (m *Model) copyPaneReference() tea.Cmd {
+	p := m.focused()
+	w := m.shown()
+	if p == nil || w == nil {
+		return nil
+	}
+	if m.own[p.ID] != nil {
+		return m.ShowError("Pane reference works in terminal panes.")
+	}
+	text := api.PaneReference(p.ID, w.Index, w.Name)
+	return tea.Batch(m.setClip(text), m.showNotice("Copied pane reference: "+text))
+}
+
 // enterCopy opens copy mode over the focused pane. It does nothing before a
 // pane is known, or when copy mode is already open.
 func (m *Model) enterCopy() {
