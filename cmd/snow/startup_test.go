@@ -17,7 +17,7 @@ func TestInvalidSessionNameShowsRule(t *testing.T) {
 	} {
 		var out, stderr bytes.Buffer
 		code := run([]string{tt.name}, &out, &stderr)
-		if text := stderr.String(); code != 1 || !strings.Contains(text, tt.reason) || strings.Contains(text, "api:") {
+		if text := stderr.String(); code != 2 || !strings.Contains(text, "cannot use session name") || !strings.Contains(text, tt.reason) || strings.Contains(text, "api:") {
 			t.Errorf("snow %q returned %d, stderr %q", tt.name, code, text)
 		}
 	}

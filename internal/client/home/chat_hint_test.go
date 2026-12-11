@@ -9,11 +9,11 @@ import (
 	"github.com/charmbracelet/x/exp/golden"
 )
 
-func TestNewNameHintExplainsChat(t *testing.T) {
+func TestNewNameHintExplainsCreation(t *testing.T) {
 	m := screen(80, 24, session("existing", time.Minute, 1))
 	typeText(m, "demo")
-	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "enter start Chat") {
-		t.Fatalf("new-name hint does not name Chat:\n%s", view)
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "enter create demo in Chat") {
+		t.Fatalf("new-name hint must name the session and Chat:\n%s", view)
 	}
 }
 

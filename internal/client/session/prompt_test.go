@@ -146,6 +146,26 @@ func TestCommandPopupNewSwitches(t *testing.T) {
 	}
 }
 
+func TestCommandPopupRefusesInvalidNewName(t *testing.T) {
+	m, r := openPrompt(t, 80, 24)
+	if s, ok := switchOf(typeIn(m, "new help\r")); ok || len(r.sent) != 0 || m.prompt == nil || !strings.Contains(m.prompt.notice, "is a snow command") {
+		notice := ""
+		if m.prompt != nil {
+			notice = m.prompt.notice
+		}
+		t.Fatalf("new help gave switch=%+v, sent=%v, notice=%q", s, r.sent, notice)
+	}
+	m, r = openPrompt(t, 80, 24)
+	typeIn(m, "rename x/y\r")
+	if len(r.sent) != 0 || m.prompt == nil || !strings.Contains(m.prompt.notice, "the name cannot contain / or \\") {
+		notice := ""
+		if m.prompt != nil {
+			notice = m.prompt.notice
+		}
+		t.Fatalf("rename x/y sent %v or did not show the reason; notice=%q", r.sent, notice)
+	}
+}
+
 func TestCommandPopupSwitchOpensList(t *testing.T) {
 	m, _ := openPrompt(t, 80, 24)
 	typeIn(m, "switch\r")

@@ -52,6 +52,12 @@ func (st *state) attach(c *client, m *api.Attach, snap *store.Snapshot, chats ma
 		st.enqueue(c, &api.Error{Code: api.CodeNoSession, Message: msg})
 		return
 	}
+	if !ok && m.Create && m.Session != "" {
+		if err := api.ValidNewSessionName(m.Session); err != nil {
+			st.enqueue(c, &api.Error{Code: api.CodeBadCommand, Message: err.Error()})
+			return
+		}
+	}
 	if !ok {
 		profile := st.srv.attachProfile(m.Profile, m.Dir)
 		if m.Profile != "" {

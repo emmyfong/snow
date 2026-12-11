@@ -42,6 +42,16 @@ func TestThemePickerPreviews(t *testing.T) {
 	}
 }
 
+func TestThemePickerUsesEveryAvailableRow(t *testing.T) {
+	m := screen(80, 24)
+	typeText(m, "/theme")
+	enter(m)
+	p := m.layout()
+	if p.list.count != p.list.lines {
+		t.Fatalf("theme rows shown %d of %d available; theme picker has no sessions overflow marker", p.list.count, p.list.lines)
+	}
+}
+
 func TestThemeByName(t *testing.T) {
 	m := screen(80, 24)
 	typeText(m, "/theme tokyo night")

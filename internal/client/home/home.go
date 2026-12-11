@@ -355,8 +355,14 @@ func openCmd(o OpenMsg) tea.Cmd { return func() tea.Msg { return o } }
 
 // open opens o, unless its name would be refused: then the notice says why.
 func (m *Model) open(o OpenMsg) tea.Cmd {
-	if err := (&api.Attach{Session: o.Session}).Validate(); err != nil {
-		m.notice = command.Reason(err)
+	var err error
+	if o.Create && o.Session != "" {
+		err = api.ValidNewSessionName(o.Session)
+	} else {
+		err = api.ValidSessionName(o.Session)
+	}
+	if err != nil {
+		m.notice = "Cannot use this session name: " + command.Reason(err)
 		return nil
 	}
 	return openCmd(o)
