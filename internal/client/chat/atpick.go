@@ -56,6 +56,9 @@ func (m *Model) syncAt() {
 		m.files.sel, m.files.query = 0, q
 		m.files.dismissed = false
 	}
+	if !m.atOpen && !m.files.dismissed && m.snap.Folder != "" {
+		m.files.want = &api.FileListRequest{Pane: m.snap.Pane}
+	}
 	m.atOpen = !m.files.dismissed
 }
 

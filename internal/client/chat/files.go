@@ -9,8 +9,8 @@ import (
 )
 
 // fileList is the chat folder's files, as the server listed them. A chat
-// asks for them once, when its folder is known, and uses them for the @
-// picker and for the paths a reply may hold.
+// requests them when its folder is known and when the @ picker opens.
+// It uses them for the picker and for the paths a reply may hold.
 type fileList struct {
 	folder string // the folder the files belong to
 	paths  []string
@@ -59,21 +59,20 @@ func (m *Model) FileRequest() *api.FileListRequest {
 // screen.
 func (m *Model) Files(l *api.FileList) {
 	f := &m.files
-	if m.snap.Folder == "" || l.Pane != m.snap.Pane || l.Folder != m.snap.Folder || f.loaded {
+	if m.snap.Folder == "" || l.Pane != m.snap.Pane || l.Folder != m.snap.Folder {
 		return
 	}
 	if l.Err != "" {
-		f.err = l.Err
-		m.atOpen = false
+		f.loaded, f.err = false, l.Err
 		m.invalidate()
 		return
 	}
-	f.paths, f.cut, f.loaded = l.Files, l.Cut, true
+	f.paths, f.cut, f.loaded, f.err = l.Files, l.Cut, true, ""
 	f.set = make(map[string]bool, len(l.Files))
 	for _, p := range l.Files {
 		f.set[p] = true
 	}
-	f.sel = min(f.sel, max(len(f.paths)-1, 0))
+	f.sel = min(f.sel, max(len(m.atMatches())-1, 0))
 	m.invalidate()
 }
 

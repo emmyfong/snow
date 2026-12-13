@@ -312,3 +312,17 @@ func TestEmptyChatListFollowsNewConversation(t *testing.T) {
 		t.Fatalf("%d list requests after the same conversation again, want %d", n, before+1)
 	}
 }
+
+func TestPastedFileReferenceRequestsRefresh(t *testing.T) {
+	m, r := chatScreen(t, 100, 30)
+	m.Update(&api.ChatSnapshot{Pane: 2, Folder: "/project", Agent: "c1", Conversation: "c1"})
+	m.Update(&api.FileList{Pane: 2, Folder: "/project"})
+	r.sent = nil
+	m.Update(tea.PasteMsg{Content: "@main"})
+	for _, msg := range r.sent {
+		if req, ok := msg.(*api.FileListRequest); ok && req.Pane == 2 {
+			return
+		}
+	}
+	t.Fatal("pasting a file reference did not request a fresh list")
+}

@@ -384,6 +384,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return nil
 		case c != nil:
 			c.Paste(msg.Content)
+			m.sendFileRequest(m.focusedPaneID())
 			if v, ok := c.(viewerPane); ok {
 				if update := v.DirtyUpdate(v.CurrentPath()); update != nil {
 					m.send(update)
