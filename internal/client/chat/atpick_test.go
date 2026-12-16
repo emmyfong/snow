@@ -118,3 +118,32 @@ func TestAtPickerGolden(t *testing.T) {
 		}
 	}
 }
+
+func TestAtPickerRefreshAfterFolderChange(t *testing.T) {
+	m := pickerChatWith(t, 100, 30, nil, false)
+	typeText(m, "@")
+	if r := m.FileRequest(); r == nil || r.Pane != 2 {
+		t.Fatalf("opening picker requested %v", r)
+	}
+	typeText(m, "main")
+	if m.FileRequest() != nil {
+		t.Fatal("filtering issued another request")
+	}
+	m.Files(&api.FileList{Pane: 2, Folder: "/work/project", Files: []string{"main.go"}})
+	m.Key(key(tea.KeyEnter, 0, ""))
+	if string(m.input) != "@main.go" {
+		t.Fatalf("inserted %q", m.input)
+	}
+	typeText(m, " @")
+	if m.FileRequest() == nil {
+		t.Fatal("reopening did not request a refresh")
+	}
+	m.Files(&api.FileList{Pane: 2, Folder: "/work/other", Files: []string{"wrong.go"}})
+	if !m.known("main.go") || m.known("wrong.go") {
+		t.Fatal("late reply changed the active folder's list")
+	}
+	m.Files(&api.FileList{Pane: 2, Folder: "/work/project"})
+	if len(m.atMatches()) != 0 || m.known("main.go") {
+		t.Fatal("deleted file still offered")
+	}
+}
