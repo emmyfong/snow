@@ -1,6 +1,7 @@
 package newsession
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -103,6 +104,7 @@ func TestNewSessionHintClicks(t *testing.T) {
 			m := New("/work")
 			box, left, top := m.View(theme.Default(), 80, 24)
 			width, _ := ui.Size(box)
+			hints := m.hints()
 			var span *ui.HintSpan
 			for _, candidate := range ui.HintSpans(hints, width-2) {
 				if hints[candidate.Index].Key == tt.key {
@@ -119,9 +121,8 @@ func TestNewSessionHintClicks(t *testing.T) {
 				t.Fatalf("clicking %s returned %v, want %v", tt.key, got, tt.want)
 			}
 			if tt.key == "Tab" {
-				m.Paste("/elsewhere")
-				if got := m.Choice().Folder; got != "/work" {
-					t.Fatalf("Tab hint did not move focus from folder: %q", got)
+				if req := m.NextFolderCompletionRequest(); req == nil || req.Text != "/work" {
+					t.Fatalf("Tab hint did not complete the folder: %+v", req)
 				}
 			}
 		})
@@ -466,4 +467,40 @@ func newSessionGolden(t *testing.T, cols, rows int) {
 	m.SetRuntimes(nil)
 	box, _, _ := m.View(theme.Default(), cols, rows)
 	golden.RequireEqual(t, box)
+}
+
+func TestFolderToLayoutHints(t *testing.T) {
+	for name, open := range map[string]func(string) *Model{"session": New, "window": ForWindow} {
+		t.Run(name, func(t *testing.T) {
+			m := open("/work/pr")
+			screen := func() string { box, _, _ := m.View(theme.Default(), 80, 24); return ansi.Strip(box) }
+			if !strings.Contains(screen(), "Tab complete folder") || !strings.Contains(screen(), "terminal for commands") {
+				t.Fatalf("missing folder or shell guidance:\n%s", screen())
+			}
+			m.Key(tea.Key{Code: tea.KeyTab})
+			req := m.NextFolderCompletionRequest()
+			if req == nil {
+				t.Fatal("missing completion request")
+			}
+			m.SetFolderCompletion(&api.FolderCompletion{RequestID: req.RequestID, Text: req.Text, Matches: []string{"project"}})
+			if !strings.Contains(screen(), "Tab next row") {
+				t.Fatalf("completed path hint:\n%s", screen())
+			}
+			m.Key(tea.Key{Code: tea.KeyTab})
+			m.Key(tea.Key{Code: tea.KeyTab})
+			m.Key(tea.Key{Code: tea.KeyDown})
+			if got := m.Choice(); got.Layout != "ide" || got.Folder != filepath.FromSlash("/work/project/") {
+				t.Fatalf("selected %+v", got)
+			}
+		})
+	}
+}
+
+func TestFolderToLayoutHintsGolden(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {120, 40}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			box, _, _ := New("/work/pr").View(theme.Default(), size[0], size[1])
+			golden.RequireEqual(t, box)
+		})
+	}
 }

@@ -47,7 +47,7 @@ func (m *Model) extraStartFits() bool {
 	return m.rows == 0 || needed <= m.rows
 }
 func (m *Model) startItems() []ui.ListItem {
-	items := []ui.ListItem{{Cols: []string{startLabel("Shell", m.environment().Distro)}}}
+	items := []ui.ListItem{{Cols: []string{startLabel("Shell", m.environment().Distro), "terminal for commands"}}}
 	if m.readyRuntime() && m.extraStartFits() {
 		items = append(items, ui.ListItem{Cols: []string{startLabel("Claude Code", m.environment().Distro)}})
 	}
