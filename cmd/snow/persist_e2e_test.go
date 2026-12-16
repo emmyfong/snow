@@ -111,8 +111,9 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	// history, not the screen: on Windows the shell's first clear moves the
 	// restored lines into scrollback.
 	for _, p := range got {
-		text := history(t, d, p.ID, "restored")
-		if mark, div := strings.Index(text, "rt-mark-"), strings.Index(text, "restored"); mark < 0 || div < mark {
+		const boundary = "─── saved output · later output may be missing"
+		text := history(t, d, p.ID, boundary)
+		if mark, div := strings.Index(text, "rt-mark-"), strings.Index(text, boundary); mark < 0 || div < mark {
 			t.Fatalf("pane %d history lost its earlier output:\n%s", p.ID, text)
 		}
 	}
