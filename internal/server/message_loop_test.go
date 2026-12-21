@@ -94,7 +94,7 @@ func TestAgentMessageLoopLimit(t *testing.T) {
 	s := New(opts)
 	t.Cleanup(s.Close)
 	c := connect(t, s, 100, 30)
-	_, _, from, to := twoChats(t, c)
+	pane1, pane2, from, to := twoChats(t, c)
 	waitPeers(t, s, from)
 	fake.SetScript(pingPong(from, to, 0, nil))
 
@@ -122,7 +122,19 @@ func TestAgentMessageLoopLimit(t *testing.T) {
 		t.Fatalf("the waiting message = %+v", last)
 	}
 
-	// Nothing starts while the chain waits for the user.
+	// The turn that sent the waiting message still gets its tool result
+	// and replies. Nothing else starts while the chain waits for the user.
+	eventually(t, "both turns to end", func() bool {
+		running := false
+		s.call(func(st *state) {
+			for _, pane := range []int{pane1, pane2} {
+				if _, p := st.findChat(pane); p == nil || p.chat.snap.Running {
+					running = true
+				}
+			}
+		})
+		return !running
+	})
 	before := len(fake.Requests())
 	time.Sleep(300 * time.Millisecond)
 	if n := len(fake.Requests()); n != before {

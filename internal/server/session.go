@@ -40,6 +40,7 @@ type state struct {
 	// they arrive by a non-blocking post, never by a read of its store.
 	messages, messagesSent []api.AgentMessage
 	chains, chainsSent     []api.AgentChain
+	messagesSeq            uint64 // the number of the log last taken
 	// prestarted is offered to the chat pane that the running attach or
 	// command opens. It is set only for the length of that call.
 	prestarted *prestarted

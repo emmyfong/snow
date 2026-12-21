@@ -235,3 +235,20 @@ func TestAgentMessagePersistence(t *testing.T) {
 		t.Fatalf("the message moved to %q without the user", msgs[0].State)
 	}
 }
+
+// TestMessageLogKeepsNewest: the service posts each changed log in its own
+// goroutine, so the logs can reach the state goroutine out of order. The
+// state keeps the newest log, not the one that arrived last.
+func TestMessageLogKeepsNewest(t *testing.T) {
+	s, _, _ := newChatServer(t)
+	const n = 50
+	for i := 1; i <= n; i++ {
+		s.messages.post(make([]api.AgentMessage, i), nil)
+	}
+	waitMessages(t, s, func(msgs []api.AgentMessage) bool { return len(msgs) == n })
+	// Give the older logs time to arrive after the newest.
+	time.Sleep(100 * time.Millisecond)
+	if msgs, _ := messageLog(t, s); len(msgs) != n {
+		t.Fatalf("the log has %d messages, want the newest log of %d", len(msgs), n)
+	}
+}
