@@ -80,8 +80,11 @@ func New(opts Options) *Server {
 	}
 	go s.loop()
 	if s.messages != nil {
+		var seq uint64 // only the message goroutine counts
 		s.messages.start(func(msgs []api.AgentMessage, chains []api.AgentChain) {
-			s.post(func(st *state) { st.setMessages(msgs, chains) })
+			seq++
+			n := seq
+			s.post(func(st *state) { st.setMessages(n, msgs, chains) })
 		})
 	}
 	return s

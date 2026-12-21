@@ -120,8 +120,13 @@ func (st *state) runningMessages() ([]api.AgentMessage, []api.AgentChain) {
 }
 
 // setMessages takes the message service's log and shows it to the clients
-// when it changed.
-func (st *state) setMessages(msgs []api.AgentMessage, chains []api.AgentChain) {
+// when it changed. Each log arrives in its own goroutine, so an older log
+// can arrive after a newer one; seq tells them apart.
+func (st *state) setMessages(seq uint64, msgs []api.AgentMessage, chains []api.AgentChain) {
+	if seq < st.messagesSeq {
+		return
+	}
+	st.messagesSeq = seq
 	st.messages, st.chains = msgs, chains
 	st.syncAgents()
 }
