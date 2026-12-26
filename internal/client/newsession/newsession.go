@@ -53,7 +53,22 @@ const (
 	layoutField
 )
 
-var hints = []ui.Hint{{Key: "Enter", Desc: "start"}, {Key: "Esc", Desc: "cancel"}, {Key: "Tab", Desc: "next row"}}
+func (m *Model) canCompleteFolder() bool {
+	return m.focus == folderField && m.folder != "" && !strings.HasSuffix(m.folder, "/") &&
+		!strings.HasSuffix(m.folder, `\`) && (m.folderMatchesText != m.folder || !m.folderMatchesExhausted)
+}
+
+func (m *Model) hints() []ui.Hint {
+	tab := "next row"
+	if m.canCompleteFolder() {
+		tab = "complete folder"
+	}
+	hints := []ui.Hint{{Key: "Enter", Desc: "start"}, {Key: "Esc", Desc: "cancel"}, {Key: "Tab", Desc: tab}}
+	if m.focus == folderField {
+		hints = append(hints, ui.Hint{Key: "Shift+Tab", Desc: "layout"})
+	}
+	return hints
+}
 
 var layoutRows = func() []ui.ListItem {
 	rows := []ui.ListItem{{Cols: []string{"No layout"}}}
@@ -114,12 +129,7 @@ func (m *Model) Key(k tea.Key) picker.Result {
 		return picker.Open
 	case k.Code == tea.KeyTab:
 		if m.focus == folderField {
-			if m.folder == "" || strings.HasSuffix(m.folder, "/") || strings.HasSuffix(m.folder, `\`) {
-				m.clearFolderCompletion()
-				m.moveField(1)
-				return picker.Open
-			}
-			if m.folderMatchesText == m.folder && m.folderMatchesExhausted {
+			if !m.canCompleteFolder() {
 				m.clearFolderCompletion()
 				m.moveField(1)
 				return picker.Open
@@ -271,7 +281,7 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 		m.focus, m.layout = layoutField, row-m.layoutFirstRow()
 	case row == m.hintsRow():
 		contentX := x - left - 1
-		for _, span := range ui.HintSpans(hints, w-2) {
+		for _, span := range ui.HintSpans(m.hints(), w-2) {
 			if contentX < span.X || contentX >= span.X+span.W {
 				continue
 			}
@@ -281,7 +291,9 @@ func (m *Model) Click(th theme.Theme, cols, rows, x, y int) picker.Result {
 			case 1:
 				return picker.Cancelled
 			case 2:
-				m.moveField(1)
+				return m.Key(tea.Key{Code: tea.KeyTab})
+			case 3:
+				return m.Key(tea.Key{Code: tea.KeyTab, Mod: tea.ModShift})
 			}
 		}
 	}
@@ -343,7 +355,7 @@ func (m *Model) view(th theme.Theme, cols, rows int) (box string, x, y int) {
 		section(th, "Layout", m.focus == layoutField),
 		ui.List(th, ui.ListOptions{Items: layoutRows, Selected: m.layout, Width: inner}),
 		"",
-		ui.KeyHints(th, hints, inner),
+		ui.KeyHints(th, m.hints(), inner),
 	)
 	box = ui.Panel(th, ui.PanelOptions{Title: m.title, Body: strings.Join(body, "\n"), Width: w})
 	boxW, boxH := ui.Size(box)
