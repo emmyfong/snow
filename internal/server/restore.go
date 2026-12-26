@@ -101,9 +101,8 @@ func (st *state) restore(snap *store.Snapshot, chats map[int]*restoredChat, role
 	for _, id := range sess.chats {
 		sess.chatOpened[id] = snap.Saved
 	}
-	divider := restoredDivider(snap.Saved)
 	for _, sw := range snap.Windows {
-		w, err := st.restoreWindow(sess, sw, divider, chats, roles)
+		w, err := st.restoreWindow(sess, sw, snap.Saved, chats, roles)
 		if err != nil {
 			st.closeSession(sess)
 			return nil, fmt.Errorf("restore %s: %w", snap.Name, err)
@@ -124,7 +123,7 @@ func (st *state) restore(snap *store.Snapshot, chats map[int]*restoredChat, role
 }
 
 // restoreWindow starts the panes of sw in a tree with new pane IDs.
-func (st *state) restoreWindow(sess *session, sw store.Window, divider string, chats map[int]*restoredChat, roles map[int]restoredRole) (*window, error) {
+func (st *state) restoreWindow(sess *session, sw store.Window, savedAt time.Time, chats map[int]*restoredChat, roles map[int]restoredRole) (*window, error) {
 	saved := map[int]store.Pane{}
 	for _, p := range sw.Panes {
 		saved[p.ID] = p
@@ -173,6 +172,7 @@ func (st *state) restoreWindow(sess *session, sw store.Window, divider string, c
 				}
 			}
 		} else {
+			divider := checkpointDivider(savedAt, r.W)
 			role, hasRole := roles[sp.ID]
 			p, err = st.srv.startPaneArgs(int(id), r.W, r.H, sp.Profile, sp.Folder, preamble(sp.Scrollback, divider), role.args)
 			if errors.Is(err, ErrUnknownProfile) {
@@ -248,14 +248,41 @@ func restoredDivider(saved time.Time) string {
 		when = saved.Local().Format("Jan 2 15:04")
 	}
 	// Keep the marker on one row so the next snapshot can discard it.
-	return "\x1b[?7l\x1b[2m" + restoredDividerPrefix + when + " ───\x1b[0m\x1b[?7h"
+	return dividerLine(restoredDividerPrefix + when + " ───")
+}
+
+const checkpointPrefix = "─── saved"
+const compactGapMarker = "─── gap?"
+
+func checkpointDivider(saved time.Time, width int) string {
+	if width < ansi.StringWidth(compactGapMarker) {
+		return ""
+	}
+	text := checkpointPrefix + " output · later output may be missing"
+	if ansi.StringWidth(text) > width {
+		text = checkpointPrefix + " · possible gap"
+	}
+	if ansi.StringWidth(text) > width {
+		return dividerLine(compactGapMarker)
+	}
+	if !saved.IsZero() {
+		dated := text + " · " + saved.Local().Format("Jan 2 15:04")
+		if ansi.StringWidth(dated) <= width {
+			text = dated
+		}
+	}
+	return dividerLine(text)
+}
+
+func dividerLine(text string) string {
+	return "\x1b[?7l\x1b[2m" + text + "\x1b[0m\x1b[?7h"
 }
 
 // isRestoredDivider matches the divider with styles and right padding removed.
 // A pane too narrow to retain the whole prefix cannot match.
 func isRestoredDivider(line string) bool {
 	plain := strings.TrimRight(ansi.Strip(line), " ")
-	return strings.HasPrefix(plain, restoredDividerPrefix)
+	return plain == compactGapMarker || strings.HasPrefix(plain, restoredDividerPrefix) || strings.HasPrefix(plain, checkpointPrefix+" output · ") || strings.HasPrefix(plain, checkpointPrefix+" · ")
 }
 
 // preamble is what a restored pane shows before its program starts: the
@@ -266,8 +293,10 @@ func preamble(lines []string, divider string) string {
 		b.WriteString(l)
 		b.WriteString("\x1b[0m\r\n")
 	}
-	b.WriteString(divider)
-	b.WriteString("\r\n")
+	if divider != "" {
+		b.WriteString(divider)
+		b.WriteString("\r\n")
+	}
 	return b.String()
 }
 

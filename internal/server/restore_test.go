@@ -202,9 +202,9 @@ func TestRestoreFolderFallback(t *testing.T) {
 	}
 }
 
-// TestRestoredDivider: the saved lines come back above a divider, and the
+// TestRestoredTerminalCheckpointNotice: the saved lines come back above a divider, and the
 // new shell's prompt follows it.
-func TestRestoredDivider(t *testing.T) {
+func TestRestoredTerminalCheckpointNotice(t *testing.T) {
 	dir := t.TempDir()
 	// One pane: the test client keeps one set of rows for every pane.
 	writeSnapshot(t, dir, store.Snapshot{Name: "api", Windows: []store.Window{{
@@ -216,14 +216,35 @@ func TestRestoredDivider(t *testing.T) {
 	nextLayout(t, c, func(*api.Layout) bool { return true })
 	// History, not the screen: on Windows the shell's first clear moves the
 	// restored lines into scrollback.
-	var text string
-	eventually(t, "divider in the history", func() bool {
-		text = paneHistory(s, "api")
-		return strings.Contains(text, "restored")
+	eventually(t, "fresh shell prompt after saved output", func() bool {
+		history := paneHistory(s, "api")
+		_, after, found := strings.Cut(history, "line from before the reboot")
+		return found && strings.Contains(after, prompt())
 	})
-	before, divider := strings.Index(text, "line from before"), strings.Index(text, "restored")
-	if before < 0 || divider < before {
-		t.Fatalf("history:\n%s\nwant the saved line above the divider", text)
+	history := paneHistory(s, "api")
+	_, after, _ := strings.Cut(history, "line from before the reboot")
+	notice, fresh, found := strings.Cut(after, "later output may be missing")
+	if !found || !strings.Contains(notice, "saved output") || !strings.Contains(fresh, prompt()) {
+		t.Fatalf("want the checkpoint notice between saved output and the new prompt:\n%s", history)
+	}
+}
+
+func TestCheckpointDividerFitsPane(t *testing.T) {
+	saved := time.Date(2026, 12, 15, 14, 30, 0, 0, time.Local)
+	if got := checkpointDivider(saved, 7); got != "" {
+		t.Fatalf("partial checkpoint marker %q", got)
+	}
+	for _, width := range []int{8, 20, 24, 38, 58, 78} {
+		line := ansi.Strip(checkpointDivider(saved, width))
+		if ansi.StringWidth(line) > width || !isRestoredDivider(line) {
+			t.Fatalf("%d cells: invalid divider %q", width, line)
+		}
+		if line != compactGapMarker && !strings.Contains(line, "possible gap") && !strings.Contains(line, "later output may be missing") {
+			t.Fatalf("%d cells: missing warning in %q", width, line)
+		}
+		if width == 78 && !strings.Contains(line, "Dec 15 14:30") {
+			t.Fatalf("missing saved time in %q", line)
+		}
 	}
 }
 
@@ -232,7 +253,7 @@ func TestRestoredDividerNotSavedAgain(t *testing.T) {
 		t.Run(fmt.Sprintf("%d columns", width), func(t *testing.T) {
 			dir := t.TempDir()
 			const savedLine = "saved shell output"
-			const marker = "─── restored from "
+			const marker = checkpointPrefix
 			writeSnapshot(t, dir, store.Snapshot{Name: "api", Windows: []store.Window{{
 				Name: "sh", Panes: []store.Pane{{ID: 1, Profile: shellProfile(), Folder: dir, Scrollback: []string{savedLine}}},
 			}}})
